@@ -1,0 +1,598 @@
+// ===== CARTES PARTAGEABLES (PNG 1200×630, aucune image externe) =====
+        // Carte résultat (makeResultCard) puis carte stats de saison (makeStatsCard, à la fin). Extrait d'origine ;
+        // à l'origine, makeStatsCard se trouvait après le quiz/ADN : déplacé ici pour regrouper les deux cartes.
+        // --- Carte résultat partageable (canvas 1200x630, aucune image externe) ---
+        async function makeResultCard() {
+            const prev = document.getElementById('result-card-preview');
+            if (prev) { prev.classList.remove('hidden'); prev.innerHTML = '<div class="text-xs text-gray-400">Génération…</div>'; }
+            const ms = (allMatches || []).filter(m => m && m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m) && m.scoreHome != null && (normalize(m.homeTeam).includes('valence') || normalize(m.awayTeam).includes('valence'))).sort((a, b) => new Date(b.date) - new Date(a.date));
+            const m = ms[0];
+            if (!m) { if (prev) prev.innerHTML = '<div class="text-xs text-orange-500">Aucun match joué avec un score.</div>'; return; }
+            let rep = null;
+            try { rep = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id })).find(r => r._id === m.id) || null; } catch (e) {}
+            const isH = normalize(m.homeTeam).includes('valence');
+            const lxS = Number(isH ? m.scoreHome : m.scoreAway), opS = Number(isH ? m.scoreAway : m.scoreHome);
+            const opName = isH ? m.awayTeam : m.homeTeam;
+            const c = document.createElement('canvas'); c.width = 1200; c.height = 630;
+            const x = c.getContext('2d');
+            const grd = x.createLinearGradient(0, 0, 0, 630); grd.addColorStop(0, '#101828'); grd.addColorStop(1, '#1b2740');
+            x.fillStyle = grd; x.fillRect(0, 0, 1200, 630);
+            x.fillStyle = '#D90429'; x.fillRect(0, 0, 1200, 10);
+            x.textAlign = 'center';
+            x.fillStyle = '#9aa7bd'; x.font = 'bold 24px Arial';
+            x.fillText((rep && rep.phase ? String(rep.phase).toUpperCase() : 'MATCH') + (m.isProl ? '  •  APRÈS PROLONGATION' : ''), 600, 80);
+            x.fillStyle = '#ffffff'; x.font = 'bold 36px Arial'; x.fillText('LYNX DE VALENCE', 600, 132);
+            x.font = 'bold 44px Arial';
+            x.fillText('LYNX', 280, 250); x.fillText(String(opName).toUpperCase().slice(0, 24), 920, 250);
+            x.font = 'bold 130px Arial';
+            x.fillStyle = lxS > opS ? '#D90429' : '#ffffff';
+            x.fillText(lxS + '  -  ' + opS, 600, 385);
+            x.fillStyle = '#ffffff';
+            if (rep && Array.isArray(rep.perT) && rep.perT.length) {
+                const pp = (v) => { const a2 = perPair2(v); return isH ? a2[0] + '-' + a2[1] : a2[1] + '-' + a2[0]; };
+                x.font = 'bold 26px Arial'; x.fillStyle = '#9aa7bd';
+                x.fillText('T1 ' + pp(rep.perT[0]) + '   T2 ' + pp(rep.perT[1]) + (rep.perT[2] ? '   T3 ' + pp(rep.perT[2]) : ''), 600, 445);
+            }
+            if (rep) {
+                const cnt = {};
+                (rep.events || []).forEach(e => { if (e && e.ty === 'BUT' && e.who) { let sd = e.side === 'A' ? 'A' : 'H'; if (/\bcsc\b/i.test(String(e.who))) sd = sd === 'H' ? 'A' : 'H'; if (sd === (isH ? 'H' : 'A')) { const n = parseScorer(e.who).g; if (n) cnt[n] = (cnt[n] || 0) + 1; } } });
+                const top = Object.keys(cnt).sort((a2, b2) => cnt[b2] - cnt[a2]).slice(0, 3).map(n => n + (cnt[n] > 1 ? ' ×' + cnt[n] : ''));
+                if (top.length) { x.font = 'bold 26px Arial'; x.fillStyle = '#e5e9f0'; x.fillText('🏒 ' + top.join('  •  '), 600, 505); }
+            }
+            x.font = '22px Arial'; x.fillStyle = '#9aa7bd';
+            x.fillText(new Date(m.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), 600, 565);
+            x.font = 'bold 20px Arial'; x.fillStyle = '#D90429'; x.fillText('🦌 LYNX DE VALENCE — HOCKEY SUR GLACE', 600, 608);
+            const url = c.toDataURL('image/png');
+            if (prev) prev.innerHTML = '<img src="' + url + '" alt="Carte résultat" class="w-full rounded-xl shadow-lg mb-2"><a href="' + url + '" download="resultat-lynx.png" class="block w-full py-2 bg-lynx-red text-white rounded-xl text-sm font-bold text-center">⬇️ Télécharger le PNG</a><div id="result-card-clip" class="text-[10px] text-gray-400 mt-1"></div>';
+            try {
+                c.toBlob(async (blob) => {
+                    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); const s = document.getElementById('result-card-clip'); if (s) s.textContent = '✅ Image aussi copiée dans le presse-papiers'; } catch (e) {}
+                });
+            } catch (e) {}
+        }
+
+        // 4) Carte « stats de saison » partageable (PNG 1200×630, sans image externe)
+        async function makeStatsCard() {
+            let S; try { S = await seasonLiveStats(); } catch (e) { return; }
+            const L = S.lx;
+            if (!L) { appAlert("Stats de saison indisponibles pour l\'instant."); return; }
+            const cv = document.createElement("canvas"); cv.width = 1200; cv.height = 630;
+            const ctx = cv.getContext("2d");
+            const g = ctx.createLinearGradient(0, 0, 1200, 630);
+            g.addColorStop(0, "#0f172a"); g.addColorStop(1, "#1e293b");
+            ctx.fillStyle = g; ctx.fillRect(0, 0, 1200, 630);
+            ctx.fillStyle = "#D90429"; ctx.fillRect(0, 0, 1200, 10);
+            ctx.fillStyle = "#94a3b8"; ctx.font = "bold 26px sans-serif"; ctx.textAlign = "center";
+            ctx.fillText("LYNX DE VALENCE — SAISON " + String(activeSeason || "").replace("-", "/"), 600, 80);
+            const pp = L.ppOcc ? Math.round(L.supG / L.ppOcc * 100) + "%" : "—";
+            const pk = L.penN ? Math.round((1 - L.infGa / L.penN) * 100) + "%" : "—";
+            const cells = [
+                ["Points", String(L.pts)], ["Bilan", L.w + "-" + L.l + ((L.wot || L.lot) ? " (" + (L.wot || 0) + "pp/" + (L.lot || 0) + "po)" : "")],
+                ["Buts", L.gf + " / " + L.ga], ["Supériorité", pp], ["Infériorité", pk],
+                ["1er but", pctOrDash(L.fbW, L.fbN)], ["Matchs serrés", String(L.closeN || 0)], ["Tirs/match", L.shotsN ? (L.shotsF / L.shotsN).toFixed(1) : "—"]
+            ];
+            cells.forEach((c, i) => {
+                const x = 90 + (i % 4) * 260, y = 150 + Math.floor(i / 4) * 190;
+                ctx.fillStyle = "#334155"; ctx.beginPath();
+                if (ctx.roundRect) ctx.roundRect(x, y, 220, 140, 16); else ctx.rect(x, y, 220, 140);
+                ctx.fill();
+                ctx.fillStyle = "#cbd5e1"; ctx.font = "bold 20px sans-serif"; ctx.fillText(c[0].toUpperCase(), x + 110, y + 46);
+                ctx.fillStyle = "#ffffff"; ctx.font = "bold 44px sans-serif"; ctx.fillText(c[1], x + 110, y + 104);
+            });
+            ctx.fillStyle = "#64748b"; ctx.font = "16px sans-serif";
+            ctx.fillText("Stats calculées depuis les déroulés archivés — Lynx Data Hub", 600, 600);
+            const url = cv.toDataURL("image/png");
+            const prev = document.getElementById("stats-card-preview");
+            if (prev) { prev.classList.remove("hidden"); prev.innerHTML = `<img src="${url}" alt="Carte stats de saison" class="w-full rounded-xl shadow-lg">`; }
+            try { const a = document.createElement("a"); a.href = url; a.download = "lynx-stats-saison.png"; a.click(); } catch (e) {}
+        }
+
+        // ==================== v2.28 : DOSSIERS AVANT-MATCH & APRÈS-MATCH (images partageables) ====================
+        // Deux grandes images verticales générées en local, hauteur ajustée au contenu.
+        // Données 100 % en base : calendrier, classement recalculé depuis les matchs, stats live de saison
+        // (déroulés archivés), top pointeurs/buteurs de la saison (leaguePlayers), gardiens (leagueGoalies),
+        // modèle Poisson. Logos réels quand le navigateur les autorise ; blason Lynx dessiné sinon.
+        const VC_W = 1200;
+        const _vcLogoCache = {};
+        // 2 tentatives : chargement direct, puis relais images.weserv.nl (qui autorise le partage) pour
+        // les serveurs qui refusent le CORS (c'est le cas de leslynx.com pour le logo officiel des Lynx).
+        const vcLogo = (team) => new Promise((resolve) => {
+            const n = normalize(team);
+            if (_vcLogoCache[n] !== undefined) return resolve(_vcLogoCache[n]);
+            let url = '';
+            try { url = getLogo(team) || ''; } catch (e) { url = ''; }
+            if (!url || !/^https?:/.test(url)) { _vcLogoCache[n] = null; return resolve(null); }
+            const done = (v) => { _vcLogoCache[n] = v; resolve(v); };
+            const tryLoad = (src, ok, ko) => {
+                try {
+                    const ctl = new AbortController();
+                    const tm = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, 4500);
+                    fetch(src, { signal: ctl.signal, mode: 'cors' }).then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.blob(); }).then(b => {
+                        clearTimeout(tm);
+                        const im = new Image();
+                        im.onload = () => ok(im); im.onerror = () => ko();
+                        im.src = URL.createObjectURL(b);
+                    }).catch(() => { clearTimeout(tm); ko(); });
+                } catch (e) { ko(); }
+            };
+            tryLoad(url, done, () => tryLoad('https://images.weserv.nl/?url=' + encodeURIComponent(url.replace(/^https?:\/\//, '')) + '&w=400', done, () => done(null)));
+        });
+        const rr = (ctx, x, y, w, h, r) => { if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
+        const vcCtx = (cv) => { const ctx = cv.getContext('2d'); ctx.font = '16px Inter, sans-serif'; return ctx; };
+        const vcBg = (ctx, H) => {
+            const g = ctx.createLinearGradient(0, 0, VC_W, H);
+            g.addColorStop(0, '#0B1220'); g.addColorStop(0.55, '#101826'); g.addColorStop(1, '#1a0b10');
+            ctx.fillStyle = g; ctx.fillRect(0, 0, VC_W, H);
+            const r1 = ctx.createRadialGradient(150, 120, 20, 150, 120, 720);
+            r1.addColorStop(0, 'rgba(217,4,41,0.22)'); r1.addColorStop(1, 'rgba(217,4,41,0)');
+            ctx.fillStyle = r1; ctx.fillRect(0, 0, VC_W, H);
+            const r2 = ctx.createRadialGradient(VC_W - 150, H - 130, 20, VC_W - 150, H - 130, 720);
+            r2.addColorStop(0, 'rgba(59,130,246,0.13)'); r2.addColorStop(1, 'rgba(59,130,246,0)');
+            ctx.fillStyle = r2; ctx.fillRect(0, 0, VC_W, H);
+            ctx.save(); ctx.globalAlpha = 0.045; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 24;
+            for (let x0 = -H; x0 < VC_W + H; x0 += 130) { ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0 + H, H); ctx.stroke(); }
+            ctx.restore();
+            // vignette : bords légèrement assombris pour faire ressortir le contenu
+            const vg = ctx.createRadialGradient(VC_W / 2, H / 2, H * 0.35, VC_W / 2, H / 2, H * 0.85);
+            vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.38)');
+            ctx.fillStyle = vg; ctx.fillRect(0, 0, VC_W, H);
+            ctx.fillStyle = '#D90429'; ctx.fillRect(0, 0, VC_W, 10); ctx.fillRect(0, H - 10, VC_W, 10);
+        };
+        const vcRender = async (build) => {
+            const tmp = document.createElement('canvas'); tmp.width = VC_W; tmp.height = 3000;
+            const ctx = tmp.getContext('2d');
+            const yEnd = await build(ctx);
+            const H = Math.max(1000, Math.min(3000, Math.round(yEnd + 60)));
+            const cv = document.createElement('canvas'); cv.width = VC_W; cv.height = H;
+            const ctx2 = cv.getContext('2d');
+            vcBg(ctx2, H);
+            ctx2.drawImage(tmp, 0, 0);
+            return cv;
+        };
+        const vcTxt = (ctx, s, x, y, size, color, weight, align, maxW) => {
+            ctx.font = (weight || 400) + ' ' + size + 'px Inter, sans-serif'; ctx.fillStyle = color || '#F9FAFB';
+            ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic';
+            if (maxW) { let t = String(s); while (t.length > 1 && ctx.measureText(t).width > maxW) t = t.slice(0, -2) + '…'; s = t; }
+            ctx.fillText(String(s), x, y);
+        };
+        const vcPanel = (ctx, y, h) => {
+            ctx.beginPath(); rr(ctx, 50, y, VC_W - 100, h, 18);
+            ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fill();
+            ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.09)'; ctx.stroke();
+        };
+        const vcEmblem = async (ctx, team, x, y, r) => {
+            const img = await vcLogo(team);
+            const isVal = /valence/i.test(String(team || ''));
+            const ring = (w, c) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.lineWidth = w; ctx.strokeStyle = c; ctx.stroke(); };
+            if (img) {
+                ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.clip();
+                ctx.fillStyle = '#fff'; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+                const s = Math.min(img.width, img.height);
+                ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, x - r, y - r, r * 2, r * 2);
+                ctx.restore();
+                ring(4, 'rgba(255,255,255,0.35)');
+                return;
+            }
+            if (isVal) { // blason Lynx dessiné (le site officiel bloque le chargement direct)
+                const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.4, r * 0.2, x, y, r);
+                g.addColorStop(0, '#E5384F'); g.addColorStop(1, '#8E0217');
+                ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+                ring(4, 'rgba(255,255,255,0.9)'); ring(2, 'rgba(255,214,102,0.9)');
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.font = '900 ' + Math.round(r * 1.05) + 'px Inter, sans-serif'; ctx.fillStyle = '#fff';
+                ctx.fillText('L', x, y - r * 0.06);
+                ctx.font = '700 ' + Math.round(r * 0.2) + 'px Inter, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+                ctx.fillText('LYNX', x, y + r * 0.48);
+                ctx.textBaseline = 'alphabetic';
+                return;
+            }
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = '#334155'; ctx.fill();
+            ring(3, 'rgba(255,255,255,0.35)');
+            vcTxt(ctx, String(team).slice(0, 3).toUpperCase(), x, y + r * 0.36, r * 0.9, '#fff', 900, 'center');
+        };
+        const vcSection = (ctx, y, icon, title) => {
+            ctx.fillStyle = 'rgba(217,4,41,0.9)'; ctx.fillRect(60, y + 8, 4, 22);
+            vcTxt(ctx, icon + '  ' + title, 76, y + 28, 19, '#F9FAFB', 900, 'left', VC_W - 200);
+            return y + 52;
+        };
+        const vcBar = (ctx, x, y, w, h, ratio, color, label, val) => {
+            ctx.beginPath(); rr(ctx, x, y, w, h, h / 2); ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill();
+            if (ratio > 0.01) { ctx.beginPath(); rr(ctx, x, y, Math.max(w * Math.min(ratio, 1), h), h, h / 2); ctx.fillStyle = color; ctx.fill(); }
+            if (label) vcTxt(ctx, label, x + 14, y + h / 2 + 6, 14, 'rgba(255,255,255,0.92)', 700, 'left', w - 110);
+            if (val !== undefined && val !== null) vcTxt(ctx, String(val), x + w - 14, y + h / 2 + 6, 15, '#fff', 900, 'right');
+        };
+        const vcSave = (cv, name, previewId) => {
+            let data = '';
+            try { data = cv.toDataURL('image/png'); } catch (e) { appAlert("L'image n'a pas pu être finalisée (sécurité du navigateur)."); return; }
+            try { // téléchargement en blob (plus léger en mémoire sur téléphone), repli sur le dataURL
+                cv.toBlob((b) => {
+                    if (!b) { try { const a0 = document.createElement('a'); a0.href = data; a0.download = name; a0.click(); } catch (e2) {} return; }
+                    const u = URL.createObjectURL(b);
+                    const a = document.createElement('a'); a.href = u; a.download = name; a.click();
+                    setTimeout(() => { try { URL.revokeObjectURL(u); } catch (e2) {} }, 8000);
+                }, 'image/png');
+            } catch (e) { try { const a = document.createElement('a'); a.href = data; a.download = name; a.click(); } catch (e2) {} }
+            let prev = document.getElementById(previewId);
+            if (!prev) { const host = document.getElementById(previewId === 'vs-recap-preview' ? 'btn-vs-recap' : 'btn-vs-preview'); if (host) { prev = document.createElement('div'); prev.id = previewId; prev.className = 'mt-3 hidden'; host.parentNode.insertBefore(prev, host.nextSibling); } }
+            if (prev) { prev.classList.remove('hidden'); prev.innerHTML = '<img src="' + data + '" alt="' + name + '" class="w-full rounded-xl shadow-lg">'; }
+            appAlert('Image générée : ' + name + ' (téléchargée et affichée juste en dessous).');
+        };
+        const vcStandings = (season) => {
+            const rows = {};
+            (allMatches || []).filter(x => x && x.season === season && isMatchFinished(x) && (!x.type || x.type === 'Saison')).forEach(x => {
+                const h = rows[normalize(x.homeTeam)] = rows[normalize(x.homeTeam)] || { team: x.homeTeam, pts: 0, mj: 0, bp: 0, bc: 0, form: [] };
+                const a = rows[normalize(x.awayTeam)] = rows[normalize(x.awayTeam)] || { team: x.awayTeam, pts: 0, mj: 0, bp: 0, bc: 0, form: [] };
+                const s1 = Number(x.scoreHome) || 0, s2 = Number(x.scoreAway) || 0;
+                h.mj++; a.mj++; h.bp += s1; h.bc += s2; a.bp += s2; a.bc += s1;
+                if (s1 > s2) { h.pts += x.isProl ? 2 : 3; h.form.push(x.isProl ? 'Vp' : 'V'); a.pts += x.isProl ? 1 : 0; a.form.push(x.isProl ? 'Dp' : 'D'); }
+                else if (s2 > s1) { a.pts += x.isProl ? 2 : 3; a.form.push(x.isProl ? 'Vp' : 'V'); h.pts += x.isProl ? 1 : 0; h.form.push(x.isProl ? 'Dp' : 'D'); }
+                else { h.pts += 1; a.pts += 1; h.form.push('N'); a.form.push('N'); }
+            });
+            return Object.values(rows).sort((p, q) => q.pts - p.pts || (q.bp - q.bc) - (p.bp - p.bc) || q.bp - p.bp || String(p.team).localeCompare(String(q.team)));
+        };
+        const vcForme5 = (season, team) => (allMatches || []).filter(x => x && x.season === season && isMatchFinished(x) && (!x.type || x.type === 'Saison') && (normalize(x.homeTeam) === normalize(team) || normalize(x.awayTeam) === normalize(team))).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5).map(x => { const me = normalize(x.homeTeam) === normalize(team); const s = Number(me ? x.scoreHome : x.scoreAway) || 0, o = Number(me ? x.scoreAway : x.scoreHome) || 0; return s > o ? { l: x.isProl ? 'Vp' : 'V', c: x.isProl ? '#34D399' : '#10B981' } : (s < o ? { l: x.isProl ? 'Dp' : 'D', c: x.isProl ? '#FBBF24' : '#EF4444' } : { l: 'N', c: '#6B7280' }); });
+        const vcDots = (ctx, x, y, season, team, rev) => {
+            let f = vcForme5(season, team); if (rev) f = [...f].reverse();
+            f.forEach((d, i) => { const xx = x + i * 40; ctx.beginPath(); ctx.arc(xx + 15, y, 15, 0, Math.PI * 2); ctx.fillStyle = d.c; ctx.fill(); vcTxt(ctx, d.l, xx + 15, y + 5, 12, '#fff', 900, 'center'); });
+            if (!f.length) vcTxt(ctx, 'Pas de match joué', x, y + 5, 13, '#9CA3AF', 600);
+        };
+        const vcScen = (rank, tN, oppN) => {
+            const pos = (dv, do_) => {
+                const i0 = rank.findIndex(r => normalize(r.team) === tN);
+                if (i0 < 0) return '-';
+                const rows = rank.map(r => ({ p: (r.pts || 0) + (normalize(r.team) === tN ? dv : 0) + (normalize(r.team) === oppN ? do_ : 0) }));
+                let p = 1;
+                rows.forEach((r, i) => { if (i !== i0 && (r.p > rows[i0].p || (r.p === rows[i0].p && i < i0))) p++; });
+                return p;
+            };
+            return { v: pos(3, 0), n: pos(1, 1), d: pos(0, 3) };
+        };
+        const vcTable = async (ctx, rank, y, season, spots) => {
+            const N = Math.min(rank.length, 8);
+            const lynxIdx = rank.findIndex(r => /valence/i.test(r.team));
+            const show = [];
+            for (let i = 0; i < N; i++) if (!show.includes(i)) show.push(i);
+            if (lynxIdx >= 0 && lynxIdx >= N) show.push(lynxIdx);
+            vcTxt(ctx, '#', 78, y, 13, '#6B7280', 800);
+            vcTxt(ctx, 'ÉQUIPE', 152, y, 13, '#6B7280', 800);
+            vcTxt(ctx, 'MJ', 640, y, 13, '#6B7280', 800, 'right');
+            vcTxt(ctx, 'BP', 720, y, 13, '#6B7280', 800, 'right');
+            vcTxt(ctx, 'BC', 790, y, 13, '#6B7280', 800, 'right');
+            vcTxt(ctx, 'PTS', 880, y, 13, '#6B7280', 800, 'right');
+            vcTxt(ctx, 'FORME', 1120, y, 13, '#6B7280', 800, 'right');
+            y += 12;
+            for (const i of show) {
+                const r = rank[i];
+                const isL = /valence/i.test(r.team);
+                y += 38;
+                if (isL) { ctx.beginPath(); rr(ctx, 64, y - 26, VC_W - 128, 34, 8); ctx.fillStyle = 'rgba(217,4,41,0.28)'; ctx.fill(); }
+                if (i === spots) { ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(60, y - 9); ctx.lineTo(VC_W - 60, y - 9); ctx.stroke(); ctx.setLineDash([]); }
+                const hot = i < spots;
+                vcTxt(ctx, String(i + 1), 78, y, 15, hot ? '#34D399' : '#9CA3AF', 900);
+                await vcEmblem(ctx, r.team, 116, y - 5, 13);
+                vcTxt(ctx, r.team, 138, y, 15, isL ? '#F9FAFB' : '#D1D5DB', isL ? 900 : 600, 'left', 470);
+                vcTxt(ctx, String(r.mj), 640, y, 14, '#D1D5DB', 600, 'right');
+                vcTxt(ctx, String(r.bp), 720, y, 14, '#D1D5DB', 600, 'right');
+                vcTxt(ctx, String(r.bc), 790, y, 14, '#D1D5DB', 600, 'right');
+                vcTxt(ctx, String(r.pts), 880, y, 15, '#F9FAFB', 900, 'right');
+                let fx = 1140;
+                (r.form || []).slice(-5).reverse().forEach(f => {
+                    const c = f[0] === 'V' ? (f === 'Vp' ? '#34D399' : '#10B981') : (f[0] === 'D' ? (f === 'Dp' ? '#FBBF24' : '#EF4444') : '#6B7280');
+                    ctx.beginPath(); ctx.arc(fx, y - 5, 6, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); fx -= 18;
+                });
+            }
+            return y + 10;
+        };
+        const fmt1 = (v) => (v == null || !isFinite(v)) ? '—' : v.toFixed(1).replace('.', ',');
+        const fmtPct = (v) => (v == null || !isFinite(v)) ? '—' : Math.round(v) + ' %';
+        const vcRanksRow = (ctx, y, lab, vH, vA, hotH, hotA) => {
+            ctx.beginPath(); ctx.moveTo(600, y - 20); ctx.lineTo(600, y + 6); ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1; ctx.stroke();
+            vcTxt(ctx, lab.toUpperCase(), 90, y, 12, '#6B7280', 800);
+            vcTxt(ctx, vH, 566, y, 15, hotH ? '#93C5FD' : '#64748B', hotH ? 800 : 600, 'right', 440);
+            vcTxt(ctx, vA, 634, y, 15, hotA ? '#FCA5A5' : '#64748B', hotA ? 800 : 600, 'left', 440);
+            return y + 32;
+        };
+        async function makePreviewCard() {
+            const btn = document.getElementById('btn-vs-preview');
+            if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Génération…'; }
+            try {
+                const S = await seasonLiveStats();
+                const cal = (allMatches || []).filter(x => x && x.season === activeSeason && (!x.type || x.type === 'Saison'));
+                const played = cal.filter(x => isMatchFinished(x));
+                const m = cal.filter(x => !isMatchFinished(x) && /valence/i.test((x.homeTeam || '') + (x.awayTeam || ''))).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+                if (!m) { appAlert('Aucun match à venir pour les Lynx dans le calendrier de la saison.'); return; }
+                const hN = m.homeTeam || '', aN = m.awayTeam || '';
+                const rank = vcStandings(activeSeason);
+                const spots = (getFormat(activeSeason).playoffSpots) || 8;
+                const idxOf = (t) => rank.findIndex(r => normalize(r.team) === normalize(t));
+                const posOf = (t) => { const i = idxOf(t); return i >= 0 ? (i + 1) + 'ᵉ · ' + (rank[i].pts || 0) + ' pts' : '—'; };
+                const p = played.length >= 3 ? predictMatch(buildPoolModel(played), hN, aN, new Date(m.date).getTime()) : null;
+                const fc = getForecast(activeSeason);
+                const rel = (fc && fc.reliability != null) ? Math.round(fc.reliability * 100) : null;
+                const stOf = (t) => (S.teams || []).find(x => normalize(x.name) === normalize(t)) || null;
+                const avgOf = (t, f) => { let g = 0, n = 0; played.forEach(x => { if (normalize(x.homeTeam) === normalize(t)) { g += f(Number(x.scoreHome), Number(x.scoreAway)); n++; } else if (normalize(x.awayTeam) === normalize(t)) { g += f(Number(x.scoreAway), Number(x.scoreHome)); n++; } }); return n ? g / n : null; };
+                const h2h = played.filter(x => (normalize(x.homeTeam) === normalize(hN) && normalize(x.awayTeam) === normalize(aN)) || (normalize(x.homeTeam) === normalize(aN) && normalize(x.awayTeam) === normalize(hN)));
+                const plyOf = (t) => (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason) && normalize(q.team) === normalize(t));
+                const gkOf = (t) => (leagueGoalies || []).filter(q => q && String(q.season) === String(activeSeason) && normalize(q.team) === normalize(t)).sort((a, b) => (Number(b.mj) || 0) - (Number(a.mj) || 0))[0] || null;
+                const topL = (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0))[0] || null;
+                const num = (v) => { const x = Number(v); return isFinite(x) ? x : null; };
+                const cv = await vcRender(async (ctx) => {
+                    let y = 0;
+                    await vcEmblem(ctx, 'Valence', 82, 62, 20);
+                    vcTxt(ctx, 'LYNX DATA HUB — DOSSIER AVANT-MATCH', 116, 70, 24, '#F9FAFB', 900, 'left', 660);
+                    vcTxt(ctx, 'Journée ' + (m.journee != null ? String(m.journee).replace(/^J/i, '') : '?') + ' · ' + String(m.date || '').slice(5, 10) + ' · saison ' + activeSeason, VC_W - 60, 68, 15, '#9CA3AF', 700, 'right', 380);
+                    // ---- HÉRO ----
+                    y = 122;
+                    await vcEmblem(ctx, hN, 150, y + 62, 58);
+                    await vcEmblem(ctx, aN, VC_W - 150, y + 62, 58);
+                    vcTxt(ctx, hN, 240, y + 42, 26, '#F9FAFB', 800, 'left', 300);
+                    vcTxt(ctx, posOf(hN), 240, y + 68, 15, '#9CA3AF', 700, 'left', 300);
+                    vcDots(ctx, 240, y + 96, activeSeason, hN, true);
+                    vcTxt(ctx, aN, VC_W - 240, y + 42, 26, '#F9FAFB', 800, 'right', 300);
+                    vcTxt(ctx, posOf(aN), VC_W - 240, y + 68, 15, '#9CA3AF', 700, 'right', 300);
+                    vcDots(ctx, VC_W - 430, y + 96, activeSeason, aN, true);
+                    ctx.save(); ctx.shadowColor = 'rgba(217,4,41,0.85)'; ctx.shadowBlur = 30;
+                    vcTxt(ctx, 'VS', VC_W / 2, y + 76, 44, '#D90429', 900, 'center');
+                    ctx.restore();
+                    y += 138;
+                    const iH = idxOf(hN), iA = idxOf(aN);
+                    const gap = (iH >= 0 && iA >= 0) ? Math.abs((rank[iH].pts || 0) - (rank[iA].pts || 0)) : null;
+                    vcTxt(ctx, '⚔️ ' + posOf(hN) + ' reçoit ' + posOf(aN) + (gap != null ? ' · écart de ' + gap + ' pt' + (gap > 1 ? 's' : '') : ''), VC_W / 2, y, 15, '#E5E7EB', 800, 'center', VC_W - 140);
+                    y += 42;
+                    // ---- VERDICT ----
+                    y = vcSection(ctx, y, '🔮', 'LE VERDICT DU MODÈLE (Poisson : attaque, défense, forme, dom/ext)');
+                    vcPanel(ctx, y - 10, 128);
+                    if (p) {
+                        const pH = Math.round((p.pHomeWin || 0) * 100), pAw = Math.round((p.pAwayWin || 0) * 100), pN = Math.max(0, 100 - pH - pAw);
+                        const seg = (w, c, lab, bold) => { if (w < 1) return; ctx.beginPath(); rr(ctx, 110, y + 4, 980 * (w / 100), 38, 10); ctx.fillStyle = c; ctx.fill(); if (w >= 12) vcTxt(ctx, lab + ' ' + w + '%', 110 + 980 * (w / 100) / 2, y + 29, 14, '#fff', bold ? 900 : 700, 'center'); };
+                        seg(pH, '#3B82F6', String(hN).slice(0, 10).toUpperCase(), pH >= pAw); seg(pN, '#4B5563', '', false); seg(pAw, '#EF4444', String(aN).slice(0, 10).toUpperCase(), pAw > pH);
+                        vcTxt(ctx, 'Score le plus probable ' + Math.round(p.lamH || 0) + ' – ' + Math.round(p.lamA || 0) + '   ·   Buts attendus ' + fmt1((p.lamH || 0) + (p.lamA || 0)) + (rel != null ? '   ·   Fiabilité ' + rel + ' %' : ''), VC_W / 2, y + 78, 16, '#E5E7EB', 700, 'center', VC_W - 160);
+                    } else vcTxt(ctx, 'Pas encore assez de matchs joués pour chiffrer un pronostic.', VC_W / 2, y + 24, 15, '#9CA3AF', 600, 'center');
+                    y += 136;
+                    // ---- FORME ----
+                    y = vcSection(ctx, y, '📈', 'LA FORME — 5 DERNIERS MATCHS');
+                    vcPanel(ctx, y - 10, 96);
+                    vcTxt(ctx, hN, 90, y + 18, 15, '#D1D5DB', 700, 'left', 230);
+                    vcDots(ctx, 330, y + 12, activeSeason, hN, true);
+                    vcDots(ctx, VC_W - 530, y + 12, activeSeason, aN, true);
+                    vcTxt(ctx, aN, VC_W - 90, y + 18, 15, '#D1D5DB', 700, 'right', 220);
+                    y += 106;
+                    // ---- CHIFFRES ----
+                    y = vcSection(ctx, y, '💪', 'LES CHIFFRES QUI PARLENT (saison en cours)');
+                    const rowDefs = [
+                        ['Attaque', (t) => { const v = avgOf(t, (a, b) => a || 0); return v == null ? '—' : fmt1(v) + ' buts/m'; }],
+                        ['Défense', (t) => { const v = avgOf(t, (a, b) => b || 0); return v == null ? '—' : fmt1(v) + ' buts/m'; }],
+                        ['Tirs cadrés', (t) => { const s = stOf(t); return s && s.shotsN ? fmt1(s.shotsF / s.shotsN) + ' / match' : '—'; }],
+                        ['Supériorité', (t) => { const s = stOf(t); return s && s.ppOcc ? fmtPct(s.supG / s.ppOcc * 100) : '—'; }],
+                        ['Infériorité', (t) => { const s = stOf(t); return s && s.penN ? fmtPct((1 - s.infGa / s.penN) * 100) : '—'; }],
+                        ['Discipline', (t) => { const s = stOf(t); return s && s.mj ? fmt1(s.penMin / s.mj) + ' min/m' : '—'; }]
+                    ];
+                    vcPanel(ctx, y - 10, rowDefs.length * 32 + 30);
+                    y += 8;
+                    rowDefs.forEach((d) => { y = vcRanksRow(ctx, y, d[0], d[1](hN), d[1](aN), true, true); });
+                    y += 16;
+                    // ---- FACE-À-FACE ----
+                    y = vcSection(ctx, y, '⚔️', 'FACE-À-FACE (en base)');
+                    const bal = { h: 0, n: 0, a: 0 };
+                    h2h.forEach(x => { const s1 = Number(x.scoreHome) || 0, s2 = Number(x.scoreAway) || 0; if (s1 === s2) bal.n++; else if ((s1 > s2) === (normalize(hN) === normalize(x.homeTeam))) bal.h++; else bal.a++; });
+                    if (h2h.length) {
+                        vcPanel(ctx, y - 10, 44 + Math.min(h2h.length, 3) * 28 + 12);
+                        vcTxt(ctx, hN + ' ' + bal.h + ' victoire' + (bal.h > 1 ? 's' : '') + ' · ' + bal.n + ' nul' + (bal.n > 1 ? 's' : '') + ' · ' + bal.a + ' victoire' + (bal.a > 1 ? 's' : '') + ' ' + aN, VC_W / 2, y + 16, 15, '#F9FAFB', 800, 'center', VC_W - 140);
+                        let yy = y + 48;
+                        [...h2h].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3).forEach(x => {
+                            vcTxt(ctx, String(x.date || '').slice(5, 10), 110, yy, 13, '#6B7280', 700);
+                            vcTxt(ctx, x.homeTeam + '  ' + (x.scoreHome ?? '?') + ' – ' + (x.scoreAway ?? '?') + '  ' + x.awayTeam + (x.isProl ? ' (ap)' : ''), 180, yy, 14, '#D1D5DB', 600, 'left', 700);
+                            yy += 28;
+                        });
+                        y = yy + 12;
+                    } else { vcTxt(ctx, 'Aucune confrontation en base : c\u2019est une première.', VC_W / 2, y + 12, 14, '#9CA3AF', 600, 'center'); y += 50; }
+                    // ---- GARDIENS ----
+                    const gkH = gkOf(hN), gkA = gkOf(aN);
+                    if (gkH || gkA) {
+                        y = vcSection(ctx, y, '🥅', 'LE DUEL DES GARDIENS (saison en cours)');
+                        vcPanel(ctx, y - 10, 96);
+                        const gkTxt = (g) => g ? (String(g.name || '?') + ' — MJ ' + (g.mj || 0) + ' · V ' + (g.v || 0) + (Number(g.blan) ? ' · Blans ' + g.blan : '') + (num(g.moy) != null ? ' · ' + fmt1(g.moy) + ' but/m' : '') + (num(g.pct) != null ? ' · ' + num(g.pct).toFixed(1).replace('.', ',') + ' % arrêts' : '')) : 'Stats gardiens non importées';
+                        vcTxt(ctx, gkTxt(gkH), 90, y + 20, 14, '#93C5FD', 700, 'left', VC_W / 2 - 120);
+                        vcTxt(ctx, gkTxt(gkA), VC_W - 90, y + 20, 14, '#FCA5A5', 700, 'right', VC_W / 2 - 120);
+                        vcTxt(ctx, 'Stats officielles importées (Admin → Import FFHG → Top gardiens ligue)', VC_W / 2, y + 54, 11, '#4B5563', 600, 'center');
+                        y += 106;
+                    }
+                    // ---- BUTEURS & POINTEURS ----
+                    y = vcSection(ctx, y, '🥇', 'BUTEURS & POINTEURS (saison en cours)');
+                    const but3 = (t) => plyOf(t).filter(q => Number(q.goals) > 0).sort((a, b) => (Number(b.goals) || 0) - (Number(a.goals) || 0)).slice(0, 3);
+                    const bh = but3(hN), ba = but3(aN);
+                    const hasTopL = topL && (normalize(topL.team) === normalize(hN) || normalize(topL.team) === normalize(aN));
+                    vcPanel(ctx, y - 10, Math.max(bh.length, ba.length, 1) * 28 + (hasTopL ? 72 : 40));
+                    let by = y + 16;
+                    if (!bh.length && !ba.length) vcTxt(ctx, 'Importez les pointeurs de la ligue (Admin → Import FFHG) pour alimenter cette section.', VC_W / 2, by, 13, '#9CA3AF', 600, 'center', VC_W - 160);
+                    const col3 = (arr, col, right) => {
+                        if (!arr.length) return;
+                        arr.forEach((q, i) => {
+                            const yy = by + i * 28;
+                            if (right) { vcTxt(ctx, (Number(q.goals) || 0) + ' buts · ' + (q.pts || 0) + ' pts', VC_W - 240, yy, 13, '#9CA3AF', 600, 'right'); vcTxt(ctx, String(q.name || '?'), VC_W - 90, yy, 15, i === 0 ? col : '#E5E7EB', i === 0 ? 900 : 600, 'right', 310); }
+                            else { vcTxt(ctx, (i + 1) + '. ' + String(q.name || '?'), 90, yy, 15, i === 0 ? col : '#E5E7EB', i === 0 ? 900 : 600, 'left', 310); vcTxt(ctx, (Number(q.goals) || 0) + ' buts · ' + (q.pts || 0) + ' pts', 420, yy, 13, '#9CA3AF', 600, 'left'); }
+                        });
+                    };
+                    col3(bh, '#60A5FA', false); col3(ba, '#F87171', true);
+                    by += Math.max(bh.length, ba.length, 1) * 28 + 8;
+                    if (hasTopL) { vcTxt(ctx, '★ Meilleur pointeur de la ligue : ' + topL.name + ' (' + (topL.pts || 0) + ' pts) — ' + topL.team, VC_W / 2, by + 14, 14, '#FBBF24', 800, 'center', VC_W - 140); by += 40; }
+                    y = by + 16;
+                    // ---- CLASSEMENT PROJETÉ ----
+                    y = vcSection(ctx, y, '📊', 'CLASSEMENT PROJETÉ À L’ISSUE DU MATCH (victoire +3 · nul +1)');
+                    if (rank.length) {
+                        const scA = vcScen(rank, normalize(hN), normalize(aN));
+                        const scB = vcScen(rank, normalize(aN), normalize(hN));
+                        vcPanel(ctx, y - 8, 118); y += 8;
+                        const cell = (x0, w, lab, val, hot) => { ctx.beginPath(); rr(ctx, x0, y, w, 40, 10); ctx.fillStyle = hot ? 'rgba(217,4,41,0.4)' : 'rgba(255,255,255,0.06)'; ctx.fill(); vcTxt(ctx, lab, x0 + w / 2, y + 16, 11, '#9CA3AF', 700, 'center', w - 10); vcTxt(ctx, String(val), x0 + w / 2, y + 33, 14, hot ? '#F9FAFB' : '#E5E7EB', 800, 'center'); };
+                        const rowS = (t, base, o, hot) => { vcTxt(ctx, t, 90, y + 25, 14, '#D1D5DB', 700, 'left', 190); vcTxt(ctx, base, 285, y + 25, 13, '#9CA3AF', 600, 'left', 120); cell(410, 190, 'Si victoire', o.v + 'ᵉ', hot === 'v'); cell(610, 190, 'Si nul', o.n + 'ᵉ', hot === 'n'); cell(810, 190, 'Si défaite', o.d + 'ᵉ', hot === 'd'); y += 50; };
+                        rowS(hN, posOf(hN), scA, 'v');
+                        rowS(aN, posOf(aN), scB, 'd');
+                        y += 10;
+                    }
+                    vcTxt(ctx, 'Généré par Lynx Data Hub · modèle Poisson du site · classement et stats de la base · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 34, 13, '#6B7280', 600, 'center');
+                    return y + 50;
+                });
+                vcSave(cv, 'lynx-recap-avant-match.png', 'vs-preview-preview');
+            } catch (e) { appAlert('Génération impossible : ' + (e && e.message ? e.message : e)); }
+            if (btn) { btn.disabled = false; btn.innerHTML = '📸 Récap avant-match (image)'; }
+        }
+        async function makeRecapCard() {
+            const btn = document.getElementById('btn-vs-recap');
+            if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Génération…'; }
+            try {
+                const S = await seasonLiveStats();
+                const cal = (allMatches || []).filter(x => x && x.season === activeSeason && (!x.type || x.type === 'Saison'));
+                const played = cal.filter(x => isMatchFinished(x));
+                const m = played.filter(x => /valence/i.test((x.homeTeam || '') + (x.awayTeam || ''))).sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+                if (!m) { appAlert('Aucun match joué pour les Lynx dans le calendrier de la saison.'); return; }
+                const hN = m.homeTeam || '', aN = m.awayTeam || '';
+                const lynxHome = /valence/i.test(hN), lynxWin = Number(lynxHome ? m.scoreHome : m.scoreAway) > Number(lynxHome ? m.scoreAway : m.scoreHome), lynxDraw = Number(m.scoreHome) === Number(m.scoreAway);
+                let rep = null;
+                try {
+                    rep = (await dbFetchCol('live-reports')).map(d => d.data || {})
+                        .filter(r => r && Array.isArray(r.events))
+                        .filter(r => (normalize(r.homeTeam || '') === normalize(hN) && normalize(r.awayTeam || '') === normalize(aN)) || (normalize(r.homeTeam || '') === normalize(aN) && normalize(r.awayTeam || '') === normalize(hN)))
+                        .sort((a, b) => String(b.dateRencontre || b.date || '').localeCompare(String(a.dateRencontre || a.date || '')))[0] || null;
+                } catch (e) { rep = null; }
+                const evs = rep ? (rep.events || []).filter(e => e && (e.ty === 'BUT' || /TIR|SHOT/i.test(String(e.ty || '')) || /PEN|PUN|SANCTION/i.test(String(e.ty || '')))).sort((x, y) => (Number(x.t) || 0) - (Number(y.t) || 0)) : [];
+                const goals = evs.filter(e => e.ty === 'BUT');
+                const shots = evs.filter(e => /TIR|SHOT/i.test(String(e.ty || '')));
+                const pens = evs.filter(e => /PEN|PUN|SANCTION/i.test(String(e.ty || '')));
+                const sideIsHome = (e) => e.side === 'H';
+                const cnt = (arr, home) => arr.filter(e => sideIsHome(e) === home).length;
+                let pred = null;
+                try {
+                    const prior = played.filter(x => new Date(x.date) < new Date(m.date));
+                    if (prior.length >= 3) pred = predictMatch(buildPoolModel(prior), hN, aN, new Date(m.date).getTime());
+                } catch (e) { pred = null; }
+                const actual = Number(m.scoreHome) > Number(m.scoreAway) ? 'H' : (Number(m.scoreAway) > Number(m.scoreHome) ? 'A' : null);
+                const good = pred && actual ? ((pred.pHomeWin >= pred.pAwayWin ? 'H' : 'A') === actual) : null;
+                const rank = vcStandings(activeSeason);
+                const spots = (getFormat(activeSeason).playoffSpots) || 8;
+                const lynxPos = rank.findIndex(r => /valence/i.test(r.team));
+                const inForm = [...(S.teams || [])].filter(t => t.streak > 0).sort((a, b) => b.streak - a.streak).slice(0, 2);
+                const offForm = [...(S.teams || [])].filter(t => t.streak < 0).sort((a, b) => a.streak - b.streak).slice(0, 2);
+                const prog = [...(S.teams || [])].filter(t => t.xN >= 2).map(t => ({ t, d: (t.realPts || 0) - Math.round(t.xPts || 0) })).sort((a, b) => b.d - a.d);
+                const bestProg = prog[0] || null, worstProg = prog[prog.length - 1] || null;
+                const mvp = rep && rep.mvps && rep.mvps.length ? rep.mvps[0] : (goals.length ? (() => { const c = {}; goals.forEach(g => { const n = String(g.who || '').replace(/\s*\(.*\)\s*/, '').trim(); if (n && !/csc/i.test(n)) c[n] = (c[n] || 0) + 1; }); const e = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return e ? e[0] : null; })() : null);
+                const journeeN = m.journee != null ? Number(String(m.journee).replace(/^J/i, '')) : null;
+                const otherRes = played.filter(x => x !== m && (journeeN != null && x.journee != null ? Number(String(x.journee).replace(/^J/i, '')) === journeeN : Math.abs(new Date(x.date) - new Date(m.date)) < 3 * 864e5));
+                const topL = (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0))[0] || null;
+                const cv = await vcRender(async (ctx) => {
+                    let y = 0;
+                    await vcEmblem(ctx, 'Valence', 82, 62, 20);
+                    vcTxt(ctx, 'LYNX DATA HUB — DOSSIER APRÈS-MATCH', 116, 70, 24, '#F9FAFB', 900, 'left', 660);
+                    vcTxt(ctx, 'Journée ' + (m.journee != null ? String(m.journee).replace(/^J/i, '') : '?') + ' · ' + String(m.date || '').slice(5, 10) + ' · saison ' + activeSeason, VC_W - 60, 68, 15, '#9CA3AF', 700, 'right', 380);
+                    // ---- HÉRO SCORE ----
+                    y = 122;
+                    await vcEmblem(ctx, hN, 150, y + 62, 58);
+                    await vcEmblem(ctx, aN, VC_W - 150, y + 62, 58);
+                    vcTxt(ctx, hN, 240, y + 42, 25, '#F9FAFB', 800, 'left', 300);
+                    vcTxt(ctx, aN, VC_W - 240, y + 42, 25, '#F9FAFB', 800, 'right', 300);
+                    ctx.save(); ctx.shadowColor = lynxWin ? 'rgba(52,211,153,0.7)' : 'rgba(217,4,41,0.7)'; ctx.shadowBlur = 26;
+                    vcTxt(ctx, (m.scoreHome ?? '?') + ' – ' + (m.scoreAway ?? '?'), VC_W / 2, y + 78, 54, lynxWin ? '#34D399' : (lynxDraw ? '#E5E7EB' : '#F87171'), 900, 'center');
+                    ctx.restore();
+                    vcTxt(ctx, (lynxWin ? 'Victoire des Lynx' : (lynxDraw ? 'Match nul' : 'Défaite des Lynx')) + ' · ' + (m.isProl ? 'après prolongation / tirs au but' : 'temps réglementaire'), VC_W / 2, y + 112, 15, '#9CA3AF', 700, 'center');
+                    y += 150;
+                    // ---- LA COURBE DU MATCH ----
+                    if (goals.length) {
+                        y = vcSection(ctx, y, '📉', 'LA COURBE DU MATCH — SCORE CUMULÉ');
+                        vcPanel(ctx, y - 6, 186);
+                        const x0 = 130, x1 = VC_W - 100, yTop = y + 18, yBot = y + 148;
+                        const maxT = Math.max(3600, ...goals.map(g => Number(g.t) || 0));
+                        const maxG = Math.max(2, Number(m.scoreHome) || 0, Number(m.scoreAway) || 0);
+                        const X = (t) => x0 + (x1 - x0) * ((Number(t) || 0) / maxT);
+                        const Y = (v) => yBot - (yBot - yTop) * (v / maxG);
+                        ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1;
+                        for (let i = 0; i <= 3; i++) { const xx = x0 + (x1 - x0) * (i / 3); ctx.beginPath(); ctx.moveTo(xx, yTop - 8); ctx.lineTo(xx, yBot + 4); ctx.stroke(); vcTxt(ctx, ['0\u2019', '20\u2019', '40\u2019', '60\u2019'][i], xx, yBot + 22, 11, '#6B7280', 700, 'center'); }
+                        for (let v = 0; v <= maxG; v++) { ctx.beginPath(); ctx.moveTo(x0, Y(v)); ctx.lineTo(x1, Y(v)); ctx.stroke(); vcTxt(ctx, String(v), x0 - 14, Y(v) + 4, 11, '#6B7280', 700, 'right'); }
+                        const cum = { H: [{ t: 0, v: 0 }], A: [{ t: 0, v: 0 }] };
+                        goals.forEach(g => { const s = sideIsHome(g) ? 'H' : 'A'; cum[s].push({ t: Number(g.t) || 0, v: cum[s][cum[s].length - 1].v + 1 }); });
+                        ['H', 'A'].forEach(s => {
+                            const c = s === 'H' ? '#60A5FA' : '#F87171';
+                            ctx.beginPath(); cum[s].forEach((p2, i) => { const px = X(p2.t), py = Y(p2.v); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); ctx.lineTo(X(maxT), Y(cum[s][cum[s].length - 1].v));
+                            ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.stroke();
+                            cum[s].slice(1).forEach(p2 => { ctx.beginPath(); ctx.arc(X(p2.t), Y(p2.v), 5, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); });
+                        });
+                        y = yBot + 44;
+                    }
+                    // ---- LES BUTS ----
+                    if (goals.length) {
+                        y = vcSection(ctx, y, '🚨', 'LES BUTS');
+                        const lH = /valence/i.test(hN), lA = /valence/i.test(aN);
+                        goals.forEach((g, i) => {
+                            const x0 = 90 + (i % 2) * (VC_W / 2 - 30), yy = y + Math.floor(i / 2) * 30;
+                            const isHome = sideIsHome(g);
+                            const col = (isHome && lH) || (!isHome && lA) ? '#D90429' : 'rgba(255,255,255,0.16)';
+                            ctx.beginPath(); rr(ctx, x0 - 6, yy - 15, 12, 22, 4); ctx.fillStyle = col; ctx.fill();
+                            vcTxt(ctx, (g.time || Math.floor((g.t || 0) / 60) + ':' + String((g.t || 0) % 60).padStart(2, '0')), x0 + 16, yy, 13, '#9CA3AF', 700);
+                            vcTxt(ctx, String(g.who || 'But').replace(/\s*\(.*\)\s*/, '').trim() + (g.sit === 'SUP' ? ' (SN)' : ''), x0 + 86, yy, 14, '#F9FAFB', 700, 'left', 360);
+                        });
+                        y += Math.ceil(goals.length / 2) * 30 + 10;
+                    }
+                    // ---- LE MATCH EN CHIFFRES ----
+                    y = vcSection(ctx, y, '🎯', 'LE MATCH EN CHIFFRES' + (rep ? '' : ' (déroulé non archivé : stats de base seulement)'));
+                    const barRow = (lab, vH, vA, mx, col2) => { vcBar(ctx, 90, y, 480, 22, mx ? vH / mx : 0, col2 || '#3B82F6', lab + ' — ' + hN, String(vH)); vcBar(ctx, 630, y, 480, 22, mx ? vA / mx : 0, '#EF4444', lab + ' — ' + aN, String(vA)); y += 34; };
+                    barRow('Tirs cadrés', cnt(shots, true), cnt(shots, false), Math.max(cnt(shots, true), cnt(shots, false), 1));
+                    barRow('Pénalités', cnt(pens, true), cnt(pens, false), Math.max(cnt(pens, true), cnt(pens, false), 1), '#F59E0B');
+                    const tiers3 = [0, 1, 2].map(i => [shots.filter(e => sideIsHome(e) && ((Number(e.t) || 0) >= i * 1200 && (Number(e.t) || 0) < (i + 1) * 1200)).length, shots.filter(e => !sideIsHome(e) && ((Number(e.t) || 0) >= i * 1200 && (Number(e.t) || 0) < (i + 1) * 1200)).length]);
+                    const tMax = Math.max(1, ...tiers3.flat());
+                    tiers3.forEach((tv, i) => { vcTxt(ctx, ['1er tiers', '2e tiers', '3e tiers'][i] + ' :', 90, y + 14, 13, '#9CA3AF', 700); vcBar(ctx, 250, y, 320, 18, tv[0] / tMax, '#60A5FA', '', String(tv[0])); vcBar(ctx, 640, y, 320, 18, tv[1] / tMax, '#F87171', '', String(tv[1])); y += 28; });
+                    if (rep && (rep.gksH || rep.gksA)) { vcTxt(ctx, '🥅 Gardiens : ' + ((rep.gksH || []).join(', ') || '?') + ' — ' + ((rep.gksA || []).join(', ') || '?'), VC_W / 2, y + 14, 14, '#E5E7EB', 700, 'center', VC_W - 200); y += 36; }
+                    y += 8;
+                    // ---- LE MODÈLE AVAIT-IL VU JUSTE ----
+                    y = vcSection(ctx, y, '🔮', 'LE MODÈLE AVAIT-IL VU JUSTE ?');
+                    vcPanel(ctx, y - 8, 66);
+                    if (pred && actual) {
+                        const pH = Math.round((pred.pHomeWin || 0) * 100), pAw = Math.round((pred.pAwayWin || 0) * 100);
+                        vcTxt(ctx, (good ? '✅ OUI' : '❌ NON') + ' — il donnait ' + (pH >= pAw ? hN : aN) + ' à ' + Math.max(pH, pAw) + ' % (score attendu ' + Math.round(pred.lamH || 0) + '–' + Math.round(pred.lamA || 0) + ')', VC_W / 2, y + 24, 17, good ? '#34D399' : '#F87171', 800, 'center', VC_W - 140);
+                    } else vcTxt(ctx, 'Pas assez de matchs antérieurs pour rejouer le modèle sur ce match.', VC_W / 2, y + 24, 14, '#9CA3AF', 600, 'center');
+                    y += 78;
+                    // ---- CLASSEMENT ----
+                    y = vcSection(ctx, y, '📊', 'CLASSEMENT DE LA LIGUE (recalculé depuis tous les matchs)');
+                    y = await vcTable(ctx, rank, y, activeSeason, spots);
+                    // ---- AUTOUR DE LA LIGUE ----
+                    y = vcSection(ctx, y, '🌍', 'AUTOUR DE LA LIGUE');
+                    const nbRes = otherRes.length ? Math.ceil(otherRes.length / 2) : 0;
+                    vcPanel(ctx, y - 6, (nbRes ? nbRes * 26 + 12 : 34) + 5 * 24 + 22);
+                    let oy = y + 14;
+                    if (otherRes.length) {
+                        otherRes.forEach((x, i) => {
+                            const x0 = 90 + (i % 2) * (VC_W / 2 - 30), yy = oy + Math.floor(i / 2) * 26;
+                            vcTxt(ctx, x.homeTeam + ' ' + (x.scoreHome ?? '?') + '–' + (x.scoreAway ?? '?') + ' ' + x.awayTeam, x0, yy, 13, '#D1D5DB', 600, 'left', VC_W / 2 - 90);
+                        });
+                        oy += nbRes * 26 + 6;
+                    } else { vcTxt(ctx, 'Pas d’autre match terminé sur cette journée.', 90, oy + 6, 13, '#9CA3AF', 600); oy += 34; }
+                    y = oy + 6;
+                    let yb = y;
+                    const line = (ic, txt, col) => { vcTxt(ctx, ic + ' ' + txt, 90, yb, 13, col, 700, 'left', VC_W - 190); yb += 24; };
+                    line('🔥', 'En forme : ' + (inForm.length ? inForm.map(t => t.name + ' (' + t.streak + 'V)').join(' · ') : '—'), '#34D399');
+                    line('🧊', 'En baisse : ' + (offForm.length ? offForm.map(t => t.name + ' (' + (-t.streak) + 'D)').join(' · ') : '—'), '#93C5FD');
+                    line('📈', 'Meilleure progression (points réels vs mérités) : ' + (bestProg ? bestProg.t.name + ' (+' + bestProg.d + ')' : '—'), '#A78BFA');
+                    line('📉', 'Baisse de régime : ' + (worstProg ? worstProg.t.name + ' (' + worstProg.d + ')' : '—'), '#FBBF24');
+                    line('⭐', 'Joueur du match : ' + (mvp || '—') + (lynxPos >= 0 ? '   ·   Lynx ' + (lynxPos + 1) + 'ᵉ avec ' + (rank[lynxPos].pts || 0) + ' pts' : ''), '#F9FAFB');
+                    y = yb + 14;
+                    vcTxt(ctx, 'Généré par Lynx Data Hub · classement, déroulé et stats de la base · modèle Poisson du site · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 30, 13, '#6B7280', 600, 'center');
+                    return y + 46;
+                });
+                vcSave(cv, 'lynx-recap-apres-match.png', 'vs-recap-preview');
+            } catch (e) { appAlert('Génération impossible : ' + (e && e.message ? e.message : e)); }
+            if (btn) { btn.disabled = false; btn.innerHTML = '📸 Récap après-match (image)'; }
+        }
+        // ---- Boutons injectés tout seuls (aucune modification de index.html nécessaire) ----
+        // ⚠️ classes fixées à la main : ne JAMAIS recopier la classe du bouton ancre (elle peut porter « hidden »).
+        try {
+            const vsInject = (afterId, id, label, fn) => {
+                if (document.getElementById(id)) return;
+                const anchor = document.getElementById(afterId);
+                const host = anchor ? anchor.parentNode : null;
+                if (!host) return;
+                const b = document.createElement('button');
+                b.id = id;
+                b.className = 'mt-2 w-full py-2 bg-gradient-to-r from-purple-700 to-purple-900 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition';
+                b.innerHTML = label; b.onclick = fn;
+                host.insertBefore(b, anchor ? anchor.nextSibling : null);
+            };
+            vsInject('btn-ask-bot-h2h', 'btn-vs-preview', '📸 Récap avant-match (image)', makePreviewCard);
+            vsInject('btn-stats-card', 'btn-vs-recap', '📸 Récap après-match (image)', makeRecapCard);
+        } catch (e) {}
