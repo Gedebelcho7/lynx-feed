@@ -674,16 +674,54 @@
             const mnBlock = (lab, mn, done) => (mn == null) ? '' : (mn <= 0
                 ? `<div class="text-green-500 font-black flex flex-col items-center gap-1 text-center"><i class="fa-solid fa-check-circle text-xl"></i><span>${done}</span></div>`
                 : `<div class="text-center"><div class="text-3xl font-black text-lynx-red drop-shadow-sm">${mn}</div><div class="text-[10px] uppercase font-bold text-gray-500 mt-1">${lab}</div></div>`);
+            // v2.31 : le magic number se lit aussi en matchs — combien de victoires (3 pts), de victoires en
+            // prolongation (2 pts) ou de défaites en prolongation (1 pt) pour combler l'écart ; code couleur
+            // d'atteignabilité (vert : les Lynx y arrivent seuls, orange : possible avec les résultats, rouge :
+            // mathématiquement compromis) ; et le scénario meilleur/pire classement à l'instant T.
+            const _lvRemOf = (team) => {
+                const k = normalize(team || 'valence');
+                return (allMatches || []).filter(m => m && m.season === activeSeason && (!m.type || m.type === 'Saison') && !isMatchFinished(m)
+                    && (normalize(m.homeTeam) === k || normalize(m.awayTeam) === k)
+                    && (!seasonHasPoules(activeSeason) || String(m.poule || '').toUpperCase() === String(valence.poule || 'B').toUpperCase())).length;
+            };
+            const remLynx = _lvRemOf(valence.team);
+            const lvDecomp = (mn) => {
+                const w = Math.floor(mn / 3), r = mn % 3;
+                const p = [];
+                if (w) p.push(w + (w > 1 ? ' victoires' : ' victoire'));
+                if (r === 2) p.push('1 victoire en prolong');
+                if (r === 1) p.push('1 défaite en prolong');
+                return p.join(' + ');
+            };
+            const mnBlock2 = (lab, mn, done, cutTeam) => {
+                if (mn == null) return '';
+                if (mn <= 0) return `<div class="text-green-500 font-black flex flex-col items-center gap-1 text-center"><i class="fa-solid fa-check-circle text-xl"></i><span>${done}</span></div>`;
+                const capL = 3 * remLynx, capC = cutTeam ? 3 * _lvRemOf(cutTeam) : 0;
+                const col = mn <= capL ? 'text-green-500' : (mn <= capL + capC ? 'text-amber-500' : 'text-red-500');
+                const hint = mn <= capL ? 'à portée des Lynx seuls' : (mn <= capL + capC ? 'possible, avec de l\'aide des résultats' : 'mathématiquement compromis');
+                const dc = lvDecomp(mn);
+                return `<div class="text-center"><div class="text-3xl font-black ${col} drop-shadow-sm" title="${hint}">${mn}</div><div class="text-[10px] uppercase font-bold text-gray-500 mt-1">${lab}</div>${dc ? `<div class="text-[10px] text-gray-400 mt-0.5">soit ${dc}${cutTeam ? ` — ou des points perdus par ${xmlEsc(cutTeam)}` : ''}</div>` : ''}<div class="text-[9px] font-bold mt-0.5 ${col}">${hint}</div></div>`;
+            };
+            let scenarioTxt = '';
+            if (remLynx > 0) {
+                const capL = 3 * remLynx;
+                const others = ranking.filter(t => t && normalize(t.team) !== normalize(valence.team));
+                const lynxMax = (valence.pts || 0) + capL;
+                const best = 1 + others.filter(t => (t.pts || 0) > lynxMax).length;
+                const worst = 1 + others.filter(t => ((t.pts || 0) + 3 * _lvRemOf(t.team)) >= (valence.pts || 0)).length;
+                scenarioTxt = `<div class="w-full text-center text-[11px] font-bold border-t border-gray-200 dark:border-gray-700 pt-2">🚀 Au mieux <span class="text-green-500">${best}e</span> (les Lynx gagnent tout) · 🥶 au pire <span class="text-red-500">${worst}e</span> (tout leur échappe) — à l'instant T</div>`;
+            }
             const content = `<div class="flex items-start justify-center gap-8 flex-wrap w-full">
-                    ${mnBlock('Pts manquants pour les playoffs', magicNumber, 'Playoffs Assurés !')}
-                    ${mnBlock('Pts manquants pour le top 4', magicOf(4), 'Top 4 Assuré !')}
+                    ${mnBlock2('Pts manquants pour les playoffs', magicNumber, 'Playoffs Assurés !', cutoffTeam && cutoffTeam.team)}
+                    ${mnBlock2('Pts manquants pour le top 4', magicOf(4), 'Top 4 Assuré !', sortedRank[4] && sortedRank[4].team)}
                 </div>`;
-            
+
             container.innerHTML = `
                 <div class="bg-white/70 dark:bg-dark-card/70 p-4 rounded-xl shadow-xl flex flex-col items-center justify-center border-t-4 border-yellow-500 h-full">
                     <h3 class="text-sm font-bold uppercase tracking-widest text-gray-500 mb-1 w-full text-center border-b pb-2 dark:border-gray-700"><i class="fa-solid fa-calculator text-yellow-500 mr-1"></i> Magic Number</h3>
                     <div class="flex-1 flex items-center justify-center w-full my-2 flex-col gap-3">
                         ${content}
+                        ${scenarioTxt}
                         ${maintienContent}
                     </div>
                     <p class="text-[9px] text-gray-400 font-bold uppercase text-center w-full">Objectifs : Top ${playoffSpot} &amp; Top 4 (${seasonHasPoules(activeSeason) ? 'Poule' : 'Championnat'})${mtSpots > 0 ? ' &bull; Finir devant les ' + mtSpotsRel + ' dernières' : ''}</p>
