@@ -666,17 +666,18 @@
                         : `<div class="text-center border-t border-gray-200 dark:border-gray-700 pt-2 w-full"><div class="text-2xl font-black text-red-500">${safeNum}</div><div class="text-[10px] uppercase font-bold text-gray-500 mt-1">pts pour être sûr de rester (hors poule de maintien)</div></div>`;
                 }
             }
-            let content = '';
-            if(magicNumber <= 0) {
-                content = `<div class="text-green-500 font-black flex flex-col items-center gap-1 text-center"><i class="fa-solid fa-check-circle text-2xl"></i><span>Playoffs Assurés !</span></div>`;
-            } else {
-                content = `
-                    <div class="text-center">
-                        <div class="text-4xl font-black text-lynx-red drop-shadow-sm">${magicNumber}</div>
-                        <div class="text-[10px] uppercase font-bold text-gray-500 mt-1">Pts manquants pour les playoffs</div>
-                    </div>
-                `;
-            }
+            // v2.30 : deux magic numbers — les playoffs (vs la 1re équipe hors zone) ET le top 4 (vs la 5e)
+            const magicOf = (n) => {
+                if (totalTeams <= n || !sortedRank[n]) return null;
+                return sortedRank[n].pts + ((expectedTotalGames - sortedRank[n].mj) * 3) - valence.pts + 1;
+            };
+            const mnBlock = (lab, mn, done) => (mn == null) ? '' : (mn <= 0
+                ? `<div class="text-green-500 font-black flex flex-col items-center gap-1 text-center"><i class="fa-solid fa-check-circle text-xl"></i><span>${done}</span></div>`
+                : `<div class="text-center"><div class="text-3xl font-black text-lynx-red drop-shadow-sm">${mn}</div><div class="text-[10px] uppercase font-bold text-gray-500 mt-1">${lab}</div></div>`);
+            const content = `<div class="flex items-start justify-center gap-8 flex-wrap w-full">
+                    ${mnBlock('Pts manquants pour les playoffs', magicNumber, 'Playoffs Assurés !')}
+                    ${mnBlock('Pts manquants pour le top 4', magicOf(4), 'Top 4 Assuré !')}
+                </div>`;
             
             container.innerHTML = `
                 <div class="bg-white/70 dark:bg-dark-card/70 p-4 rounded-xl shadow-xl flex flex-col items-center justify-center border-t-4 border-yellow-500 h-full">
@@ -685,7 +686,7 @@
                         ${content}
                         ${maintienContent}
                     </div>
-                    <p class="text-[9px] text-gray-400 font-bold uppercase text-center w-full">Objectif: Top ${playoffSpot} (${seasonHasPoules(activeSeason) ? 'Poule' : 'Championnat'})${mtSpots > 0 ? ' &bull; Finir devant les ' + mtSpotsRel + ' dernières' : ''}</p>
+                    <p class="text-[9px] text-gray-400 font-bold uppercase text-center w-full">Objectifs : Top ${playoffSpot} &amp; Top 4 (${seasonHasPoules(activeSeason) ? 'Poule' : 'Championnat'})${mtSpots > 0 ? ' &bull; Finir devant les ' + mtSpotsRel + ' dernières' : ''}</p>
                 </div>
             `;
         }
