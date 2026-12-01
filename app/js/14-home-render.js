@@ -1,10 +1,17 @@
 // ===== RENDU DE L'ACCUEIL : accordion, scores FFHG du jour, classement vivant, rivaux, trajectoire, séries & records, jour de match =====
         // v2.22 : cases de l'accueil réductibles — un chevron sur chaque titre replie/déplie la carte (mémorisé par appareil)
         function initHomeCollapse() {
-            const home = document.getElementById('home-summary');
-            if (!home) return;
+            // v2.30 : plusieurs zones (accueil + bloc « Toutes les équipes ») ET re-branchement automatique à chaque
+            // re-rendu (avant : un seul passage au boot, perdu dès que l'accueil se redessine → cases non réductibles).
+            const zones = ['home-summary', 'all-teams-block', 'home-extremes-container'].map(id => document.getElementById(id)).filter(Boolean);
+            if (!zones.length) return;
             let saved = {};
             try { saved = JSON.parse(localStorage.getItem('lynx_home_fold') || '{}'); } catch (e) {}
+            zones.forEach(home => {
+                if (!home._foldObserver && window.MutationObserver) {
+                    home._foldObserver = new MutationObserver(() => { try { initHomeCollapse(); } catch (e) {} });
+                    home._foldObserver.observe(home, { childList: true, subtree: true });
+                }
             home.querySelectorAll('h3').forEach(h => {
                 if (h.dataset.foldInit) return;
                 const card = h.closest('div[class*="rounded-xl"]');
@@ -31,6 +38,7 @@
                 header.appendChild(btn);
                 header.onclick = toggle;
                 setOpen(!(saved[key] === 1), false);
+            });
             });
         }
 
