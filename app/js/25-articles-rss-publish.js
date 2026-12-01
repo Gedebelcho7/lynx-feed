@@ -164,22 +164,34 @@
                     `Les Lynx laissent ${opp} sur le carreau (${lSc}-${oSc})`,
                     `Recette simple, trois points : ${opp} tombe ${lSc}-${oSc}`,
                     `Glace balayée : ${opp} repart bredouille (${lSc}-${oSc})`,
-                    `Du travail bien fait : les Lynx disposent de ${opp} (${lSc}-${oSc})`
+                    `Du travail bien fait : les Lynx disposent de ${opp} (${lSc}-${oSc})`,
+                    `${opp} repart avec les regrets, les Lynx avec les points (${lSc}-${oSc})`,
+                    `Encore une soirée qui finit bien : ${opp} s'incline ${lSc}-${oSc}`,
+                    `Mission accomplie : les Lynx battent ${opp} ${lSc}-${oSc}`,
+                    `La patinoire a tremblé, le tableau d'affichage a souri : ${lSc}-${oSc} face à ${opp}`,
+                    `Trois points au compteur, zéro au vestiaire adverse : ${opp} chute ${lSc}-${oSc}`
                 ];
                 const titlesWinProl = [
                     `Victoire arrachée en prolongation : ${opp} craque (${lSc}-${oSc})`,
                     `Nuit longue, mais les Lynx l'arrachent face à ${opp} (${lSc}-${oSc} ap)`,
-                    `Deux points à l'arraché : les Lynx ont eu plus de nerfs que ${opp} (${lSc}-${oSc} ap)`
+                    `Deux points à l'arraché : les Lynx ont eu plus de nerfs que ${opp} (${lSc}-${oSc} ap)`,
+                    `Coeur et prolongation : les Lynx viennent à bout de ${opp} (${lSc}-${oSc} ap)`,
+                    `Après le travail, la récompense : les Lynx ont eu le dernier mot face à ${opp} (${lSc}-${oSc} ap)`
                 ];
                 const titlesLoss = [
                     `Défaite des Lynx ${lSc}-${oSc} face à ${opp}`,
                     `Soirée noire : ${opp} s'impose ${lSc}-${oSc}`,
                     `Les Lynx trébuchent face à ${opp} (${lSc}-${oSc})`,
-                    `Rien à se mettre sous la dent : ${opp} ${lSc}-${oSc}`
+                    `Rien à se mettre sous la dent : ${opp} ${lSc}-${oSc}`,
+                    `Soirée à oublier : les Lynx s'inclinent ${lSc}-${oSc} face à ${opp}`,
+                    `Les points restent à ${opp} (${lSc}-${oSc})`,
+                    `${opp} a mis la main dessus : les Lynx s'inclinent ${lSc}-${oSc}`
                 ];
                 const titlesLossProl = [
                     `Cruel : ${opp} vole les deux points en prolongation (${lSc}-${oSc})`,
-                    `À un rien : les Lynx craquent en prolongation face à ${opp} (${lSc}-${oSc} ap)`
+                    `À un rien : les Lynx craquent en prolongation face à ${opp} (${lSc}-${oSc} ap)`,
+                    `Prolongation fatale : les Lynx s'inclinent face à ${opp} (${lSc}-${oSc} ap)`,
+                    `Deux points qui filent : ${opp} a eu le dernier mot (${lSc}-${oSc} ap)`
                 ];
                 const title = pickTitle(m.id || (m.date + opp), win ? (prol ? titlesWinProl : titlesWin) : (prol ? titlesLossProl : titlesLoss));
                 const fallback = `Les Lynx de Valence ${win ? (prol ? 'arrachent la victoire' : 's\'imposent') : (prol ? 's\'inclinent au terme d\'une bataille serrée' : 's\'inclinent')} face à ${opp} sur le score de **${lSc} à ${oSc}**${prol ? ' après prolongation' : ''}. Match de ${phase.toLowerCase()}, saison ${activeSeason}.\n\n${gameTxt || ''}${rankTxt}${pronTxt ? pronTxt + '\n' : ''}`;
@@ -447,15 +459,29 @@
                 // du rapport (qui mélangait toute la saison : « buteurs du mois » = comptage sa entière).
                 let scorersTxt = '';
                 try {
+                    // v2.31 : LA DATE D'ABORD (date de rencontre, sinon date du rapport si elle tombe dans le mois),
+                    // et l'appariement par adversaires seulement en DERNIER recours. Avant, deux rapports du même
+                    // appariement « Valence | X » joués à des mois différents étaient tous les deux comptés (on
+                    // rejoue contre les mêmes équipes à l'aller et au retour) : les buts du mois étaient surcomptés.
                     const pairs = monthMatches.map(m => normalize(m.homeTeam) + '|' + normalize(m.awayTeam));
-                    const inMonth = (rep) => {
-                        const p1 = normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '');
-                        const p2 = normalize(rep.awayTeam || '') + '|' + normalize(rep.homeTeam || '');
-                        if (pairs.includes(p1) || pairs.includes(p2)) return true;
+                    const seenRep = new Set();
+                    const rawDocs = (await dbFetchCol('live-reports')) || [];
+                    const reports = rawDocs.filter(d => d && d.data && Array.isArray(d.data.events)).filter(d => {
+                        const rep = d.data;
                         const dt = rep.dateRencontre || rep.date;
-                        return !!(dt && new Date(dt).getTime() >= start && new Date(dt).getTime() < end);
-                    };
-                    const reports = (await dbFetchCol('live-reports')).map(d => d.data).filter(rep => rep && Array.isArray(rep.events) && inMonth(rep));
+                        let inM = false;
+                        if (dt && !isNaN(new Date(dt).getTime())) inM = new Date(dt).getTime() >= start && new Date(dt).getTime() < end;
+                        else {
+                            const p1 = normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '');
+                            const p2 = normalize(rep.awayTeam || '') + '|' + normalize(rep.homeTeam || '');
+                            inM = pairs.includes(p1) || pairs.includes(p2);
+                        }
+                        if (!inM) return false;
+                        const key = d.id || (normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '') + '|' + String(dt || ''));
+                        if (seenRep.has(key)) return false; // dédoublonnage : un rapport = un match
+                        seenRep.add(key);
+                        return true;
+                    }).map(d => d.data);
                     const cnt = {};
                     reports.forEach(rep => {
                         const lynxSide = normalize(rep.homeTeam || '').includes('valence') ? 'H' : (normalize(rep.awayTeam || '').includes('valence') ? 'A' : null);
@@ -488,7 +514,10 @@
                     `Carnet de bord des Lynx — ${mLbl}`,
                     `Ce que ${mLbl} nous a appris sur les Lynx`,
                     `Chronique d'un mois lynx : ${mLbl}`,
-                    `${mLbl} avec les Lynx, mois par mois`
+                    `${mLbl} avec les Lynx, mois par mois`,
+                    `Les Lynx en ${mLbl} : le mois en chiffres`,
+                    `Entre deux patinoires : ${mLbl} des Lynx`,
+                    `Vagues à glace : ${mLbl} des Lynx en cinq minutes de lecture`
                 ]);
                 let aiTxt = null;
                 try {
