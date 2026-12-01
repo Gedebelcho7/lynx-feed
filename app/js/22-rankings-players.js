@@ -229,12 +229,30 @@
         // Stats dérivées des rapports live archivés : buts/assists suivis, forme, série de points, MVP.
         // Zéro saisie : tout vient des matchs déjà suivis en direct. Cache 3 min.
         let _pstatsCache = { t: 0, v: null };
+        // v2.32 : saison STRICTE d'un rapport live — le champ season s'il existe, sinon la saison du match
+        // correspondant dans le calendrier (date + appariement), sinon l'unique saison possible pour cette
+        // paire d'adversaires. Avant, les rapports sans saison (anciennes campagnes) gonflaient les totaux
+        // de la saison en cours (le fameux « Owen 50 buts » alors qu'il en a mis 11).
+        function _lvReportSeasonOf(rep) {
+            try {
+                if (rep.season) return String(rep.season);
+                const d10 = (v) => { const s = String(v || ''); if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10); const t = new Date(s); return isNaN(t) ? '' : t.toISOString().slice(0, 10); };
+                const key = normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '');
+                const dt = d10(rep.dateRencontre || rep.date);
+                if (dt) {
+                    const hit = (allMatches || []).find(m => m && m.season && normalize(m.homeTeam || '') + '|' + normalize(m.awayTeam || '') === key && d10(m.date) === dt);
+                    if (hit) return String(hit.season);
+                }
+                const seasons = new Set((allMatches || []).filter(m => m && m.season && normalize(m.homeTeam || '') + '|' + normalize(m.awayTeam || '') === key).map(m => String(m.season)));
+                return seasons.size === 1 ? [...seasons][0] : null;
+            } catch (e) { return rep && rep.season ? String(rep.season) : null; }
+        }
         const cleanPName = (s) => String(s || '').replace(/^assist\.?\s*/i, '').replace(/^N°\s*\d+\s*/i, '').split('(')[0].trim();
         async function livePlayerStats() {
             if (_pstatsCache.v && Date.now() - _pstatsCache.t < 3 * 60 * 1000) return _pstatsCache.v;
             // v2.22 : filtre par saison (comme les stats gardiens et les spécial teams) — les rapports des
             // saisons passées ne doivent pas gonfler la forme, les totaux 🎬 ni les Leaders de la saison en cours.
-            const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && (!r.season || String(r.season) === String(activeSeason))).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+            const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
             const byName = new Map();
             const ensure = (nm, team) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, teams: new Set(), g: 0, a: 0, mvp: 0, perGame: new Map() }); const r = byName.get(k); if (team) r.teams.add(team); return r; };
             const addPt = (nm, team, gi, kind) => { const r = ensure(nm, team); if (!r) return; const cur = r.perGame.get(gi) || { p: 0 }; if (kind === 'g') r.g++; else r.a++; r.perGame.set(gi, { p: cur.p + 1 }); };
@@ -271,7 +289,7 @@
 
 async function liveGoalieStats() {
     const reps = (await dbFetchCol('live-reports')).map(d => d.data)
-        .filter(r => r && Array.isArray(r.events) && (!r.season || String(r.season) === String(activeSeason)))
+        .filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)) // v2.32 : saison stricte
         .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
     const byName = new Map();
     const ensure = (nm) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, mje: 0, v: 0, dprl: 0, d: 0, blan: 0, bc: 0, shots: 0 }); return byName.get(k); };
