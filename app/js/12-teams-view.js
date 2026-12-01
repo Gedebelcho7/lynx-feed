@@ -137,9 +137,9 @@
         }
         function renderLynxScope() {
             const el = _lvSub('lynx-scope-bar'); if (!el) return;
-            const seasons = [...new Set((allMatches || []).map(m => m.season).filter(Boolean))].sort().reverse();
             const btn = (val, lab) => `<button class="lv-scope-btn text-[11px] font-bold px-3 py-1.5 rounded-full border transition ${_lvScope === val ? 'bg-lynx-red text-white border-lynx-red' : 'bg-white dark:bg-gray-800 border-gray-200 dark:border-gray-700 text-gray-500 hover:border-lynx-red'}" data-scope="${xmlEsc(val)}">${xmlEsc(lab)}</button>`;
-            el.innerHTML = `<div class="flex items-center gap-2 flex-wrap"><span class="text-[10px] font-black uppercase tracking-widest text-gray-400 mr-1">Périmètre</span>${btn('current', 'Saison en cours')}${btn('all', 'Toutes saisons')}${seasons.filter(s => String(s) !== String(activeSeason)).map(s => btn(s, s)).join('')}</div>`;
+            // v2.32b : deux choix suffisent — la saison précise se choisit déjà dans l'en-tête du site (Saison : …)
+            el.innerHTML = `<div class="flex items-center gap-2 flex-wrap"><span class="text-[10px] font-black uppercase tracking-widest text-gray-400 mr-1">Périmètre</span>${btn('current', 'Saison en cours')}${btn('all', 'Toutes saisons')}</div>`;
             el.querySelectorAll('.lv-scope-btn').forEach(b => b.onclick = () => { _lvScope = b.dataset.scope; try { localStorage.setItem('lynx_lv_scope', _lvScope); } catch (e) {} try { renderLynxHub(); } catch (e) {} });
         }
         // Matchs finis des Lynx dans le périmètre choisi, triés par date
@@ -165,16 +165,21 @@
                 const r = agg[k]; r.n++; r.gf += gf; r.ga += ga;
                 if (gf > ga) r.w++; else if (gf < ga) r.l++; else r.d++;
             });
-            const list = Object.values(agg).filter(r => r.n >= 3); // min 3 matchs pour un vrai verdict
-            if (!list.length) { el.innerHTML = ""; return; }
+            const list = Object.values(agg).sort((a, b) => b.n - a.n);
+            if (!list.length) { el.innerHTML = `<div class="text-xs text-gray-400 italic text-center py-2">Aucun match archivé ${_lvScope === 'all' ? '' : 'pour ' + xmlEsc(_lvScopeLbl())}.</div>`; return; }
             const rate = (r) => (r.w + 0.5 * r.d) / r.n;
-            const rival = [...list].sort((a, b) => b.n - a.n)[0];
-            const nemesis = [...list].sort((a, b) => (rate(a) - rate(b)) || (b.n - a.n))[0];
-            const client = [...list].sort((a, b) => (rate(b) - rate(a)) || (b.n - a.n))[0];
+            // v2.32b : les cartes exigent un vrai verdict (min. 3 matchs) — sinon on l'explique au lieu d'un bloc vide
+            const verdicts = list.filter(r => r.n >= 3);
+            const nemesis = verdicts.length ? [...verdicts].sort((a, b) => (rate(a) - rate(b)) || (b.n - a.n))[0] : null;
+            const client = verdicts.length ? [...verdicts].sort((a, b) => (rate(b) - rate(a)) || (b.n - a.n))[0] : null;
+            const rival = verdicts.length ? verdicts.reduce((mx, r) => (r.n > mx.n ? r : mx), verdicts[0]) : null;
             const derbys = list.filter(r => _lvDerby(r.team));
             const card = (icon, lab, r, colorCls) => `<div class="rounded-xl p-3 ${colorCls} border border-gray-200 dark:border-gray-700 text-center"><div class="text-[10px] font-black uppercase tracking-wider opacity-60 mb-1">${icon} ${lab}</div><img src="${getLogo(r.team)}" class="w-9 h-9 object-contain mx-auto mb-1" alt=""><div class="font-black text-sm truncate">${xmlEsc(r.team)}${_lvDerby(r.team) ? ' 🏒' : ''}</div><div class="text-xs font-bold mt-0.5">${r.w} V · ${r.d} N · ${r.l} D</div><div class="text-[10px] text-gray-400">${Math.round(rate(r) * 100)} % de points · ${r.gf}:${r.ga} en ${r.n} matchs</div></div>`;
+            const cardsHtml = verdicts.length
+                ? `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">${card('😈', 'La bête noire', nemesis, 'bg-red-50 dark:bg-red-900/20')}${card('🔁', 'Le rival de toujours', rival, 'bg-orange-50 dark:bg-orange-900/20')}${card('😋', 'Le client', client, 'bg-green-50 dark:bg-green-900/20')}</div>`
+                : `<div class="rounded-xl p-3 bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-center text-xs text-gray-500">Trop tôt pour un verdict : il faut au moins 3 matchs contre un adversaire. En attendant, le détail est déjà là-dessous. 🧊</div>`;
             el.innerHTML = `<div class="flex items-center justify-between mb-2 flex-wrap gap-1"><h3 class="text-sm font-bold uppercase text-gray-500 tracking-widest">⚔️ Rivalités — les Lynx face aux autres</h3><span class="text-[10px] text-gray-400">${_lvScopeLbl()} · ${ms.length} matchs archivés</span></div>` +
-                `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">${card('😈', 'La bête noire', nemesis, 'bg-red-50 dark:bg-red-900/20')}${card('🔁', 'Le rival de toujours', rival, 'bg-orange-50 dark:bg-orange-900/20')}${card('😋', 'Le client', client, 'bg-green-50 dark:bg-green-900/20')}</div>` +
+                cardsHtml +
                 `${derbys.length ? `<div class="text-[11px] text-gray-500 mt-2">🏒 Derby${derbys.length > 1 ? 's' : ''} : ${derbys.map(r => `${xmlEsc(r.team)} (${r.w} V · ${r.l} D${r.d ? ` · ${r.d} N` : ''})`).join(' · ')}</div>` : ''}` +
                 `<div class="overflow-x-auto mt-3"><table class="w-full text-xs text-center min-w-[420px]"><thead><tr class="text-[10px] uppercase text-gray-400 border-b dark:border-gray-700"><th class="py-1.5 px-2 text-left">Adversaire</th><th class="py-1.5 px-2">MJ</th><th class="py-1.5 px-2">V-N-D</th><th class="py-1.5 px-2">% points</th><th class="py-1.5 px-2">Buts</th></tr></thead><tbody>${[...list].sort((a, b) => b.n - a.n).map(r => `<tr class="border-b dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50"><td class="py-1.5 px-2 text-left font-bold">${_lvDerby(r.team) ? '<span title="Derby">🏒</span> ' : ''}${xmlEsc(r.team)}</td><td class="py-1.5 px-2">${r.n}</td><td class="py-1.5 px-2">${r.w}-${r.d}-${r.l}</td><td class="py-1.5 px-2 font-bold">${Math.round(rate(r) * 100)} %</td><td class="py-1.5 px-2">${r.gf}:${r.ga}</td></tr>`).join('')}</tbody></table></div>`;
         }
@@ -295,9 +300,10 @@
                     }
                 } catch (e) {}
             }
-            // Records du club : toujours toutes saisons en base (c'est leur nature)
+            // Records du club : dans le périmètre choisi (v2.32b — plus de références à l'an passé
+            // quand on regarde la saison en cours)
             try {
-                const all = (allMatches || []).filter(m => /valence/i.test(`${m.homeTeam || ''}${m.awayTeam || ''}`) && isMatchFinished(m));
+                const all = _lvScopeMs();
                 if (all.length) {
                     const dif = (m) => (isL(m) ? 1 : -1) * ((Number(m.scoreHome) || 0) - (Number(m.scoreAway) || 0));
                     const bigW = all.reduce((b, m) => (!b || dif(m) > dif(b)) ? m : b, null);
@@ -305,7 +311,7 @@
                     let cur = 0, bestSt = 0, bestEnd = null;
                     all.forEach(m => { if (dif(m) > 0) { cur++; if (cur > bestSt) { bestSt = cur; bestEnd = m; } } else cur = 0; });
                     const dt = (m) => m && m.date ? ' (le ' + new Date(m.date).toLocaleDateString('fr-FR') + ')' : '';
-                    rows.push(row('Records du club', `Plus grosse victoire <strong>${Math.max(Number(bigW.scoreHome) || 0, Number(bigW.scoreAway) || 0)}-${Math.min(Number(bigW.scoreHome) || 0, Number(bigW.scoreAway) || 0)}</strong> vs ${xmlEsc(isL(bigW) ? bigW.awayTeam : bigW.homeTeam)}${dt(bigW)}`));
+                    rows.push(row('Records (' + _lvScopeLbl() + ')', `Plus grosse victoire <strong>${Math.max(Number(bigW.scoreHome) || 0, Number(bigW.scoreAway) || 0)}-${Math.min(Number(bigW.scoreHome) || 0, Number(bigW.scoreAway) || 0)}</strong> vs ${xmlEsc(isL(bigW) ? bigW.awayTeam : bigW.homeTeam)}${dt(bigW)}`));
                     rows.push(row('', `Plus longue série : <strong>${bestSt} victoire${bestSt > 1 ? 's' : ''}</strong>${bestEnd ? dt(bestEnd) : ''} · Plus grosse défaite ${Math.max(Number(bigL.scoreHome) || 0, Number(bigL.scoreAway) || 0)}-${Math.min(Number(bigL.scoreHome) || 0, Number(bigL.scoreAway) || 0)} vs ${xmlEsc(isL(bigL) ? bigL.awayTeam : bigL.homeTeam)}${dt(bigL)}`));
                 }
             } catch (e) {}
