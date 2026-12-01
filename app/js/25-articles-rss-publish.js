@@ -419,9 +419,19 @@
                     }
                 } catch (e) {}
                 // Buteurs du mois depuis les rapports live archivés
+                // v2.29 : appariement par fixture (équipes des matchs du mois) et non plus par date d'archivage
+                // du rapport (qui mélangait toute la saison : « buteurs du mois » = comptage sa entière).
                 let scorersTxt = '';
                 try {
-                    const reports = (await dbFetchCol('live-reports')).map(d => d.data).filter(rep => rep && rep.date && new Date(rep.date).getTime() >= start && new Date(rep.date).getTime() < end);
+                    const pairs = monthMatches.map(m => normalize(m.homeTeam) + '|' + normalize(m.awayTeam));
+                    const inMonth = (rep) => {
+                        const p1 = normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '');
+                        const p2 = normalize(rep.awayTeam || '') + '|' + normalize(rep.homeTeam || '');
+                        if (pairs.includes(p1) || pairs.includes(p2)) return true;
+                        const dt = rep.dateRencontre || rep.date;
+                        return !!(dt && new Date(dt).getTime() >= start && new Date(dt).getTime() < end);
+                    };
+                    const reports = (await dbFetchCol('live-reports')).map(d => d.data).filter(rep => rep && Array.isArray(rep.events) && inMonth(rep));
                     const cnt = {};
                     reports.forEach(rep => {
                         const lynxSide = normalize(rep.homeTeam || '').includes('valence') ? 'H' : (normalize(rep.awayTeam || '').includes('valence') ? 'A' : null);
@@ -449,9 +459,11 @@
                 const title = `Le mois des Lynx : ${monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1)}`;
                 let aiTxt = null;
                 try {
+                    // v2.29 : les données du mois sont ENFIN envoyées au modèle (avant, il n'en recevait aucune
+                    // et inventait : coupe imaginaire, adversaires et chiffres hors sol).
                     aiTxt = await aiCompose(
-                        `Rédige le récap mensuel des Lynx de Valence (${monthLabel}, saison ${activeSeason}) : synthèse des résultats du mois, dynamique de l'équipe, bilan des pronostics, et une anticipation prudente de la suite du calendrier.`,
-                        `Tu es le rédacteur du site officiel des Lynx de Valence (hockey sur glace, France). Rédige un récap mensuel vivant de 150 à 250 mots, en français, ton passionné, en Markdown sans titre ni heading. RÈGLE ABSOLUE — AUCUNE INVENTION : ne cite un joueur ou un événement que s'il figure dans les données fournies ; pas de recherche internet, uniquement les données du message. Termine par une anticipation mesurée de la suite.`
+                        `Rédige le récap mensuel des Lynx de Valence (${monthLabel}, saison ${activeSeason}). Voici TOUTES les données du mois — il n'y a RIEN d'autre à ta disposition :\n\n${monthData}`,
+                        `Tu es le rédacteur du site officiel des Lynx de Valence (hockey sur glace, France). Rédige un récap mensuel vivant de 150 à 250 mots, en français, ton passionné, en Markdown sans titre ni heading. RÈGLE ABSOLUE — AUCUNE INVENTION : tu n'as le droit d'écrire QUE ce qui figure dans les données du message. Interdiction formelle de mentionner une compétition (coupe, Coupe de France, Ligue Magnus, phase de groupes, huitièmes de finale...), une équipe, un joueur, un score, un classement ou un chiffre qui n'apparaît pas dans les données. Pas de recherche internet. Ne recopie pas les titres de sections : transforme résultats, bilan, buteurs, classement et prochain match en texte fluide. Termine par une anticipation mesurée portant uniquement sur le prochain match listé.`
                     );
                 } catch (e) { aiTxt = null; }
                 const fallback = `Un mois chargé côté Lynx : ${w} victoire${w > 1 ? 's' : ''} sur ${monthMatches.length} matchs, ${gf} buts marqués pour ${ga} encaissés.\n\n${monthData}`;
