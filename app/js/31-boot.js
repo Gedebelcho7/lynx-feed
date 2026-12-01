@@ -1912,7 +1912,10 @@ if (!st.finished && !st.paused) {
                         // v2.22 : gardiens alignés (pour les stats auto) + gardien qui encaisse sur chaque but
                         gksH: (st.players || []).filter(p => p && p.isGoalie && p.teamId === st.homeId).map(p => p.name),
                         gksA: (st.players || []).filter(p => p && p.isGoalie && p.teamId === st.awayId).map(p => p.name),
-                        events: evs.map(ev => ({ t: ev.temps || 0, time: ev.time || '', ty: ev.type || '', side: ev.teamId === st.homeId ? 'H' : (ev.teamId === st.awayId ? 'A' : '?'), who: ev.detail || '', sit: ev.sit || null, ice: (ev.onIce && ev.onIce.length) ? ev.onIce.join(', ') : null, gkA: ev.gkA || null }))
+                        // v2.32 : dur = durée de la sanction (minutes de pénalité calculables) et gk = sortie/retour
+                        // de gardien (attribution exacte des tirs et arrêts par gardien) — deux données du flux
+                        // live qui étaient perdues à l'archivage.
+                        events: evs.map(ev => ({ t: ev.temps || 0, time: ev.time || '', ty: ev.type || '', side: ev.teamId === st.homeId ? 'H' : (ev.teamId === st.awayId ? 'A' : '?'), who: ev.detail || '', sit: ev.sit || null, ice: (ev.onIce && ev.onIce.length) ? ev.onIce.join(', ') : null, gkA: ev.gkA || null, dur: ev.dur || null, gk: ev.gk || null }))
                     };
                     // v2.22 : AUCUN champ undefined ne doit partir en base — Firestore rejette tout le document
                     // sinon (c était la cause des rapports non écrits). Nettoyage récursif avant l écriture.
