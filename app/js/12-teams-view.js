@@ -4,6 +4,9 @@
             const anchor = document.getElementById("home-extremes-container");
             if (!anchor) return;
             let S; try { S = await seasonLiveStats(); } catch (e) { return; }
+            // v2.31 : les blocs Rivalités et Comparateur de saisons se redessinent à chaque passage
+            try { renderRivalryBlock(); } catch (e) {}
+            try { renderSeasonsCompare(); } catch (e) {}
             let el = document.getElementById("all-teams-block");
             if (!el) {
                 el = document.createElement("div"); el.id = "all-teams-block";
@@ -82,3 +85,78 @@
             const th = ev.target && ev.target.closest ? ev.target.closest(".at-sort-th") : null;
             if (th) { ev.preventDefault(); const k = th.dataset.k || null; if (_atSort.k === k) _atSort.dir *= -1; else { _atSort.k = k; _atSort.dir = -1; } try { renderAllTeams(); } catch (e) {} return; }
         });
+
+        // ==================== v2.31 : RIVALITÉS & COMPARATEUR DE SAISONS (accueil) ====================
+        // Deux blocs sous « Toutes les équipes », construits uniquement depuis les matchs archivés (zéro saisie) :
+        // - ⚔️ Rivalités : la bête noire (pire taux de points face à elle), le rival de toujours (le plus joué),
+        //   le client (le meilleur taux), les derbys marqués 🏒, et le détail adversaire par adversaire.
+        // - 📈 Les Lynx à travers les saisons : courbe des points cumulés par match joué, une ligne par saison.
+        function _lvEnsureBlock(id, refIds) {
+            let ref = null;
+            for (const rid of refIds) { const e2 = document.getElementById(rid); if (e2) { ref = e2; break; } }
+            if (!ref) return null;
+            let el = document.getElementById(id);
+            if (!el) { el = document.createElement("div"); el.id = id; el.className = "bg-white/70 dark:bg-dark-card/70 backdrop-blur-lg p-4 rounded-xl shadow-xl mt-4"; ref.parentNode.insertBefore(el, ref.nextSibling); }
+            return el;
+        }
+        function _lvDerby(team) { return /villard|lyon/i.test(String(team || '')); }
+        async function renderRivalryBlock() {
+            const el = _lvEnsureBlock("rivalry-block", ["all-teams-block", "home-extremes-container"]);
+            if (!el) return;
+            const ms = (allMatches || []).filter(m => /valence/i.test(`${m.homeTeam || ''}${m.awayTeam || ''}`) && isMatchFinished(m)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+            const agg = {};
+            ms.forEach(m => {
+                const lvHome = /valence/i.test(m.homeTeam || '');
+                const opp = String(lvHome ? m.awayTeam : (m.homeTeam || '')).trim();
+                const k = normalize(opp);
+                if (!k || k.includes('valence')) return;
+                const gf = Number(lvHome ? m.homeScore : m.awayScore) || 0, ga = Number(lvHome ? m.awayScore : m.homeScore) || 0;
+                if (!agg[k]) agg[k] = { team: opp, n: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0 };
+                const r = agg[k]; r.n++; r.gf += gf; r.ga += ga;
+                if (gf > ga) r.w++; else if (gf < ga) r.l++; else r.d++;
+            });
+            const list = Object.values(agg).filter(r => r.n >= 3); // min 3 matchs pour un vrai verdict
+            if (!list.length) { el.innerHTML = ""; return; }
+            const rate = (r) => (r.w + 0.5 * r.d) / r.n;
+            const rival = [...list].sort((a, b) => b.n - a.n)[0];
+            const nemesis = [...list].sort((a, b) => (rate(a) - rate(b)) || (b.n - a.n))[0];
+            const client = [...list].sort((a, b) => (rate(b) - rate(a)) || (b.n - a.n))[0];
+            const derbys = list.filter(r => _lvDerby(r.team));
+            const card = (icon, lab, r, colorCls) => `<div class="rounded-xl p-3 ${colorCls} border border-gray-200 dark:border-gray-700 text-center"><div class="text-[10px] font-black uppercase tracking-wider opacity-60 mb-1">${icon} ${lab}</div><img src="${getLogo(r.team)}" class="w-9 h-9 object-contain mx-auto mb-1" alt=""><div class="font-black text-sm truncate">${xmlEsc(r.team)}${_lvDerby(r.team) ? ' 🏒' : ''}</div><div class="text-xs font-bold mt-0.5">${r.w} V · ${r.d} N · ${r.l} D</div><div class="text-[10px] text-gray-400">${Math.round(rate(r) * 100)} % de points · ${r.gf}:${r.ga} en ${r.n} matchs</div></div>`;
+            el.innerHTML = `<div class="flex items-center justify-between mb-2 flex-wrap gap-1"><h3 class="text-sm font-bold uppercase text-gray-500 tracking-widest">⚔️ Rivalités — les Lynx face aux autres</h3><span class="text-[10px] text-gray-400">toutes saisons confondues · ${ms.length} matchs archivés</span></div>` +
+                `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">${card('😈', 'La bête noire', nemesis, 'bg-red-50 dark:bg-red-900/20')}${card('🔁', 'Le rival de toujours', rival, 'bg-orange-50 dark:bg-orange-900/20')}${card('😋', 'Le client', client, 'bg-green-50 dark:bg-green-900/20')}</div>` +
+                `${derbys.length ? `<div class="text-[11px] text-gray-500 mt-2">🏒 Derby${derbys.length > 1 ? 's' : ''} : ${derbys.map(r => `${xmlEsc(r.team)} (${r.w} V · ${r.l} D${r.d ? ` · ${r.d} N` : ''})`).join(' · ')}</div>` : ''}` +
+                `<div class="overflow-x-auto mt-3"><table class="w-full text-xs text-center min-w-[420px]"><thead><tr class="text-[10px] uppercase text-gray-400 border-b dark:border-gray-700"><th class="py-1.5 px-2 text-left">Adversaire</th><th class="py-1.5 px-2">MJ</th><th class="py-1.5 px-2">V-N-D</th><th class="py-1.5 px-2">% points</th><th class="py-1.5 px-2">Buts</th></tr></thead><tbody>${[...list].sort((a, b) => b.n - a.n).map(r => `<tr class="border-b dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50"><td class="py-1.5 px-2 text-left font-bold">${_lvDerby(r.team) ? '<span title="Derby">🏒</span> ' : ''}${xmlEsc(r.team)}</td><td class="py-1.5 px-2">${r.n}</td><td class="py-1.5 px-2">${r.w}-${r.d}-${r.l}</td><td class="py-1.5 px-2 font-bold">${Math.round(rate(r) * 100)} %</td><td class="py-1.5 px-2">${r.gf}:${r.ga}</td></tr>`).join('')}</tbody></table></div>`;
+        }
+        function renderSeasonsCompare() {
+            const el = _lvEnsureBlock("seasons-compare-block", ["rivalry-block", "all-teams-block", "home-extremes-container"]);
+            if (!el) return;
+            const seasons = [...new Set((allMatches || []).map(m => m.season).filter(Boolean))].sort();
+            const palette = ['#ef4444', '#3b82f6', '#10b981', '#a855f7', '#f59e0b', '#14b8a6', '#ec4899', '#6366f1'];
+            const data = seasons.map((sn, si) => {
+                // saison régulière uniquement (playoffs et maintien exclus) pour comparer à périmètre égal
+                const ms = (allMatches || []).filter(m => m.season === sn && (!m.type || m.type === 'Saison') && /valence/i.test(`${m.homeTeam || ''}${m.awayTeam || ''}`) && isMatchFinished(m)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+                let pts = 0, gf = 0, ga = 0, w = 0, d = 0, l = 0;
+                const series = ms.map((m, i) => {
+                    const lvHome = /valence/i.test(m.homeTeam || '');
+                    const sf = Number(lvHome ? m.homeScore : m.awayScore) || 0, sa = Number(lvHome ? m.awayScore : m.homeScore) || 0;
+                    pts += matchPoints(sf, sa, m.isProl); gf += sf; ga += sa;
+                    if (sf > sa) w++; else if (sf < sa) l++; else d++;
+                    return pts / (i + 1);
+                });
+                return { season: sn, series, n: ms.length, pts, gf, ga, w, d, l, color: palette[si % palette.length] };
+            }).filter(x => x.n >= 1);
+            if (!data.length) { el.innerHTML = ""; return; }
+            const W = 660, H = 260, pL = 36, pR = 12, pT = 14, pB = 26;
+            const maxN = Math.max(...data.map(x => x.series.length));
+            const px = (i) => pL + (maxN <= 1 ? (W - pL - pR) / 2 : i * (W - pL - pR) / (maxN - 1));
+            const py = (v) => H - pB - (Math.max(0, Math.min(3, v)) * (H - pT - pB) / 3);
+            const grid = [0, 1, 2, 3].map(v => `<line x1="${pL}" y1="${py(v)}" x2="${W - pR}" y2="${py(v)}" stroke="currentColor" stroke-opacity="0.12" stroke-width="1"/><text x="${pL - 6}" y="${py(v) + 3}" text-anchor="end" font-size="9" fill="currentColor" fill-opacity="0.45">${v}</text>`).join('');
+            const lines = data.map(x => `<polyline fill="none" stroke="${x.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${x.series.map((v, i) => `${px(i).toFixed(1)},${py(v).toFixed(1)}`).join(' ')}"/>`).join('');
+            const xTicks = [];
+            for (let i = 5; i <= maxN; i += 5) xTicks.push(`<text x="${px(i - 1).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="9" fill="currentColor" fill-opacity="0.45">J${i}</text>`);
+            const legend = data.map(x => `<span class="inline-flex items-center gap-1.5 text-[11px] font-bold mr-3 mb-1"><span class="inline-block w-3 h-1.5 rounded" style="background:${x.color}"></span>${xmlEsc(x.season)} — ${x.n} MJ · ${(x.pts / x.n).toFixed(2)} pts/m · ${x.w}-${x.d}-${x.l} · ${x.gf}:${x.ga}</span>`).join('');
+            el.innerHTML = `<div class="flex items-center justify-between mb-2 flex-wrap gap-1"><h3 class="text-sm font-bold uppercase text-gray-500 tracking-widest">📈 Les Lynx à travers les saisons</h3><span class="text-[10px] text-gray-400">points cumulés par match joué · saison régulière</span></div>` +
+                `<div class="overflow-x-auto"><svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[520px] text-gray-900 dark:text-gray-100" role="img" aria-label="Comparaison des saisons des Lynx">${grid}${lines}${xTicks.join('')}</svg></div>` +
+                `<div class="mt-2">${legend}</div>`;
+        }
