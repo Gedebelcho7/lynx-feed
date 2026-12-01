@@ -548,3 +548,108 @@
 
         // --- INIT & EVENTS ---
         const toggleModal = (id, show) => { const m=document.getElementById(id); show ? m.classList.remove('opacity-0','pointer-events-none') : m.classList.add('opacity-0','pointer-events-none'); };
+
+        // ==================== v2.32 : 🔍 EXTRACTEUR DE MATCH (Admin → Export) ====================
+        // À partir du numéro (id) d'un match, sort TOUT ce que la base permet d'en tirer dans un fichier
+        // JSON téléchargeable : match brut, relevé live complet, contexte classement avant/après,
+        // pronostic vs résultat, et une couche « dérivés » (buts par situation, tirs/pénalités par tiers,
+        // gardiens face aux tirs, séquences de buts, temps de réaction, momentum par tiers…).
+        // Prévu pour l'analyse : pendant un match, on laisse tourner, on exporte, on en fait ce qu'on veut.
+        function lvInjectMatchExtractor() {
+            try {
+                const host = document.getElementById('tab-export');
+                if (!host || document.getElementById('lv-extractor-box')) return;
+                const box = document.createElement('div');
+                box.id = 'lv-extractor-box';
+                box.className = 'bg-gray-50 dark:bg-gray-800 p-4 rounded-lg mt-4';
+                const opts = (allMatches || []).filter(m => isMatchFinished(m) && (normalize(m.homeTeam || '').includes('valence') || normalize(m.awayTeam || '').includes('valence')))
+                    .sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0))
+                    .map(m => `<option value="${xmlEsc(m.id || '')}">[${xmlEsc(String(m.season || '?'))}] ${xmlEsc(new Date(m.date || 0).toLocaleDateString('fr-FR'))} — ${xmlEsc(m.homeTeam || '?')} ${m.scoreHome != null ? m.scoreHome : '?'}-${m.scoreAway != null ? m.scoreAway : '?'} ${xmlEsc(m.awayTeam || '?')}${m.isProl ? ' (ap)' : ''}</option>`).join('');
+                box.innerHTML = `<h3 class="font-bold mb-2">🔍 Extracteur de match</h3><div class="flex flex-col gap-2"><select id="lv-extract-match" class="border p-2 w-full text-sm rounded bg-white dark:bg-gray-700 font-bold">${opts}</select><div class="flex gap-2 items-center"><input id="lv-extract-id" class="border p-2 flex-1 text-sm rounded bg-white dark:bg-gray-700 font-bold" placeholder="…ou id / n° de match à la main"><button id="btn-lv-extract" class="btn-primary py-2 px-4 rounded text-sm font-bold whitespace-nowrap">🔍 Extraire (JSON)</button></div><p class="text-[10px] text-gray-400 leading-relaxed">Génère un fichier JSON avec tout ce que le site sait sur ce match : données brutes (match + relevé live), contexte classement avant/après, pronostic vs réel, et les dérivés calculés (buts par situation, tirs et pénalités par tiers, gardiens, séquences, temps de réaction, momentum). Pendant un match : laisse l'app ouverte, exporte à la fin.</p><div id="lv-extract-status" class="text-xs text-emerald-600 dark:text-emerald-400 font-bold"></div></div>`;
+                host.appendChild(box);
+                box.querySelector('#btn-lv-extract').onclick = async () => {
+                    const status = box.querySelector('#lv-extract-status');
+                    const sel = box.querySelector('#lv-extract-match');
+                    const manual = String(box.querySelector('#lv-extract-id').value || '').trim();
+                    const mid = manual || (sel && sel.value);
+                    status.textContent = 'Extraction…';
+                    try {
+                        const payload = await lvBuildMatchExtract(mid);
+                        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                        const a = document.createElement('a');
+                        a.href = URL.createObjectURL(blob);
+                        a.download = 'lynx-match-' + String(mid || 'inconnu').replace(/[^a-zA-Z0-9_-]/g, '_') + '.json';
+                        a.click();
+                        status.textContent = '✅ Fichier généré : ' + a.download + ' (' + Object.keys(payload.derive || {}).length + ' blocs dérivés)';
+                    } catch (e) { status.textContent = '❌ Extraction impossible : ' + (e && e.message ? e.message : e); }
+                };
+            } catch (e) {}
+        }
+        async function lvBuildMatchExtract(mid) {
+            const m = (allMatches || []).find(x => String(x.id) === String(mid)) || (allMatches || []).find(x => normalize(String(x.id || '')).includes(normalize(String(mid || '???'))));
+            if (!m) throw new Error('match introuvable pour « ' + mid + ' »');
+            const isL = (mm) => /valence/i.test(mm.homeTeam || '');
+            const out = { genere: new Date().toISOString(), appVersion: (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '?'), match: JSON.parse(JSON.stringify(m)), contexte: { saison: m.season, poule: m.poule || null, type: m.type || 'Saison', journee: m.journee || null, phase: /playoff/i.test(m.type || '') ? 'Playoffs' : (/maintien/i.test(m.type || '') ? 'Poule de maintien' : 'Saison régulière') } };
+            // Classement avant / après (recalculé en retirant puis remettant le score, comme les articles)
+            try {
+                const poules = seasonHasPoules(activeSeason);
+                const poule = (m.poule || 'B').toUpperCase();
+                const csvBase = (poules ? (poule === 'A' ? rankingA : rankingB) : [...rankingA, ...rankingB]).filter(r => r.season === activeSeason);
+                const rankOf = (zero) => {
+                    if (zero) { const kh = m.scoreHome, ka = m.scoreAway; m.scoreHome = null; m.scoreAway = null; try { return sortRankFFHG(computeLiveRanking(m.season || activeSeason, poule, csvBase), m.season || activeSeason).map(t => ({ team: t.team, pts: t.pts, mj: t.mj, bp: t.bp, bc: t.bc })); } finally { m.scoreHome = kh; m.scoreAway = ka; } }
+                    return sortRankFFHG(computeLiveRanking(m.season || activeSeason, poule, csvBase), m.season || activeSeason).map(t => ({ team: t.team, pts: t.pts, mj: t.mj, bp: t.bp, bc: t.bc }));
+                };
+                const posOf = (rk) => rk.findIndex(t => normalize(t.team) === normalize(isL(m) ? m.homeTeam : m.awayTeam));
+                const avant = rankOf(true), apres = rankOf(false);
+                out.classement = { avant: { rang: posOf(avant) + 1, table: avant }, apres: { rang: posOf(apres) + 1, table: apres } };
+            } catch (e) { out.classement = { erreur: String(e && e.message || e) }; }
+            // Pronostic publié vs résultat
+            try {
+                const prev = (newsList || []).find(nn => nn.kind === 'preview' && nn.matchId === m.id);
+                if (prev && prev.pred) out.pronostic = { publie: prev.pred, pWin: prev.pred.pWin != null ? Math.round(Number(prev.pred.pWin)) : null, scoreAttendu: prev.pred.expScore || null, resultat: { score: (m.scoreHome ?? '?') + '-' + (m.scoreAway ?? '?'), prol: !!m.isProl } };
+            } catch (e) {}
+            // Relevé live brut
+            let rep = null;
+            try {
+                const snaps = (await dbFetchCol('live-reports')) || [];
+                const cand = snaps.map(d => d.data).filter(r => r && Array.isArray(r.events) && ((normalize(r.homeTeam || '') === normalize(m.homeTeam) && normalize(r.awayTeam || '') === normalize(m.awayTeam)) || (normalize(r.homeTeam || '') === normalize(m.awayTeam) && normalize(r.awayTeam || '') === normalize(m.homeTeam))));
+                cand.sort((a, b) => String(b.dateRencontre || b.date || '').localeCompare(String(a.dateRencontre || a.date || '')));
+                rep = cand[0] || null;
+            } catch (e) { rep = null; }
+            if (rep) out.releveLive = JSON.parse(JSON.stringify(rep));
+            // ---- Dérivés calculés ----
+            const D = {};
+            if (rep && Array.isArray(rep.events)) {
+                const nm = (s) => s === 'H' ? (rep.homeTeam || 'Domicile') : (s === 'A' ? (rep.awayTeam || 'Visiteur') : '?');
+                const evs = rep.events.slice().sort((x, y) => (Number(x.t) || 0) - (Number(y.t) || 0));
+                const buts = evs.filter(e => e && e.ty === 'BUT');
+                const pens = evs.filter(e => e && (e.ty === 'SANCTION' || /PEN|PUN/i.test(String(e.ty || ''))));
+                const tirs = evs.filter(e => /TIR|SHOT/i.test(String(e.ty || '')));
+                const tier = (t) => Math.min(2, Math.floor((Number(t) || 0) / 1200));
+                let runH = 0, runA = 0;
+                D.chronologie = buts.map(e => { if (e.side === 'H') runH++; else if (e.side === 'A') runA++; return { minute: e.time || (Math.floor((Number(e.t) || 0) / 60) + ':' + String((Number(e.t) || 0) % 60).padStart(2, '0')), equipe: nm(e.side), buteur: String(e.who || '').replace(/\s*\(.*\)\s*/, '').trim(), assists: (String(e.who || '').match(/\(([^)]*)\)/) || [null, ''])[1] || null, situation: e.sit === 'SUP' ? 'supériorité' : (e.sit === 'INF' ? 'infériorité' : '5 c 5'), scoreApres: runH + ' - ' + runA }; });
+                D.butsParSituation = { sup: buts.filter(e => e.sit === 'SUP').length, inf: buts.filter(e => e.sit === 'INF').length, cinqCinq: buts.filter(e => !e.sit || (e.sit !== 'SUP' && e.sit !== 'INF')).length };
+                D.tirsParTiers = { H: [0, 1, 2].map(i => tirs.filter(e => e.side === 'H' && tier(e.t) === i).length), A: [0, 1, 2].map(i => tirs.filter(e => e.side === 'A' && tier(e.t) === i).length) };
+                D.penalitesParTiers = { H: [0, 1, 2].map(i => pens.filter(e => e.side === 'H' && tier(e.t) === i).length), A: [0, 1, 2].map(i => pens.filter(e => e.side === 'A' && tier(e.t) === i).length) };
+                // Gardiens : tirs affrontés et arrêts estimés (tirs - buts encaissés)
+                if (rep.gksH || rep.gksA) {
+                    D.gardiens = { domicile: { nom: (rep.gksH || []).join(', ') || null, tirsAffrontes: tirs.filter(e => e.side === 'A').length, butsEncaisses: buts.filter(e => e.side === 'A').length }, visiteur: { nom: (rep.gksA || []).join(', ') || null, tirsAffrontes: tirs.filter(e => e.side === 'H').length, butsEncaisses: buts.filter(e => e.side === 'H').length } };
+                    ['domicile', 'visiteur'].forEach(k => { const g = D.gardiens[k]; if (g) g.arretsEstimes = Math.max(0, g.tirsAffrontes - g.butsEncaisses); });
+                }
+                // Séquences de buts (plus longue série d'affilée par équipe)
+                const seq = { H: 0, A: 0 }, bestSeq = { H: 0, A: 0 };
+                buts.forEach(e => { seq.H = e.side === 'H' ? seq.H + 1 : 0; seq.A = e.side === 'A' ? seq.A + 1 : 0; bestSeq.H = Math.max(bestSeq.H, seq.H); bestSeq.A = Math.max(bestSeq.A, seq.A); });
+                D.sequencesDeButs = { domicile: bestSeq.H, visiteur: bestSeq.A };
+                // Temps de réaction : délai entre un but adverse et la réponse (même équipe)
+                const reponses = [];
+                for (let i = 1; i < buts.length; i++) { if (buts[i].side !== buts[i - 1].side) reponses.push({ equipe: nm(buts[i].side), delaiSecondes: (Number(buts[i].t) || 0) - (Number(buts[i - 1].t) || 0) }); }
+                D.tempsDeReponse = reponses;
+                // Momentum par tiers : buts + tirs + pénalités subies, converti en score simple
+                D.momentumParTiers = [0, 1, 2].map(i => ({ tiers: i + 1, domicile: buts.filter(e => e.side === 'H' && tier(e.t) === i).length * 3 + tirs.filter(e => e.side === 'H' && tier(e.t) === i).length * 0.1 - pens.filter(e => e.side === 'H' && tier(e.t) === i).length * 0.5, visiteur: buts.filter(e => e.side === 'A' && tier(e.t) === i).length * 3 + tirs.filter(e => e.side === 'A' && tier(e.t) === i).length * 0.1 - pens.filter(e => e.side === 'A' && tier(e.t) === i).length * 0.5 }));
+                if (Array.isArray(rep.mvps) && rep.mvps.length) D.joueurDuMatch = rep.mvps;
+            } else D.remarque = 'Aucun relevé live archivé pour ce match : dérivés indisponibles.';
+            out.derive = D;
+            return out;
+        }
+        // Injection différée : la liste des matchs doit être en base avant de remplir le sélecteur
+        setTimeout(() => { try { lvInjectMatchExtractor(); } catch (e) {} }, 2500);
