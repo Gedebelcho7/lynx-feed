@@ -17,7 +17,7 @@
                     const isPo = (m) => m.type && String(m.type) !== 'Saison' && !/maintien/i.test(String(m.type));
                     const st = {};
                     ms.filter(m => !isPo(m)).forEach(m => {
-                        const h = Number(m.homeScore) || 0, a = Number(m.awayScore) || 0;
+                        const h = Number(m.scoreHome) || 0, a = Number(m.scoreAway) || 0;
                         [[m.homeTeam, h, a], [m.awayTeam, a, h]].forEach(([t, sf, sa]) => {
                             const k = normalize(t); if (!k) return;
                             if (!st[k]) st[k] = { team: t, pts: 0, diff: 0 };
@@ -30,7 +30,7 @@
                     const poMs = ms.filter(isPo).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
                     const last = poMs[poMs.length - 1];
                     if (last) {
-                        const sh = Number(last.homeScore) || 0, sa2 = Number(last.awayScore) || 0;
+                        const sh = Number(last.scoreHome) || 0, sa2 = Number(last.scoreAway) || 0;
                         if (sh > sa2) out.po = last.homeTeam; else if (sa2 > sh) out.po = last.awayTeam;
                     }
                     out.season = prev;
