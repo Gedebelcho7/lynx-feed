@@ -1,4 +1,55 @@
 // ===== CLASSEMENTS + EFFECTIF/JOUEURS (statistiques live, fiches) + LIENS UTILES =====
+        // ==================== v2.31 : BADGES PALMARÈS N-1 ====================
+        // Une marque sur le classement pour l'équipe championne de la saison régulière l'an passé (🏆)
+        // et celle qui a gagné les playoffs l'an passé (🥇). Tout est recalculé depuis les matchs
+        // archivés de la saison précédente (aucune saisie, aucune invention) ; cache mémoire une fois calculé.
+        let _honorsCache = null;
+        function prevSeasonHonors() {
+            if (_honorsCache) return _honorsCache;
+            const out = {};
+            try {
+                const seasons = [...new Set((allMatches || []).map(m => m.season).filter(Boolean))].sort();
+                const idx = seasons.indexOf(String(activeSeason));
+                if (idx > 0) {
+                    const prev = seasons[idx - 1];
+                    const ms = (allMatches || []).filter(m => m.season === prev && isMatchFinished(m));
+                    // playoffs = tout ce qui n'est ni « Saison » ni maintien (même règle que le calendrier)
+                    const isPo = (m) => m.type && String(m.type) !== 'Saison' && !/maintien/i.test(String(m.type));
+                    const st = {};
+                    ms.filter(m => !isPo(m)).forEach(m => {
+                        const h = Number(m.homeScore) || 0, a = Number(m.awayScore) || 0;
+                        [[m.homeTeam, h, a], [m.awayTeam, a, h]].forEach(([t, sf, sa]) => {
+                            const k = normalize(t); if (!k) return;
+                            if (!st[k]) st[k] = { team: t, pts: 0, diff: 0 };
+                            st[k].pts += matchPoints(sf, sa, m.isProl); st[k].diff += sf - sa;
+                        });
+                    });
+                    const reg = Object.values(st).sort((x, y) => (y.pts - x.pts) || (y.diff - x.diff))[0];
+                    if (reg) out.reg = reg.team;
+                    // vainqueur des playoffs = gagnant du DERNIER match de playoffs archivé de la saison
+                    const poMs = ms.filter(isPo).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+                    const last = poMs[poMs.length - 1];
+                    if (last) {
+                        const sh = Number(last.homeScore) || 0, sa2 = Number(last.awayScore) || 0;
+                        if (sh > sa2) out.po = last.homeTeam; else if (sa2 > sh) out.po = last.awayTeam;
+                    }
+                    out.season = prev;
+                }
+            } catch (e) {}
+            _honorsCache = out;
+            return out;
+        }
+        function honorBadges(team) {
+            try {
+                const h = prevSeasonHonors();
+                if (!h.season) return '';
+                const k = normalize(team); if (!k) return '';
+                let b = '';
+                if (h.reg && normalize(h.reg) === k) b += ' <span title="🏆 Champion de la saison régulière ' + xmlEsc(h.season) + '" class="cursor-help">🏆</span>';
+                if (h.po && normalize(h.po) === k) b += ' <span title="🥇 Vainqueur des playoffs ' + xmlEsc(h.season) + '" class="cursor-help">🥇</span>';
+                return b;
+            } catch (e) { return ''; }
+        }
         function renderRanking(list, id, limit, full=false, showPoule=false) { 
             const el = document.getElementById(id); 
             if(!el) return; 
@@ -72,7 +123,7 @@
                 const row = `
                     <td class="p-3 font-bold whitespace-nowrap">${i + 1 + rankOffset}${arrowHtml}</td>
                     ${pouleBadge}
-                    <td class="p-3 flex items-center gap-2"><img src="${getLogo(t.team)}" class="w-5 h-5 object-contain"> <span class="truncate max-w-[120px] md:max-w-none cursor-pointer hover:text-lynx-red" onclick="try { openTeamDetail('${xmlEsc(t.team)}'); } catch(e) {}">${t.team}</span></td>
+                    <td class="p-3 flex items-center gap-2"><img src="${getLogo(t.team)}" class="w-5 h-5 object-contain"> <span class="truncate max-w-[120px] md:max-w-none cursor-pointer hover:text-lynx-red" onclick="try { openTeamDetail('${xmlEsc(t.team)}'); } catch(e) {}">${t.team}</span>${honorBadges(t.team)}</td>
 
 
 
