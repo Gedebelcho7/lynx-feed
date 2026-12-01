@@ -157,7 +157,31 @@
                     const sameDay = allMatches.filter(x => x && x.id !== m.id && x.season === m.season && isMatchFinished(x) && (!x.type || x.type === 'Saison') && new Date(x.date).toDateString() === new Date(m.date).toDateString());
                     if (sameDay.length) dayTxt = sameDay.map(x => `- ${x.homeTeam} ${x.scoreHome}-${x.scoreAway}${x.isProl ? ' (ap)' : ''}`).join('\n');
                 } catch (e) {}
-                const title = `${win ? (prol ? 'Victoire arrachée' : 'Victoire') : (prol ? 'Défaite en prolongation' : 'Défaite')} des Lynx ${lSc}-${oSc} ${win ? 'contre' : 'face à'} ${opp}`;
+                // v2.30 : titres variés (dont quelques-uns plus gais), choisis de façon stable par match, toujours factuels (score + adversaire)
+                const pickTitle = (seed, arr) => arr[Math.abs([...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 7)) % arr.length];
+                const titlesWin = [
+                    `Victoire des Lynx ${lSc}-${oSc} contre ${opp}`,
+                    `Les Lynx laissent ${opp} sur le carreau (${lSc}-${oSc})`,
+                    `Recette simple, trois points : ${opp} tombe ${lSc}-${oSc}`,
+                    `Glace balayée : ${opp} repart bredouille (${lSc}-${oSc})`,
+                    `Du travail bien fait : les Lynx disposent de ${opp} (${lSc}-${oSc})`
+                ];
+                const titlesWinProl = [
+                    `Victoire arrachée en prolongation : ${opp} craque (${lSc}-${oSc})`,
+                    `Nuit longue, mais les Lynx l'arrachent face à ${opp} (${lSc}-${oSc} ap)`,
+                    `Deux points à l'arraché : les Lynx ont eu plus de nerfs que ${opp} (${lSc}-${oSc} ap)`
+                ];
+                const titlesLoss = [
+                    `Défaite des Lynx ${lSc}-${oSc} face à ${opp}`,
+                    `Soirée noire : ${opp} s'impose ${lSc}-${oSc}`,
+                    `Les Lynx trébuchent face à ${opp} (${lSc}-${oSc})`,
+                    `Rien à se mettre sous la dent : ${opp} ${lSc}-${oSc}`
+                ];
+                const titlesLossProl = [
+                    `Cruel : ${opp} vole les deux points en prolongation (${lSc}-${oSc})`,
+                    `À un rien : les Lynx craquent en prolongation face à ${opp} (${lSc}-${oSc} ap)`
+                ];
+                const title = pickTitle(m.id || (m.date + opp), win ? (prol ? titlesWinProl : titlesWin) : (prol ? titlesLossProl : titlesLoss));
                 const fallback = `Les Lynx de Valence ${win ? (prol ? 'arrachent la victoire' : 's\'imposent') : (prol ? 's\'inclinent au terme d\'une bataille serrée' : 's\'inclinent')} face à ${opp} sur le score de **${lSc} à ${oSc}**${prol ? ' après prolongation' : ''}. Match de ${phase.toLowerCase()}, saison ${activeSeason}.\n\n${gameTxt || ''}${rankTxt}${pronTxt ? pronTxt + '\n' : ''}`;
                 let aiTxt = null;
                 try {
@@ -456,7 +480,16 @@
                 const upcoming = allMatches.filter(m => m.season === activeSeason && !isMatchFinished(m) && isLynx(m) && new Date(m.date).getTime() >= end).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
                 if (upcoming) nextTxt = `\n\n### La suite\nProchain match : ${upcoming.homeTeam} vs ${upcoming.awayTeam}, le ${new Date(upcoming.date).toLocaleDateString('fr-FR')}.`;
                 const monthData = `### Résultats du mois\n${resTxt}\n\nBilan : **${w} victoire${w > 1 ? 's' : ''}, ${monthMatches.length - w} défaite${monthMatches.length - w > 1 ? 's' : ''}** en ${monthMatches.length} matchs — ${gf} buts marqués, ${ga} encaissés.${pronTxt}${scorersTxt}${rankTxt2}${nextTxt}`;
-                const title = `Le mois des Lynx : ${monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1)}`;
+                // v2.30 : titre du récap mensuel pioché dans un petit vivier (stable par mois, toujours factuel)
+                const pickMonthTitle = (seed, arr) => arr[Math.abs([...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) | 0, 11)) % arr.length];
+                const mLbl = monthLabel.charAt(0).toUpperCase() + monthLabel.slice(1);
+                const title = pickMonthTitle(monthKey, [
+                    `Le mois des Lynx : ${mLbl}`,
+                    `Carnet de bord des Lynx — ${mLbl}`,
+                    `Ce que ${mLbl} nous a appris sur les Lynx`,
+                    `Chronique d'un mois lynx : ${mLbl}`,
+                    `${mLbl} avec les Lynx, mois par mois`
+                ]);
                 let aiTxt = null;
                 try {
                     // v2.29 : les données du mois sont ENFIN envoyées au modèle (avant, il n'en recevait aucune
