@@ -470,6 +470,30 @@
                 const rank = vcStandings(activeSeason);
                 const spots = (getFormat(activeSeason).playoffSpots) || 8;
                 const lynxPos = rank.findIndex(r => /valence/i.test(r.team));
+                // v2.31 : magic number dans la carte (mêmes formules que le bloc Magic Number) + code couleur :
+                // vert = les Lynx y arrivent seuls, orange = possible avec les résultats, rouge = compromis.
+                let magicTxt = null, magicCol = '#F9FAFB';
+                try {
+                    const totalTeams = rank.length;
+                    if (lynxPos >= 0 && totalTeams > spots) {
+                        const srt = [...rank].sort((a, b) => (b.pts || 0) - (a.pts || 0));
+                        const expG = (totalTeams - 1) * 2;
+                        const cut = srt[spots];
+                        if (cut) {
+                            const mn = (cut.pts || 0) + Math.max(0, (expG - (cut.mj || 0)) * 3) - (rank[lynxPos].pts || 0) + 1;
+                            const capL = 3 * (allMatches || []).filter(x => x && x.season === activeSeason && (!x.type || x.type === 'Saison') && !isMatchFinished(x) && /valence/i.test((x.homeTeam || '') + (x.awayTeam || ''))).length;
+                            if (mn <= 0) { magicTxt = 'Playoffs assurées mathématiquement !'; magicCol = '#34D399'; }
+                            else {
+                                const w = Math.floor(mn / 3), r = mn % 3, p = [];
+                                if (w) p.push(w + (w > 1 ? ' victoires' : ' victoire'));
+                                if (r === 2) p.push('1 victoire en prolong');
+                                if (r === 1) p.push('1 défaite en prolong');
+                                magicTxt = 'Magic number : ' + mn + ' pts à prendre pour assurer les playoffs — ' + (p.join(' + ') || mn + ' pts') + (mn <= capL ? ' (à portée des Lynx seuls)' : '');
+                                magicCol = mn <= capL ? '#34D399' : '#FBBF24';
+                            }
+                        }
+                    }
+                } catch (e) { magicTxt = null; }
                 const inForm = [...(S.teams || [])].filter(t => t.streak > 0).sort((a, b) => b.streak - a.streak).slice(0, 2);
                 const offForm = [...(S.teams || [])].filter(t => t.streak < 0).sort((a, b) => a.streak - b.streak).slice(0, 2);
                 const prog = [...(S.teams || [])].filter(t => t.xN >= 2).map(t => ({ t, d: (t.realPts || 0) - Math.round(t.xPts || 0) })).sort((a, b) => b.d - a.d);
@@ -571,6 +595,7 @@
                     line('📈', 'Meilleure progression (points réels vs mérités) : ' + (bestProg ? bestProg.t.name + ' (+' + bestProg.d + ')' : '—'), '#A78BFA');
                     line('📉', 'Baisse de régime : ' + (worstProg ? worstProg.t.name + ' (' + worstProg.d + ')' : '—'), '#FBBF24');
                     line('⭐', 'Joueur du match : ' + (mvp || '—') + (lynxPos >= 0 ? '   ·   Lynx ' + (lynxPos + 1) + 'ᵉ avec ' + (rank[lynxPos].pts || 0) + ' pts' : ''), '#F9FAFB');
+                    if (magicTxt) line('🎯', magicTxt, magicCol); // v2.31
                     y = yb + 14;
                     vcTxt(ctx, 'Généré par Lynx Data Hub · classement, déroulé et stats de la base · modèle Poisson du site · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 30, 13, '#6B7280', 600, 'center');
                     return y + 46;
