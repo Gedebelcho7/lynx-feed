@@ -236,7 +236,16 @@
         function _lvReportSeasonOf(rep) {
             try {
                 if (rep.season) return String(rep.season);
-                const d10 = (v) => { const s = String(v || ''); if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10); const t = new Date(s); return isNaN(t) ? '' : t.toISOString().slice(0, 10); };
+                // v2.32b : les dates du site sont au format FRANÇAIS jj/mm/aaaa (dateRencontre, calendrier importé)
+                // — le passage par new Date() inversait jour et mois pour les jours 1 à 12. On normalise à la main.
+                const d10 = (v) => {
+                    const s = String(v || '').trim();
+                    const fr = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
+                    if (fr) return fr[3] + '-' + fr[2].padStart(2, '0') + '-' + fr[1].padStart(2, '0');
+                    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+                    const t = new Date(s);
+                    return isNaN(t) ? '' : t.toISOString().slice(0, 10);
+                };
                 const key = normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '');
                 const dt = d10(rep.dateRencontre || rep.date);
                 if (dt) {
