@@ -49,6 +49,10 @@ body { font-family: 'Inter', sans-serif; min-height: 100vh; transition: backgrou
         
         /* Mobile Force Classes */
         body.force-mobile .desktop-nav { display: none !important; }
+        /* ===== v2.31 : bandeau de navigation — les onglets passent à la ligne au lieu d'être coupés ===== */
+        .desktop-nav .flex.justify-center { flex-wrap: wrap; gap: 4px; }
+        .desktop-nav .flex.justify-center > * { margin-left: 0 !important; }
+        .desktop-nav .main-nav-tab { white-space: nowrap; }
         body.force-mobile .mobile-nav { display: block !important; }
         body.force-mobile main { padding-top: 10px; }
         
