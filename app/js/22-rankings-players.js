@@ -257,15 +257,44 @@
             } catch (e) { return rep && rep.season ? String(rep.season) : null; }
         }
         const cleanPName = (s) => String(s || '').replace(/^assist\.?\s*/i, '').replace(/^N°\s*\d+\s*/i, '').split('(')[0].trim();
+        // v2.32 : Dedupliquer les evenements
+        function dedupEvents(events) {
+            const seen = new Set();
+            return (events || []).filter(e => {
+                if (!e) return false;
+                const key = (e.ty || '') + '|' + (e.time || '') + '|' + (e.who || '') + '|' + (e.side || '') + '|' + (e.t || '');
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+        }
+        
         async function livePlayerStats() {
             if (_pstatsCache.v && Date.now() - _pstatsCache.t < 3 * 60 * 1000) return _pstatsCache.v;
             // v2.22 : filtre par saison (comme les stats gardiens et les spécial teams) — les rapports des
             // saisons passées ne doivent pas gonfler la forme, les totaux 🎬 ni les Leaders de la saison en cours.
             const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+            // v2.32 : Dedupliquer les rapports et evenements
+            .map(rep => ({
+                ...rep,
+                events: dedupEvents(rep.events || [])
+            }))
+            ;
+            // Dedupliquer les rapports (un seul par match)
+            const seen = new Map();
+            reps.forEach(rep => {
+                if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
+                const key = normalize(rep.homeTeam) + '|' + normalize(rep.awayTeam) + '|' + String(rep.date).trim();
+                const existing = seen.get(key);
+                if (!existing || existing.events.length < rep.events.length) {
+                    seen.set(key, rep);
+                }
+            });
+            const uniqueReps = [...seen.values()];
             const byName = new Map();
             const ensure = (nm, team) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, teams: new Set(), g: 0, a: 0, mvp: 0, perGame: new Map() }); const r = byName.get(k); if (team) r.teams.add(team); return r; };
             const addPt = (nm, team, gi, kind) => { const r = ensure(nm, team); if (!r) return; const cur = r.perGame.get(gi) || { p: 0 }; if (kind === 'g') r.g++; else r.a++; r.perGame.set(gi, { p: cur.p + 1 }); };
-            reps.forEach((rep, gi) => {
+            uniqueReps.forEach((rep, gi) => {
                 const hT = rep.homeTeam || '', aT = rep.awayTeam || '';
                 (rep.events || []).forEach(e => {
                     if (!e || e.ty !== 'BUT' || !e.who) return;
@@ -300,6 +329,23 @@ async function liveGoalieStats() {
     const reps = (await dbFetchCol('live-reports')).map(d => d.data)
         .filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)) // v2.32 : saison stricte
         .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+            // v2.32 : Dedupliquer les rapports et evenements
+            .map(rep => ({
+                ...rep,
+                events: dedupEvents(rep.events || [])
+            }))
+            ;
+            // Dedupliquer les rapports (un seul par match)
+            const seenGk = new Map();
+            uniqueRepsGk.forEach(rep => {
+                if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
+                const key = normalize(rep.homeTeam) + '|' + normalize(rep.awayTeam) + '|' + String(rep.date).trim();
+                const existing = seenGk.get(key);
+                if (!existing || existing.events.length < rep.events.length) {
+                    seenGk.set(key, rep);
+                }
+            });
+            const uniqueRepsGk = [...seenGk.values()];
     const byName = new Map();
     const ensure = (nm) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, mje: 0, v: 0, dprl: 0, d: 0, blan: 0, bc: 0, shots: 0 }); return byName.get(k); };
     // CORRECTION v2.22 : Initialiser tous les gardiens des effectifs pour la saison active
