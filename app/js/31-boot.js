@@ -2181,8 +2181,8 @@ if (!st.finished && !st.paused) {
                         liveClockSource = 'ffhg';
                     }
                     
-                    // === 5. Synchronisation périodique avec l'heure (toutes les 30s) ===
-                    if (!window.liveLastSync || Date.now() - window.liveLastSync > 30000) {
+                    // === 5. Synchronisation périodique avec l'heure (toutes les 10s) ===
+                    if (!window.liveLastSync || Date.now() - window.liveLastSync > 10000) {
                         window.liveLastSync = Date.now();
                         
                         if (liveClock?.run && !st.paused && !st.finished && liveMatchStartTime) {
@@ -2218,7 +2218,7 @@ if (!st.finished && !st.paused) {
                         const allSame = last5.every((v, i, arr) => i === 0 || v.ms === arr[0].ms);
                         const timeElapsed = Date.now() - last5[0].at;
                         
-                        if (allSame && timeElapsed > 30000) {
+                        if (allSame && timeElapsed > 20000) {
                             // Chrono FFHG bloqué → basculer sur local
                             const localMs = liveClock.ms + timeElapsed;
                             const currentPeriod = Math.floor(localMs / 1200000);

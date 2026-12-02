@@ -42,6 +42,56 @@
         }
         const fmtMMSS = (sec) => Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0');
         const pctOrDash = (n, d) => (d ? Math.round((n / d) * 100) + '%' : '—');
+        
+        // v2.32 : saison STRICTE d'un rapport live - meme logique que dans 22-rankings-players.js
+        // pour eviter que les rapports des saisons precedentes (sans champ season) ne gonflent les stats
+        function getReportSeason(rep) {
+            try {
+                if (rep.season) return String(rep.season);
+                const d10 = (v) => {
+                    const s = String(v || '').trim();
+                    const fr = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
+                    if (fr) return fr[3] + '-' + fr[2].padStart(2, '0') + '-' + fr[1].padStart(2, '0');
+                    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+                    const t = new Date(s);
+                    return isNaN(t) ? '' : t.toISOString().slice(0, 10);
+                };
+                const key = normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '');
+                const dt = d10(rep.dateRencontre || rep.date);
+                if (dt) {
+                    const hit = (allMatches || []).find(m => m && m.season && normalize(m.homeTeam || '') + '|' + normalize(m.awayTeam || '') === key && d10(m.date) === dt);
+                    if (hit) return String(hit.season);
+                }
+                const seasons = new Set((allMatches || []).filter(m => m && m.season && normalize(m.homeTeam || '') + '|' + normalize(m.awayTeam || '') === key).map(m => String(m.season)));
+                return seasons.size === 1 ? [...seasons][0] : null;
+            } catch (e) { return rep && rep.season ? String(rep.season) : null; }
+        }
+        
+        // v2.32 : Dedupliquer les rapports (un seul par match) et les evenements
+        function dedupReports(reps) {
+            const seen = new Map();
+            reps.forEach(rep => {
+                if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
+                const key = normalize(rep.homeTeam) + '|' + normalize(rep.awayTeam) + '|' + String(rep.date).trim();
+                const existing = seen.get(key);
+                if (!existing || existing.events.length < rep.events.length) {
+                    seen.set(key, rep);
+                }
+            });
+            return [...seen.values()];
+        }
+        
+        // v2.32 : Dedupliquer les evenements dans un rapport
+        function dedupEvents(events) {
+            const seen = new Set();
+            return (events || []).filter(e => {
+                if (!e) return false;
+                const key = (e.ty || '') + '|' + (e.time || '') + '|' + (e.who || '') + '|' + (e.side || '') + '|' + (e.t || '');
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+        }
         async function seasonLiveStats() {
             // v2.32 : Fonction utilitaire de deduplication des evenements
             const dedupEvents = (events) => {
@@ -60,28 +110,34 @@
             let repsRaw = (await dbFetchCol('live-reports')).map(d => d.data)
                 .filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
 
-            // v2.32 : Dedupliquer les rapports (même sans homeTeam/awayTeam/date)
+            // v2.32 : Dedupliquer les rapports et evenements
             const seenReps = new Map();
             repsRaw.forEach(rep => {
-                // Créer une clé même si certains champs sont manquants
-                const h = (rep.homeTeam || '').trim();
-                const a = (rep.awayTeam || '').trim();
-                const d = String(rep.date || '').trim();
-                const key = h + '|' + a + '|' + d;
+                if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
+                const key = normalize(rep.homeTeam) + '|' + normalize(rep.awayTeam) + '|' + String(rep.date).trim();
                 const existing = seenReps.get(key);
                 if (!existing || existing.events.length < rep.events.length) {
                     seenReps.set(key, rep);
                 }
             });
-            let reps = [...seenReps.values()].map(rep => ({
+            const reps = [...seenReps.values()].map(rep => {
                 ...rep,
                 events: dedupEvents(rep.events)
             });
-            .filter(r => (r.homeTeam || '').trim() !== 'Domicile' && (r.awayTeam || '').trim() !== 'Visiteur' && (r.homeTeam || '').trim() !== '' && (r.awayTeam || '').trim() !== '');
+            const reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }))
+                .filter(r => r && Array.isArray(r.events) && getReportSeason(r) === String(activeSeason))
+                .filter(r => (r.homeTeam || '').trim() !== 'Domicile' && (r.awayTeam || '').trim() !== 'Visiteur' && (r.homeTeam || '').trim() !== '' && (r.awayTeam || '').trim() !== '');
+            
+            // v2.32 : Dedupliquer les rapports et leurs evenements
+            const uniqueReps = dedupReports(reps).map(rep => ({
+                ...rep,
+                events: dedupEvents(rep.events)
+            }));
+            const repsToUse = uniqueReps;
             const T = {};
             const acc = (nm) => { const k = normalize(nm || '?'); if (!T[k]) T[k] = { name: nm || '?', rep: 0, gfRep: 0, gf: 0, ga: 0, mj: 0, w: 0, wot: 0, l: 0, lot: 0, pts: 0, realPts: 0, xPts: 0, xN: 0, closeW: 0, closeN: 0, behind2W: 0, behind2N: 0, eq: 0, eqW: 0, resp: [], late: 0, lateGa: 0, supG: 0, ppOcc: 0, infGa: 0, penN: 0, penMin: 0, pen5: 0, solo: 0, fbN: 0, fbW: 0, shotsF: 0, shotsAg: 0, shotsN: 0, scorers: {}, duos: {}, decW: {}, bounceN: 0, bounceW: 0, streak: 0, bestW: 0, bestL: 0, form: [], rest: { a: [0, 0], b: [0, 0], c: [0, 0] }, vsOpp: {}, vsTop: [0, 0], vsBot: [0, 0] }; return T[k]; };
             // 1) déroulés archivés : événements (buts, pénalités, timings, individuel)
-            reps.forEach(rep => {
+            repsToUse.forEach(rep => {
                 const h = acc(rep.homeTeam || 'Domicile'), a = acc(rep.awayTeam || 'Visiteur');
                 h.rep++; a.rep++;
                 const evs = (rep.events || []).filter(e => e && (e.ty === 'BUT' || /PEN|PUN|SANCTION/i.test(String(e.ty || '')))).sort((x, y) => (Number(x.t) || 0) - (Number(y.t) || 0)); // v2.22 : le flux FFHG nomme les pénalités « SANCTION » (dur dans le flux, non archivé → 2 min par défaut)
@@ -216,7 +272,7 @@
                 t.topDuo = dk ? { label: dk, n: t.duos[dk] } : null;
                 t.topDec = Object.keys(t.decW).sort((a, b) => t.decW[b] - t.decW[a])[0] || '';
                 t.depN = 0; t.depW = 0;
-                if (t.topScorer) reps.forEach(rep => {
+                if (t.topScorer) repsToUse.forEach(rep => {
                     const isH = normalize(rep.homeTeam || '') === normalize(t.name), isA = normalize(rep.awayTeam || '') === normalize(t.name);
                     if (!isH && !isA) return;
                     const side = isH ? 'H' : 'A';
@@ -226,7 +282,7 @@
                 });
             });
             const lx = teams.find(t => normalize(t.name).includes('valence')) || null;
-            const v = { teams, lx, cal, reps, at: Date.now() };
+            const v = { teams, lx, cal, repsToUse, at: Date.now() };
             _sstatsCache = { at: Date.now(), key, v };
             return v;
         }
