@@ -43,11 +43,37 @@
         const fmtMMSS = (sec) => Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0');
         const pctOrDash = (n, d) => (d ? Math.round((n / d) * 100) + '%' : '—');
         async function seasonLiveStats() {
+            // v2.32 : Fonction utilitaire de deduplication des evenements
+            const dedupEvents = (events) => {
+                const seen = new Set();
+                return (events || []).filter(e => {
+                    if (!e) return false;
+                    const key = (e.ty || '') + '|' + (e.time || '') + '|' + (e.who || '') + '|' + (e.side || '') + '|' + (e.t || '');
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+            };
+
             const key = String(activeSeason);
             if (_sstatsCache.v && _sstatsCache.key === key && Date.now() - _sstatsCache.at < 120000) return _sstatsCache.v;
-            const reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }))
-                .filter(r => r && Array.isArray(r.events) && (!r.season || String(r.season) === String(activeSeason)))
-                .filter(r => (r.homeTeam || '').trim() !== 'Domicile' && (r.awayTeam || '').trim() !== 'Visiteur' && (r.homeTeam || '').trim() !== '' && (r.awayTeam || '').trim() !== '');
+            let repsRaw = (await dbFetchCol('live-reports')).map(d => d.data)
+                .filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+
+            // v2.32 : Dedupliquer les rapports et evenements
+            const seenReps = new Map();
+            repsRaw.forEach(rep => {
+                if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
+                const key = normalize(rep.homeTeam) + '|' + normalize(rep.awayTeam) + '|' + String(rep.date).trim();
+                const existing = seenReps.get(key);
+                if (!existing || existing.events.length < rep.events.length) {
+                    seenReps.set(key, rep);
+                }
+            });
+            const reps = [...seenReps.values()].map(rep => {
+                ...rep,
+                events: dedupEvents(rep.events)
+            });
             const T = {};
             const acc = (nm) => { const k = normalize(nm || '?'); if (!T[k]) T[k] = { name: nm || '?', rep: 0, gfRep: 0, gf: 0, ga: 0, mj: 0, w: 0, wot: 0, l: 0, lot: 0, pts: 0, realPts: 0, xPts: 0, xN: 0, closeW: 0, closeN: 0, behind2W: 0, behind2N: 0, eq: 0, eqW: 0, resp: [], late: 0, lateGa: 0, supG: 0, ppOcc: 0, infGa: 0, penN: 0, penMin: 0, pen5: 0, solo: 0, fbN: 0, fbW: 0, shotsF: 0, shotsAg: 0, shotsN: 0, scorers: {}, duos: {}, decW: {}, bounceN: 0, bounceW: 0, streak: 0, bestW: 0, bestL: 0, form: [], rest: { a: [0, 0], b: [0, 0], c: [0, 0] }, vsOpp: {}, vsTop: [0, 0], vsBot: [0, 0] }; return T[k]; };
             // 1) déroulés archivés : événements (buts, pénalités, timings, individuel)
