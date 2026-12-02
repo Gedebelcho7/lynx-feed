@@ -245,3 +245,78 @@ body { font-family: 'Inter', sans-serif; min-height: 100vh; transition: backgrou
         .glossary-card:hover { box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); }
         .dark .glossary-card { background-color: #1F2937; border-color: #374151; }
         .glossary-icon { font-size: 1.5rem; line-height: 2rem; margin-bottom: 0.5rem; width: 2.5rem; height: 2.5rem; display: flex; align-items: center; justify-content: center; border-radius: 0.5rem; }
+
+/* ===== v2.32 : Corrections affichage mobile pour les lives ===== */
+/* Problème : sur mobile, les cartes live dépassent et le graphique n'est pas responsive */
+
+/* Cartes live - limiter la largeur sur mobile */
+#live-events-card,
+#live-teams-card,
+#live-stats-card {
+    overflow-x: hidden;
+}
+
+/* Graphique timing - responsive */
+#chart-goals-timing svg {
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+}
+
+/* Conteneur du graphique - scroll horizontal si nécessaire */
+#chart-goals-timing {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* Live periods - responsive */
+#live-periods {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem;
+}
+
+#live-periods .live-period-chip {
+    flex: 0 0 auto;
+}
+
+/* Score live - meilleure lisibilité mobile */
+@media (max-width: 768px) {
+    #live-score {
+        font-size: 2.5rem;
+        line-height: 1;
+    }
+    
+    #live-chrono {
+        font-size: 1rem;
+    }
+    
+    #live-home-name,
+    #live-away-name {
+        font-size: 1rem;
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    
+    /* Cartes live - padding réduit sur mobile */
+    #live-events-card,
+    #live-teams-card > div,
+    #live-stats-card {
+        padding: 1rem;
+    }
+    
+    /* Boutons filtres événements - plus petits sur mobile */
+    .live-chip {
+        padding: 0.25rem 0.75rem;
+        font-size: 0.75rem;
+    }
+    
+    /* Liste événements - scrollable */
+    #live-events-list {
+        max-height: 40vh;
+    }
+}
+
+/* ===== Fin corrections mobile ===== */
