@@ -93,6 +93,37 @@
             });
         }
         async function seasonLiveStats() {
+            // v2.32 : Fonction utilitaire de deduplication des evenements
+            const dedupEvents = (events) => {
+                const seen = new Set();
+                return (events || []).filter(e => {
+                    if (!e) return false;
+                    const key = (e.ty || '') + '|' + (e.time || '') + '|' + (e.who || '') + '|' + (e.side || '') + '|' + (e.t || '');
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+            };
+
+            const key = String(activeSeason);
+            if (_sstatsCache.v && _sstatsCache.key === key && Date.now() - _sstatsCache.at < 120000) return _sstatsCache.v;
+            let repsRaw = (await dbFetchCol('live-reports')).map(d => d.data)
+                .filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+
+            // v2.32 : Dedupliquer les rapports et evenements
+            const seenReps = new Map();
+            repsRaw.forEach(rep => {
+                if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
+                const key = normalize(rep.homeTeam) + '|' + normalize(rep.awayTeam) + '|' + String(rep.date).trim();
+                const existing = seenReps.get(key);
+                if (!existing || existing.events.length < rep.events.length) {
+                    seenReps.set(key, rep);
+                }
+            });
+            const reps = [...seenReps.values()].map(rep => {
+                ...rep,
+                events: dedupEvents(rep.events)
+            });
             const reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }))
                 .filter(r => r && Array.isArray(r.events) && getReportSeason(r) === String(activeSeason))
                 .filter(r => (r.homeTeam || '').trim() !== 'Domicile' && (r.awayTeam || '').trim() !== 'Visiteur' && (r.homeTeam || '').trim() !== '' && (r.awayTeam || '').trim() !== '');
