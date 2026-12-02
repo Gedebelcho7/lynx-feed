@@ -316,69 +316,14 @@
         }
 
         // ⏱️ Heatmap : quand les Lynx marquent (et encaissent), par tranche de 10 min — depuis les rapports live
-        
-        // v2.32 : saison STRICTE d'un rapport live
-        function getReportSeason(rep) {
-            try {
-                if (rep.season) return String(rep.season);
-                const d10 = (v) => {
-                    const s = String(v || '').trim();
-                    const fr = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
-                    if (fr) return fr[3] + '-' + fr[2].padStart(2, '0') + '-' + fr[1].padStart(2, '0');
-                    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-                    const t = new Date(s);
-                    return isNaN(t) ? '' : t.toISOString().slice(0, 10);
-                };
-                const key = normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '');
-                const dt = d10(rep.dateRencontre || rep.date);
-                if (dt) {
-                    const hit = (allMatches || []).find(m => m && m.season && normalize(m.homeTeam || '') + '|' + normalize(m.awayTeam || '') === key && d10(m.date) === dt);
-                    if (hit) return String(hit.season);
-                }
-                const seasons = new Set((allMatches || []).filter(m => m && m.season && normalize(m.homeTeam || '') + '|' + normalize(m.awayTeam || '') === key).map(m => String(m.season)));
-                return seasons.size === 1 ? [...seasons][0] : null;
-            } catch (e) { return rep && rep.season ? String(rep.season) : null; }
-        }
-        
-        // v2.32 : Dedupliquer les evenements
-        
-        // v2.32 : Dedupliquer les rapports (un seul par match)
-        function dedupReports(reps) {
-            const seen = new Map();
-            reps.forEach(rep => {
-                if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
-                const key = normalize(rep.homeTeam) + '|' + normalize(rep.awayTeam) + '|' + String(rep.date).trim();
-                const existing = seen.get(key);
-                if (!existing || existing.events.length < rep.events.length) {
-                    seen.set(key, rep);
-                }
-            });
-            return [...seen.values()];
-        }
-        function dedupEvents(events) {
-            const seen = new Set();
-            return (events || []).filter(e => {
-                if (!e) return false;
-                const key = (e.ty || '') + '|' + (e.time || '') + '|' + (e.who || '') + '|' + (e.side || '') + '|' + (e.t || '');
-                if (seen.has(key)) return false;
-                seen.add(key);
-                return true;
-            });
-        }
         async function renderGoalsTiming() {
             const el = document.getElementById('chart-goals-timing');
             if (!el) return;
             try {
-                const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && r.date && getReportSeason(r) === String(activeSeason));
-                const buckets = Array.from({ length: 7 }, () => ({ f: 0, c: 0, s: 0 }));
+                const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && r.date && (!r.season || String(r.season) === String(activeSeason)));
+                const buckets = Array.from({ length: 7 }, () => ({ f: 0, c: 0 }));
                 const bIdx = (min) => Math.max(0, Math.min(6, Math.floor(min / 10)));
-            // v2.32 : Dedupliquer les rapports et evenements
-            const uniqueReps = dedupReports(reps || []).map(rep => ({
-                ...rep,
-                events: dedupEvents(rep.events)
-            }));
-            const repsToUse = uniqueReps;
-                repsToUse.forEach(r => {
+                reps.forEach(r => {
                     const lynxHome = normalize(r.homeTeam || '').includes('valence');
                     (r.events || []).forEach(e => {
                         if (!e || !e.time) return;
@@ -388,15 +333,15 @@
                         if (e.ty === 'BUT') {
                             buckets[bucketIdx][(e.side === 'H') === lynxHome ? 'f' : 'c']++;
                         } else if (e.ty === 'TIR') {
-                            buckets[bucketIdx].s++;
+                            buckets[bucketIdx].s = (buckets[bucketIdx].s || 0) + 1;
                         }
                     });
                 });
-                const totF = buckets.reduce((s, b) => s + b.f, 0), totC = buckets.reduce((s, b) => s + b.c, 0), totS = buckets.reduce((s, b) => s + b.s, 0);
+                const totF = buckets.reduce((s, b) => s + b.f, 0), totC = buckets.reduce((s, b) => s + b.c, 0), totS = buckets.reduce((s, b) => s + (b.s || 0), 0);
                 if (!totF && !totC) { el.innerHTML = '<div class="text-xs text-gray-400 italic text-center py-4">Aucun but enregistré dans les matchs suivis en direct — la heatmap se remplira au fil des matchs.</div>'; return; }
                 
 const maxV = Math.max(1, ...buckets.map(b => Math.max(b.f, b.c)));
-const maxS = Math.max(1, ...buckets.map(b => b.s));
+const maxS = Math.max(1, ...buckets.map(b => b.s || 0));
 
 const W = 560;
 const H = 170;
