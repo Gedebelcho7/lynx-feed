@@ -321,7 +321,7 @@
             if (!el) return;
             try {
                 const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && r.date && (!r.season || String(r.season) === String(activeSeason)));
-                const buckets = Array.from({ length: 7 }, () => ({ f: 0, c: 0 }));
+                const buckets = Array.from({ length: 7 }, () => ({ f: 0, c: 0, s: 0 }));
                 const bIdx = (min) => Math.max(0, Math.min(6, Math.floor(min / 10)));
                 reps.forEach(r => {
                     const lynxHome = normalize(r.homeTeam || '').includes('valence');
@@ -333,15 +333,15 @@
                         if (e.ty === 'BUT') {
                             buckets[bucketIdx][(e.side === 'H') === lynxHome ? 'f' : 'c']++;
                         } else if (e.ty === 'TIR') {
-                            buckets[bucketIdx].s = (buckets[bucketIdx].s || 0) + 1;
+                            buckets[bucketIdx].s++;
                         }
                     });
                 });
-                const totF = buckets.reduce((s, b) => s + b.f, 0), totC = buckets.reduce((s, b) => s + b.c, 0), totS = buckets.reduce((s, b) => s + (b.s || 0), 0);
+                const totF = buckets.reduce((s, b) => s + b.f, 0), totC = buckets.reduce((s, b) => s + b.c, 0), totS = buckets.reduce((s, b) => s + b.s, 0);
                 if (!totF && !totC) { el.innerHTML = '<div class="text-xs text-gray-400 italic text-center py-4">Aucun but enregistré dans les matchs suivis en direct — la heatmap se remplira au fil des matchs.</div>'; return; }
                 
 const maxV = Math.max(1, ...buckets.map(b => Math.max(b.f, b.c)));
-const maxS = Math.max(1, ...buckets.map(b => b.s || 0));
+const maxS = Math.max(1, ...buckets.map(b => b.s));
 
 const W = 560;
 const H = 170;
