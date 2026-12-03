@@ -16,7 +16,6 @@
             if(!el) return; 
             if(!m) { 
                 el.innerHTML = '<p class="text-gray-500 italic text-center">Aucune donnée</p>'; 
-                // Hide button if no match
                 if(id === 'upcoming-match-content') {
                      const btn = document.getElementById('btn-ask-bot-h2h');
                      if(btn) btn.classList.add('hidden');
@@ -30,7 +29,6 @@
             const w = valid && ((normalize(m.homeTeam).includes('valence') && m.scoreHome>m.scoreAway) || (!normalize(m.homeTeam).includes('valence') && m.scoreAway>m.scoreHome)); 
             const col = valid ? (w ? 'text-green-500' : 'text-red-500') : 'text-gray-900 dark:text-white'; 
             const displayScore = valid ? `${m.scoreHome}-${m.scoreAway}` : 'VS'; 
-            // v2.30 : derby des Lynx — Villard-de-Lans et Lyon (chippé sur la carte du match)
             const isDerby = ['villard', 'lyon'].some(d => (normalize(m.homeTeam).includes(d) && !normalize(m.homeTeam).includes('valence')) || (normalize(m.awayTeam).includes(d) && !normalize(m.awayTeam).includes('valence')));
             let extraHtml = ''; 
             if(!isDone && rankingCtx.length > 0) { 
@@ -51,13 +49,20 @@ async function enrichLatestResult(m) {
     if (!el || !m || !isMatchFinished(m)) return;
     try {
         const reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }));
-        const mKey = (a, b) => normalize(a) + '|' + normalize(b);
-        let rep = reps.find(r => r._id === m.id);
-        if (!rep) rep = reps.find(r => {
-            const rd = r.date ? new Date(r.date) : null; const md = new Date(m.date);
-            if (!rd || Math.abs(rd - md) > 36 * 36e5) return false;
-            return mKey(r.homeTeam, r.awayTeam) === mKey(m.homeTeam, m.awayTeam) || mKey(r.awayTeam, r.homeTeam) === mKey(m.homeTeam, m.awayTeam);
-        });
+        
+        // CORRECTION : Utilisation de repForMatch pour retrouver l'ID exact du rapport
+        let repId = typeof repForMatch === 'function' ? repForMatch(m) : '';
+        let rep = repId ? reps.find(r => r._id === repId) : null;
+        
+        if (!rep) {
+            const mKey = (a, b) => normalize(a) + '|' + normalize(b);
+            rep = reps.find(r => {
+                const rd = r.date ? new Date(r.date) : null; const md = new Date(m.date);
+                if (!rd || Math.abs(rd - md) > 36 * 36e5) return false;
+                return mKey(r.homeTeam, r.awayTeam) === mKey(m.homeTeam, m.awayTeam) || mKey(r.awayTeam, r.homeTeam) === mKey(m.homeTeam, m.awayTeam);
+            });
+        }
+
         if (!rep) {
             const fin = allMatches.filter(x => x.season === activeSeason && (!x.type || x.type === 'Saison') && isMatchFinished(x) && x.scoreHome != null && x.scoreAway != null);
             let v = 0, nn = 0, dd = 0;
@@ -120,7 +125,6 @@ async function enrichLatestResult(m) {
                         const mine = e.side === lynxSide;
                         inner += `<div class="absolute -translate-x-1/2 ${mine ? 'top-0' : 'bottom-0'}" style="left:calc(${_pos}% + ${_off}px)" title="${mine ? 'But Lynx' : 'But adverse'} – ${xmlEsc(who)} (${timeStr})"><div class="w-3 h-3 rounded-full ring-2 ring-white dark:ring-gray-900 ${mine ? 'bg-lynx-red' : 'bg-sky-700'}"></div></div>`;
                     } else if (/TIR|SHOT/i.test(_ty)) {
-                        // ⬇⬇⬇ TIRS EN GRIS CLAIR (#9CA3AF) ⬇⬇⬇
                         const mine = e.side === lynxSide;
                         inner += `<div class="absolute -translate-x-1/2 ${mine ? 'top-0' : 'bottom-0'}" style="left:calc(${_pos}% + ${_off}px);opacity:0.6" title="${mine ? 'Tir Lynx' : 'Tir adverse'} – ${xmlEsc(who)} (${timeStr})"><div class="w-2 h-2 rounded-full bg-[#9CA3AF]"></div></div>`;
                     } else if (/PEN|PUN/i.test(_ty)) {
@@ -131,6 +135,9 @@ async function enrichLatestResult(m) {
                 tl = `<div class="mt-3 relative h-12 w-full max-w-md mx-auto"><div class="absolute top-1/2 left-0 right-0 h-0.5 bg-gray-200 dark:bg-gray-700 -translate-y-1/2"></div>${inner}</div><div class="flex justify-between items-center text-[9px] text-gray-400 font-bold max-w-md mx-auto gap-2"><span>0'</span><span>🏒 Lynx (haut) · adversaire (bas) · ◸ pénalités · ⬤ tirs</span><span>${maxMin - 1}'</span></div>`;
             }
         } catch (e) { console.warn('Timeline error:', e); }
+
+        // Affichage optionnel des tirs totaux si présents dans le rapport
+        const shotsHtml = (rep.shotsH != null && rep.shotsA != null) ? `<div class="mt-2 text-[11px] text-gray-500 font-bold">🎯 Tirs cadrés : ${lynxHome ? rep.shotsH + ' - ' + rep.shotsA : rep.shotsA + ' - ' + rep.shotsH}</div>` : '';
 
         // ===== BUTEURS CORRIGÉS =====
         const scorers = [...(rep.events || [])]
@@ -147,7 +154,7 @@ async function enrichLatestResult(m) {
         const mvp = (Array.isArray(rep.mvps) ? rep.mvps : []).filter(Boolean);
         const mvpHtml = mvp.length ? `<div class="mt-1 text-[11px] font-bold text-purple-500 dark:text-purple-300">✴ Joueur du match : ${mvp.map(xmlEsc).join(' et ')}</div>` : '';
 
-        el.insertAdjacentHTML('beforeend', `<div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 w-full text-center"><span class="inline-block text-[10px] font-black text-white px-3 py-1 rounded-full ${verdict.cls}">${verdict.txt}</span>${tl}${tiers}${scorersHtml}${mvpHtml}</div>`);
+        el.insertAdjacentHTML('beforeend', `<div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 w-full text-center"><span class="inline-block text-[10px] font-black text-white px-3 py-1 rounded-full ${verdict.cls}">${verdict.txt}</span>${tl}${shotsHtml}${tiers}${scorersHtml}${mvpHtml}</div>`);
     } catch (e) { console.warn('enrichLatestResult', e); }
 }
 
@@ -161,7 +168,6 @@ async function enrichLatestResult(m) {
                 return; 
             } 
             
-            // 1. Render standard form dots
             let formHtml = doneMatches.slice(-5).map(m => { 
                 const isVal = normalize(m.homeTeam).includes('valence'); 
                 const s = isVal ? m.scoreHome : m.scoreAway; 
@@ -171,9 +177,8 @@ async function enrichLatestResult(m) {
                 return `<span class="form-dot ${cls}" title="${m.homeTeam} vs ${m.awayTeam}: ${m.scoreHome}-${m.scoreAway}"></span>`; 
             }).join(''); 
 
-            // 2. Calculate current streak
             let currentStreak = 0;
-            let streakType = null; // 'W' or 'L'
+            let streakType = null;
             
             for(let i = doneMatches.length - 1; i >= 0; i--) {
                 const m = doneMatches[i];
@@ -182,7 +187,7 @@ async function enrichLatestResult(m) {
                 const o = isVal ? m.scoreAway : m.scoreHome;
                 const res = s > o ? 'W' : (s < o ? 'L' : 'D');
                 
-                if (res === 'D') break; // Nul annule la série
+                if (res === 'D') break;
                 
                 if (streakType === null) {
                     streakType = res;
@@ -203,7 +208,6 @@ async function enrichLatestResult(m) {
             
             el.innerHTML = formHtml;
 
-            // 3. Render Advanced Stats (Home/Away Breakdown)
             if(advancedEl) {
                 let homeWins = 0, homeLosses = 0, awayWins = 0, awayLosses = 0;
                 doneMatches.forEach(m => {
@@ -232,9 +236,6 @@ async function enrichLatestResult(m) {
             }
         }
 
-        // v2.17 : repère de mi-saison — la « phase retour » commence à la première seconde rencontre
-        // entre deux mêmes équipes du calendrier (aller-retour simple) ; -1 si pas encore de retour.
-        // Les matchs à venir comptent aussi : le repère reste stable du début à la fin de saison.
         function firstReturnIdx(ms) {
             const seen = new Set();
             for (let i = 0; i < ms.length; i++) {
@@ -253,7 +254,6 @@ async function enrichLatestResult(m) {
             if(window.attachQuickScoreEvents) window.attachQuickScoreEvents();
             markNextMatchRow(el, list);
         }
-        // v2.17 : marque le prochain match à venir d'une liste (l'onglet y défile automatiquement à l'ouverture)
         function markNextMatchRow(container, matches) {
             if (!container) return;
             container.querySelectorAll('[data-next-match]').forEach(r => r.removeAttribute('data-next-match'));
@@ -262,8 +262,6 @@ async function enrichLatestResult(m) {
             if (next && next.id) { const row = container.querySelector(`[data-id="${next.id}"]`); if (row) row.setAttribute('data-next-match', '1'); }
         }
         function scrollSectionToNextMatch(sectionId) {
-            // v2.22 : le match cible se place SOUS les barres collantes (en-tête + filtres) au lieu de
-            // disparaître dessous — et une 2e passe recale le défilement après le rendu/chargement des logos.
             try {
                 const sec = document.getElementById(sectionId);
                 const row = sec ? sec.querySelector('[data-next-match="1"]') : null;
