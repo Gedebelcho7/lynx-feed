@@ -45,80 +45,111 @@
             el.innerHTML = `<div class="text-center w-full"><div class="text-xs text-gray-400 mb-2 font-bold">${date}${isDerby ? ' <span class="ml-1 text-[10px] font-black uppercase bg-lynx-red text-white rounded-full px-2 py-0.5 align-middle">🏒 Derby</span>' : ''}</div><div class="flex justify-center items-center gap-4 mb-2"><img src="${getLogo(m.homeTeam)}" class="w-10 h-10 object-contain"><div class="text-2xl font-black ${col}">${displayScore}</div><img src="${getLogo(m.awayTeam)}" class="w-10 h-10 object-contain"></div>${!isDone ? `<button class="open-h2h btn-secondary text-[10px] py-1 px-2 rounded" data-home="${m.homeTeam}" data-away="${m.awayTeam}">Face-à-Face</button>` : ''}${extraHtml}${(!isDone && id === 'upcoming-match-content' && oddsNextHtmlForCard) ? oddsNextHtmlForCard : ''}${(!isDone && id === 'upcoming-match-content' && scorerPickCache) ? `<div class="mt-2 text-[11px] font-bold text-gray-500 dark:text-gray-300" title="Calculé depuis les buteurs des matchs suivis en direct (${scorerPickCache.src})">🎯 Buteur pressenti : <span class="text-lynx-red font-black">${xmlEsc(scorerPickCache.name)}</span>${scorerPickCache.pct ? ' — ' + scorerPickCache.pct + ' % des buts marqués' : ' — ' + scorerPickCache.goals + ' but(s) cette saison'}</div>` : ''}${(!isDone && id === 'upcoming-match-content') ? absencesForCard(m) : ''}</div>`; 
         }
 
-        // v2.19 : enrichit la carte « Dernier Résultat » avec le relevé live du match (score par tiers, buts Lynx, joueur du match)
-        async function enrichLatestResult(m) {
-            const el = document.getElementById('latest-result-content');
-            if (!el || !m || !isMatchFinished(m)) return;
-            try {
-                const reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }));
-                const mKey = (a, b) => normalize(a) + '|' + normalize(b);
-                let rep = reps.find(r => r._id === m.id);
-                if (!rep) rep = reps.find(r => {
-                    const rd = r.date ? new Date(r.date) : null; const md = new Date(m.date);
-                    if (!rd || Math.abs(rd - md) > 36 * 36e5) return false;
-                    return mKey(r.homeTeam, r.awayTeam) === mKey(m.homeTeam, m.awayTeam) || mKey(r.awayTeam, r.homeTeam) === mKey(m.homeTeam, m.awayTeam);
+// v2.31 : CORRECTION - Timeline + Buts + Buteurs + Tirs cadrés (TIR)
+async function enrichLatestResult(m) {
+    const el = document.getElementById('latest-result-content');
+    if (!el || !m || !isMatchFinished(m)) return;
+    try {
+        const reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }));
+        const mKey = (a, b) => normalize(a) + '|' + normalize(b);
+        let rep = reps.find(r => r._id === m.id);
+        if (!rep) rep = reps.find(r => {
+            const rd = r.date ? new Date(r.date) : null; const md = new Date(m.date);
+            if (!rd || Math.abs(rd - md) > 36 * 36e5) return false;
+            return mKey(r.homeTeam, r.awayTeam) === mKey(m.homeTeam, m.awayTeam) || mKey(r.awayTeam, r.homeTeam) === mKey(m.homeTeam, m.awayTeam);
+        });
+        if (!rep) {
+            const fin = allMatches.filter(x => x.season === activeSeason && (!x.type || x.type === 'Saison') && isMatchFinished(x) && x.scoreHome != null && x.scoreAway != null);
+            let v = 0, nn = 0, dd = 0;
+            fin.forEach(x => { 
+                const lv = normalize(x.homeTeam).includes('valence'); 
+                const av = normalize(x.awayTeam).includes('valence'); 
+                if (!lv && !av) return; 
+                const my = lv ? x.scoreHome : x.scoreAway, oo = lv ? x.scoreAway : x.scoreHome; 
+                if (my > oo) v++; else if (my < oo) dd++; else nn++; 
+            });
+            el.insertAdjacentHTML('beforeend', `<div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 w-full text-center"><span class="text-[11px] font-bold text-gray-600 dark:text-gray-300">Bilan de la saison : <span class="text-green-600">${v} V</span> · ${nn} N · <span class="text-red-500">${dd} D</span></span><div class="text-[10px] text-gray-400 italic mt-1">Tiers, buteurs et joueur du match s'affichent ici après un match suivi en direct.</div></div>`);
+            return;
+        }
+        const lynxHome = normalize(m.homeTeam).includes('valence');
+        const my = lynxHome ? m.scoreHome : m.scoreAway, opp = lynxHome ? m.scoreAway : m.scoreHome;
+        const verdict = my > opp ? { txt: 'VICTOIRE', cls: 'bg-green-500' } : (my < opp ? { txt: 'DÉFAITE', cls: 'bg-red-500' } : { txt: 'NUL', cls: 'bg-gray-500' });
+        const perT = rep.perT || [];
+        const perPair = (x) => { 
+            if (Array.isArray(x)) return [Number(x[0]) || 0, Number(x[1]) || 0]; 
+            const s = String(x || '').split('-'); 
+            return [Number(s[0]) || 0, Number(s[1]) || 0]; 
+        };
+        const tiers = perT.length ? `<div class="flex justify-center gap-2 mt-3 flex-wrap">` + [[0, 'T1'], [1, 'T2'], [2, 'T3']].map(p => `<span class="text-[10px] font-bold bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-1">${p[1]} <span class="text-lynx-red">${perPair(perT[p[0]])[0]}-${perPair(perT[p[0]])[1]}</span></span>`).join('') + (rep.isProl ? `<span class="text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 rounded-full px-2 py-1">prolong.</span>` : '') + `</div>` : '';
+
+        const lynxSide = lynxHome ? 'H' : 'A';
+
+        // ===== TIMELINE CORRIGÉE AVEC TIRS EN GRIS =====
+        let tl = '';
+        try {
+            const evs = [...(rep.events || [])].filter(e => e && e.ty);
+            if (evs.length) {
+                const minOf = (e) => {
+                    const timeStr = String(e.time || e.temps || '');
+                    const match = timeStr.match(/(\d{1,2}):?(\d{2})?/);
+                    if (match) return Number(match[1]);
+                    const anyMatch = timeStr.match(/(\d+)/);
+                    return anyMatch ? Number(anyMatch[1]) : 0;
+                };
+                const maxMin = Math.max(60, ...evs.map(minOf).filter(m => m > 0)) + 1;
+                const px = (min) => (Math.max(0, Math.min(1, min / maxMin)) * 100).toFixed(2);
+                let inner = '';
+
+                // Lignes des fins de tiers
+                [[20, 'Fin T1'], [40, 'Fin T2'], [60, 'Fin T3']].forEach(t => {
+                    if (t[0] < maxMin) inner += `<div class="absolute top-0 bottom-0 w-px bg-gray-300 dark:bg-gray-600" style="left:${px(t[0])}%" title="${t[1]}"></div>`;
                 });
-                if (!rep) {
-                    // pas de suivi en direct pour ce match : on affiche quand même le bilan de la saison (données réelles)
-                    const fin = allMatches.filter(x => x.season === activeSeason && (!x.type || x.type === 'Saison') && isMatchFinished(x) && x.scoreHome != null && x.scoreAway != null);
-                    let v = 0, nn = 0, dd = 0;
-                    // v2.22 : ne compter que les matchs où Valence joue réellement (avant : chaque match sans Valence était compté comme une défaite)
-                    fin.forEach(x => { const lv = normalize(x.homeTeam).includes('valence'); const av = normalize(x.awayTeam).includes('valence'); if (!lv && !av) return; const my = lv ? x.scoreHome : x.scoreAway, oo = lv ? x.scoreAway : x.scoreHome; if (my > oo) v++; else if (my < oo) dd++; else nn++; });
-                    el.insertAdjacentHTML('beforeend', `<div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 w-full text-center"><span class="text-[11px] font-bold text-gray-600 dark:text-gray-300">Bilan de la saison : <span class="text-green-600">${v} V</span> · ${nn} N · <span class="text-red-500">${dd} D</span></span><div class="text-[10px] text-gray-400 italic mt-1">Tiers, buteurs et joueur du match s'affichent ici après un match suivi en direct.</div></div>`);
-                    return;
-                }
-                const lynxHome = normalize(m.homeTeam).includes('valence');
-                const my = lynxHome ? m.scoreHome : m.scoreAway, opp = lynxHome ? m.scoreAway : m.scoreHome;
-                const verdict = my > opp ? { txt: 'VICTOIRE', cls: 'bg-green-500' } : (my < opp ? { txt: 'DÉFAITE', cls: 'bg-red-500' } : { txt: 'NUL', cls: 'bg-gray-500' });
-                const perT = rep.perT || [];
-                const perPair = (x) => { if (Array.isArray(x)) return [Number(x[0]) || 0, Number(x[1]) || 0]; const s = String(x || '').split('-'); return [Number(s[0]) || 0, Number(s[1]) || 0]; }; // v2.22 : accepte l'ancien format [1,0] et le nouveau « 1-0 »
-                const tiers = perT.length ? `<div class="flex justify-center gap-2 mt-3 flex-wrap">` + [[0, 'T1'], [1, 'T2'], [2, 'T3']].map(p => `<span class="text-[10px] font-bold bg-gray-100 dark:bg-gray-800 rounded-full px-2 py-1">${p[1]} <span class="text-lynx-red">${perPair(perT[p[0]])[0]}-${perPair(perT[p[0]])[1]}</span></span>`).join('') + (rep.isProl ? `<span class="text-[10px] font-bold bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 rounded-full px-2 py-1">prolong.</span>` : '') + `</div>` : '';
-                const lynxSide = lynxHome ? 'H' : 'A';
-                // v2.21 : timeline du match — frise des buts et pénalités depuis le rapport live
-                let tl = '';
-                try {
 
+                const _lane = {};
+                evs.forEach(e => {
+                    const min = minOf(e);
+                    const who = String(e.who || '').split('(')[0].trim();
+                    const timeStr = xmlEsc(String(e.time || e.temps || ''));
+                    const _pos = px(min);
+                    const _ty = String(e.ty || '').toUpperCase().trim();
+                    const _laneId = (_ty.startsWith('BUT') || /TIR|SHOT/i.test(_ty)) ? ((e.side === lynxSide) ? 'haut' : 'bas') : 'milieu';
+                    const _off = (_lane[_laneId + '@' + _pos] || 0) * 6;
+                    _lane[_laneId + '@' + _pos] = (_lane[_laneId + '@' + _pos] || 0) + 1;
 
-const evs = [...(rep.events || [])].filter(e => e && e.ty);
-if (evs.length) {
-    const minOf = (e) => { const timeStr = String(e.time || e.temps || ''); const match = timeStr.match(/(\d{1,2}):?(\d{2})?/); if (match) return Number(match[1]); const anyMatch = timeStr.match(/(\d+)/); return anyMatch ? Number(anyMatch[1]) : 0; };
-    const maxMin = Math.max(60, ...evs.map(minOf).filter(m => m > 0)) + 1;
-    const px = (min) => (Math.max(0, Math.min(1, min / maxMin)) * 100).toFixed(2);
-    let inner = '';
-    [[20, 'Fin T1'], [40, 'Fin T2'], [60, 'Fin T3']].forEach(t => { if (t[0] < maxMin) inner += `<div class=\"absolute top-0 bottom-0 w-px bg-gray-300 dark:bg-gray-600\" style=\"left:${px(t[0])}%\" title=\"${t[1]}\"></div>`; });
-    const _lane = {}; // anti-superposition — deux points à la même minute ne s'écrasent plus
-    evs.forEach(e => {
-        const min = minOf(e);
-        const who = String(e.who || '').split('(')[0].trim();
-        const timeStr = xmlEsc(String(e.time || e.temps || ''));
-        const _pos = px(min);
-        const _ty = String(e.ty || '').toUpperCase().trim(); // v2.23-b : tolère « BUT PN », casse et espaces — un but du rapport doit TOUJOURS apparaître sur la frise
-        const _laneId = (_ty.startsWith('BUT') || /TIR|SHOT/i.test(_ty)) ? ((e.side === lynxSide) ? 'haut' : 'bas') : 'milieu';
-        const _off = (_lane[_laneId + '@' + _pos] || 0) * 6; _lane[_laneId + '@' + _pos] = (_lane[_laneId + '@' + _pos] || 0) + 1;
-        if (_ty.startsWith('BUT')) {
-            const mine = e.side === lynxSide;
-            inner += `<div class=\"absolute -translate-x-1/2 ${mine ? 'top-0' : 'bottom-0'}\" style=\"left:calc(${_pos}% + ${_off}px)\" title=\"${mine ? 'But Lynx' : 'But adverse'} – ${xmlEsc(who)} (${timeStr})\"><div class=\"w-3 h-3 rounded-full ring-2 ring-white dark:ring-gray-900 ${mine ? 'bg-lynx-red' : 'bg-sky-700'}\"></div></div>`;
-        } else if (/TIR|SHOT/i.test(_ty)) {
-            const mine = e.side === lynxSide;
-            inner += `<div class=\"absolute -translate-x-1/2 ${mine ? 'top-0' : 'bottom-0'}\" style=\"left:calc(${_pos}% + ${_off}px);opacity:0.4\" title=\"${mine ? 'Tir Lynx' : 'Tir adverse'} – ${xmlEsc(who)} (${timeStr})\"><div class=\"w-2 h-2 rounded-full ${mine ? 'bg-lynx-red/60' : 'bg-sky-700/60'}\"></div></div>`;
-        } else if (/PEN|PUN/i.test(_ty)) {
-            inner += `<div class=\"absolute -translate-x-1/2 top-1/2 -mt-1\" style=\"left:calc(${_pos}% + ${_off}px)\" title=\"Pénalité ${xmlEsc(who)} (${timeStr})\"><div class=\"w-2 h-2 rotate-45 bg-amber-500\"></div></div>`;
-        }
-    });
-
-
-
-
-                        tl = `<div class="mt-3 relative h-12 w-full max-w-md mx-auto"><div class="absolute top-1/2 left-0 right-0 h-0.5 bg-gray-200 dark:bg-gray-700 -translate-y-1/2"></div>${inner}</div><div class="flex justify-between items-center text-[9px] text-gray-400 font-bold max-w-md mx-auto gap-2"><span>0'</span><span>🚨 Lynx (haut) · adversaire (bas) · ◆ pénalités · ● tirs</span><span>${maxMin - 1}'</span></div>`;
+                    if (_ty.startsWith('BUT')) {
+                        const mine = e.side === lynxSide;
+                        inner += `<div class="absolute -translate-x-1/2 ${mine ? 'top-0' : 'bottom-0'}" style="left:calc(${_pos}% + ${_off}px)" title="${mine ? 'But Lynx' : 'But adverse'} – ${xmlEsc(who)} (${timeStr})"><div class="w-3 h-3 rounded-full ring-2 ring-white dark:ring-gray-900 ${mine ? 'bg-lynx-red' : 'bg-sky-700'}"></div></div>`;
+                    } else if (/TIR|SHOT/i.test(_ty)) {
+                        // ⬇⬇⬇ TIRS EN GRIS CLAIR (#9CA3AF) ⬇⬇⬇
+                        const mine = e.side === lynxSide;
+                        inner += `<div class="absolute -translate-x-1/2 ${mine ? 'top-0' : 'bottom-0'}" style="left:calc(${_pos}% + ${_off}px);opacity:0.6" title="${mine ? 'Tir Lynx' : 'Tir adverse'} – ${xmlEsc(who)} (${timeStr})"><div class="w-2 h-2 rounded-full bg-[#9CA3AF]"></div></div>`;
+                    } else if (/PEN|PUN/i.test(_ty)) {
+                        inner += `<div class="absolute -translate-x-1/2 top-1/2 -mt-1" style="left:calc(${_pos}% + ${_off}px)" title="Pénalité ${xmlEsc(who)} (${timeStr})"><div class="w-2 h-2 rotate-45 bg-amber-500"></div></div>`;
                     }
-                } catch (e) {}
-                const scorers = [...(rep.events || [])].filter(e => e && String(e.ty || '').toUpperCase().trim().startsWith('BUT') && e.side === lynxSide && e.who).map(e => String(e.who).split('(')[0].trim() + (e.time ? ' (' + e.time + ')' : '') + (e.sit === 'SUP' ? ' SN' : e.sit === 'INF' ? ' IN' : '')).filter(Boolean);
-                const scorersHtml = scorers.length ? `<div class="mt-2 text-[11px] text-gray-600 dark:text-gray-300 font-bold">🚨 Buts Lynx : ${scorers.map(xmlEsc).join(' · ')}</div>` : '';
-                const mvp = (Array.isArray(rep.mvps) ? rep.mvps : []).filter(Boolean);
-                const mvpHtml = mvp.length ? `<div class="mt-1 text-[11px] font-bold text-purple-500 dark:text-purple-300">⭐ Joueur du match : ${mvp.map(xmlEsc).join(' et ')}</div>` : '';
-                el.insertAdjacentHTML('beforeend', `<div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 w-full text-center"><span class="inline-block text-[10px] font-black text-white px-3 py-1 rounded-full ${verdict.cls}">${verdict.txt}</span>${tl}${tiers}${scorersHtml}${mvpHtml}</div>`);
-            } catch (e) { console.warn('enrichLatestResult', e); }
-        }
+                });
+
+                tl = `<div class="mt-3 relative h-12 w-full max-w-md mx-auto"><div class="absolute top-1/2 left-0 right-0 h-0.5 bg-gray-200 dark:bg-gray-700 -translate-y-1/2"></div>${inner}</div><div class="flex justify-between items-center text-[9px] text-gray-400 font-bold max-w-md mx-auto gap-2"><span>0'</span><span>🏒 Lynx (haut) · adversaire (bas) · ◸ pénalités · ⬤ tirs</span><span>${maxMin - 1}'</span></div>`;
+            }
+        } catch (e) { console.warn('Timeline error:', e); }
+
+        // ===== BUTEURS CORRIGÉS =====
+        const scorers = [...(rep.events || [])]
+            .filter(e => e && String(e.ty || '').toUpperCase().trim().startsWith('BUT') && e.who && e.side === lynxSide)
+            .map(e => {
+                const name = String(e.who).split('(')[0].trim();
+                const time = e.time ? ' (' + e.time + ')' : '';
+                const situ = e.sit === 'SUP' ? ' SN' : e.sit === 'INF' ? ' IN' : '';
+                return name + time + situ;
+            })
+            .filter(Boolean);
+
+        const scorersHtml = scorers.length ? `<div class="mt-2 text-[11px] text-gray-600 dark:text-gray-300 font-bold">🏒 Buts Lynx : ${scorers.map(xmlEsc).join(' · ')}</div>` : '';
+        const mvp = (Array.isArray(rep.mvps) ? rep.mvps : []).filter(Boolean);
+        const mvpHtml = mvp.length ? `<div class="mt-1 text-[11px] font-bold text-purple-500 dark:text-purple-300">✴ Joueur du match : ${mvp.map(xmlEsc).join(' et ')}</div>` : '';
+
+        el.insertAdjacentHTML('beforeend', `<div class="mt-3 pt-3 border-t border-gray-200 dark:border-gray-700 w-full text-center"><span class="inline-block text-[10px] font-black text-white px-3 py-1 rounded-full ${verdict.cls}">${verdict.txt}</span>${tl}${tiers}${scorersHtml}${mvpHtml}</div>`);
+    } catch (e) { console.warn('enrichLatestResult', e); }
+}
 
         function renderForm(doneMatches) { 
             const el = document.getElementById('home-team-form'); 
