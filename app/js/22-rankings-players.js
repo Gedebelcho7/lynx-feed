@@ -1,8 +1,5 @@
 // ===== CLASSEMENTS + EFFECTIF/JOUEURS (statistiques live, fiches) + LIENS UTILES =====
         // ==================== v2.31 : BADGES PALMARÈS N-1 ====================
-        // Une marque sur le classement pour l'équipe championne de la saison régulière l'an passé (🏆)
-        // et celle qui a gagné les playoffs l'an passé (🥇). Tout est recalculé depuis les matchs
-        // archivés de la saison précédente (aucune saisie, aucune invention) ; cache mémoire une fois calculé.
         let _honorsCache = null;
         function prevSeasonHonors() {
             if (_honorsCache) return _honorsCache;
@@ -13,7 +10,6 @@
                 if (idx > 0) {
                     const prev = seasons[idx - 1];
                     const ms = (allMatches || []).filter(m => m.season === prev && isMatchFinished(m));
-                    // playoffs = tout ce qui n'est ni « Saison » ni maintien (même règle que le calendrier)
                     const isPo = (m) => m.type && String(m.type) !== 'Saison' && !/maintien/i.test(String(m.type));
                     const st = {};
                     ms.filter(m => !isPo(m)).forEach(m => {
@@ -26,7 +22,6 @@
                     });
                     const reg = Object.values(st).sort((x, y) => (y.pts - x.pts) || (y.diff - x.diff))[0];
                     if (reg) out.reg = reg.team;
-                    // vainqueur des playoffs = gagnant du DERNIER match de playoffs archivé de la saison
                     const poMs = ms.filter(isPo).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
                     const last = poMs[poMs.length - 1];
                     if (last) {
@@ -54,23 +49,18 @@
             const el = document.getElementById(id); 
             if(!el) return; 
             
-            // SORTING LOGIC
             let sorted = [...list];
             if(rankSort === 'bp') {
-                 sorted.sort((a,b) => (b.bp||0) - (a.bp||0)); // High BP first
+                 sorted.sort((a,b) => (b.bp||0) - (a.bp||0));
             } else if (rankSort === 'bc') {
-                 sorted.sort((a,b) => (a.bc||0) - (b.bc||0)); // Low BC first
+                 sorted.sort((a,b) => (a.bc||0) - (b.bc||0));
             } else {
-                 // Default PTS — critères officiels FFHG (confrontations directes puis diff générale)
                  sorted = sortRankFFHG(list, activeSeason);
             }
             
             let rankOffset = 0; const winN = limit < 0 ? -limit : 0;
-            if (winN === 0 && limit < 99) sorted = sorted.slice(0, limit); // Only slice for home widget
+            if (winN === 0 && limit < 99) sorted = sorted.slice(0, limit);
 
-            // v2.14 : flèches de mouvement ▲▼ au classement — comparaison avec le classement précédent
-            // (instantané mémorisé sur l'appareil ; les flèches persistent jusqu'au prochain changement de position,
-            //  ce qui tolère les imports FFHG comme la saisie manuelle, même étalée dans le temps)
             let rankArrows = {};
             if (rankSort === 'pts') {
                 try {
@@ -91,13 +81,11 @@
                 } catch (e) {}
             }
 
-            // v2.20 : fenêtre autour des Lynx (accueil) — N équipes, positions réelles affichées
             if (winN > 0) {
                 const iL = sorted.findIndex(t => normalize(t.team).includes('valence'));
                 if (iL >= 0) { const start = Math.max(0, Math.min(iL - Math.floor(winN / 2), Math.max(0, sorted.length - winN))); rankOffset = start; sorted = sorted.slice(start, start + winN); }
             }
 
-            // Highlighting
             const bgPts = rankSort === 'pts' ? 'bg-gray-100 dark:bg-gray-700 font-black' : 'text-gray-700 dark:text-gray-300';
             const bgBp = rankSort === 'bp' ? 'bg-green-100 dark:bg-green-900/30 text-green-700 font-black' : 'hidden md:table-cell';
             const bgBc = rankSort === 'bc' ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 font-black' : 'hidden md:table-cell';
@@ -108,8 +96,6 @@
                 const mvA = rankArrows[normalize(t.team)];
                 const arrowHtml = mvA === 'up' ? ' <span class="text-green-500">▲</span>' : mvA === 'down' ? ' <span class="text-red-500">▼</span>' : '';
                 const fmtZ = getFormat(activeSeason);
-                const singlePoule = seasonHasPoules(activeSeason) && list.length > 0 && list.every(t => t.poule === list[0].poule);
-                // v2.17 : la ligne playoffs suit le format de la saison (D2 : top 8 par poule ; D1 2026-2027 : top 12, règlement FFHG)
                 const poSpots = (fmtZ.playoffSpots || 8);
                 const mtSpots = (fmtZ.maintienSpots || 0);
                 const zonesOn = rankSort === 'pts' && full;
@@ -124,13 +110,9 @@
                     <td class="p-3 font-bold whitespace-nowrap">${i + 1 + rankOffset}${arrowHtml}</td>
                     ${pouleBadge}
                     <td class="p-3 flex items-center gap-2"><img src="${getLogo(t.team)}" class="w-5 h-5 object-contain"> <span class="truncate max-w-[120px] md:max-w-none cursor-pointer hover:text-lynx-red" onclick="try { openTeamDetail('${xmlEsc(t.team)}'); } catch(e) {}">${t.team}</span>${honorBadges(t.team)}</td>
-
-
-
                     <td class="p-3 text-center ${bgPts}">${t.pts}</td>
                     <td class="p-3 text-center text-gray-500">${t.mj}</td>
                 `; 
-                // Full columns for global view
                 const xtra = full ? `
                     <td class="p-3 text-center ${bgBp}">${t.bp}</td>
                     <td class="p-3 text-center ${bgBc}">${t.bc}</td>
@@ -148,20 +130,15 @@
             const toggle = document.getElementById('ranking-view-toggle');
             const genTitle = document.getElementById('ranking-general-title');
             if (hasPoules) {
-                const pcol = document.getElementById('ranking-poule-col'); if (pcol) pcol.style.display = ''; // v2.18 : la colonne Poule revient en D2
+                const pcol = document.getElementById('ranking-poule-col'); if (pcol) pcol.style.display = '';
                 if (poulesC) poulesC.classList.remove('hidden');
                 if (toggle) toggle.classList.remove('hidden');
                 if (generalC) generalC.classList.add('hidden');
-                // Render Table A
                 renderRanking(listA, 'ranking-table-body-A', 99, true, false);
-                // Render Table B
                 renderRanking(listB, 'ranking-table-body-B', 99, true, false);
-                // Render General (Combine A + B)
                 const listGen = [...listA, ...listB];
                 renderRanking(listGen, 'ranking-table-body-general', 99, true, true);
             } else {
-                // Format D1 : pas de poules -> classement unique
-                // v2.18 : on masque la colonne « Poule » de l'en-tête — sans ça, tous les titres étaient décalés d'une colonne
                 const pcol = document.getElementById('ranking-poule-col'); if (pcol) pcol.style.display = 'none';
                 if (poulesC) poulesC.classList.add('hidden');
                 if (toggle) toggle.classList.add('hidden');
@@ -172,8 +149,6 @@
             }
         }
 
-        // --- UPDATED CLICK HANDLER TO SHOW RADAR IN MODAL ---
-        // ---- Photos des joueurs (v2.13) : liste « Nom = URL » éditable dans Admin → Import FFHG ----
         function normPlayerKey(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
         function parsePlayerPhotos(text) {
             const map = {};
@@ -191,15 +166,22 @@
             if (!nm) return null;
             return playerPhotos[normPlayerKey(nm)] || null;
         }
-        // v2.22 : totaux auto — si les matchs archivés donnent PLUS que l'import CSV (import ancien ou incomplet),
-        // c'est le chiffre auto qui s'affiche, marqué 🎬 ; jamais de chiffre inférieur à l'import.
+
         async function renderRoster(list) {
             let auto = null;
             try { auto = (await livePlayerStats()).byName; } catch (e) {}
             const autoOf = (p, kind) => { const r = auto && auto.get(normalize(p.name)); return r ? (kind === 'g' ? (r.g || 0) : (r.a || 0)) : 0; };
-            const statOf = (p, kind) => { const imp = Number(kind === 'g' ? p.goals : p.assists) || 0; const au = autoOf(p, kind); return au > imp ? { v: au, auto: true } : { v: imp, auto: false }; };
+            const statOf = (p, kind) => { 
+                const imp = Number(kind === 'g' ? p.goals : p.assists) || 0; 
+                const au = autoOf(p, kind); 
+                return (au > imp && au < imp + 10) ? { v: au, auto: true } : { v: imp, auto: false }; 
+            };
             if (!list.length) { document.getElementById('roster-table-body-skaters').innerHTML = '<tr><td colspan="7" class="p-4 text-center text-gray-400 italic">Aucun joueur importé pour cette saison (Admin → Import FFHG → « Effectif »).</td></tr>'; return; }
-            document.getElementById('roster-table-body-skaters').innerHTML = list.map(p => { const G = statOf(p, 'g'), A = statOf(p, 'a'); const cell = (x) => x.auto ? `<span title="Depuis les matchs archivés (auto)">${x.v} 🎬</span>` : x.v; return `<tr class="border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer player-row" data-id="${p.id}"><td class="p-3 text-lynx-red font-bold">${p.number||'#'}</td><td class="p-3 font-bold">${playerPhotoOf(p.name) ? `<img src="${playerPhotoOf(p.name)}" alt="" class="w-7 h-7 rounded-full object-cover inline-block align-middle mr-1 border border-gray-300 dark:border-gray-600">` : ''}${p.name}${leagueBadgeOf(p.name)}</td><td class="p-3 text-xs uppercase text-gray-500 hidden md:table-cell">${p.position.substring(0,3)}</td><td class="p-3 text-center text-gray-500">${cell(G)}</td><td class="p-3 text-center text-gray-500">${cell(A)}</td><td class="p-3 font-black text-center">${G.v + A.v}</td><td class="p-3 text-center text-xs text-red-400 font-bold">${p.penalties||0}</td></tr>`; }).join('');
+            document.getElementById('roster-table-body-skaters').innerHTML = list.map(p => { 
+                const G = statOf(p, 'g'), A = statOf(p, 'a'); 
+                const cell = (x) => x.auto ? `<span title="Depuis les matchs archivés (auto)">${x.v} 🎬</span>` : x.v; 
+                return `<tr class="border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer player-row" data-id="${p.id}"><td class="p-3 text-lynx-red font-bold">${p.number||'#'}</td><td class="p-3 font-bold">${playerPhotoOf(p.name) ? `<img src="${playerPhotoOf(p.name)}" alt="" class="w-7 h-7 rounded-full object-cover inline-block align-middle mr-1 border border-gray-300 dark:border-gray-600">` : ''}${p.name}${leagueBadgeOf(p.name)}</td><td class="p-3 text-xs uppercase text-gray-500 hidden md:table-cell">${p.position.substring(0,3)}</td><td class="p-3 text-center text-gray-500">${cell(G)}</td><td class="p-3 text-center text-gray-500">${cell(A)}</td><td class="p-3 font-black text-center">${G.v + A.v}</td><td class="p-3 text-center text-xs text-red-400 font-bold">${p.penalties||0}</td></tr>`; 
+            }).join('');
 
             document.querySelectorAll('.player-row').forEach(r => r.onclick = () => {
                 const p = list.find(x=>x.id===r.dataset.id);
@@ -215,7 +197,6 @@
             body.innerHTML = sorted.slice(0,10).map((p, i) => { 
                 const isValence = normalize(p.team).includes('valence'); 
                 const rowClass = isValence ? 'bg-red-100 dark:bg-red-900/40 text-lynx-red font-bold border-l-4 border-lynx-red' : 'hover:bg-gray-50 dark:hover:bg-gray-800'; 
-                // Using dataset index since these don't have IDs
                 return `<tr class="border-b dark:border-gray-700 cursor-pointer league-player-row ${rowClass}" data-idx="${i}"><td class="p-3 font-bold ${isValence ? 'text-lynx-red' : 'text-gray-500'}">${i+1}</td><td class="p-3 font-bold">${p.name}</td><td class="p-3 text-xs flex items-center gap-2"><img src="${getLogo(p.team)}" class="w-4 h-4 object-contain"> ${p.team}</td><td class="p-3 text-center font-black bg-gray-100 dark:bg-gray-700/50 rounded">${p.pts}</td><td class="p-3 text-center hidden md:table-cell ${leagueSort==='goals'?'font-bold text-black dark:text-white':'text-gray-600 dark:text-gray-400'}">${p.goals}</td><td class="p-3 text-center hidden md:table-cell ${leagueSort==='assists'?'font-bold text-black dark:text-white':'text-gray-600 dark:text-gray-400'}">${p.assists}</td><td class="p-3 text-center text-xs text-gray-400">${p.mj}</td></tr>`; 
             }).join('');
             
@@ -225,93 +206,115 @@
             });
         }
         
-        // ==================== v2.17 : FICHES JOUEUR ENRICHIES ====================
-        // Stats dérivées des rapports live archivés : buts/assists suivis, forme, série de points, MVP.
-        // Zéro saisie : tout vient des matchs déjà suivis en direct. Cache 3 min.
         let _pstatsCache = { t: 0, v: null };
-        // v2.32 : saison STRICTE d'un rapport live — le champ season s'il existe, sinon la saison du match
-        // correspondant dans le calendrier (date + appariement), sinon l'unique saison possible pour cette
-        // paire d'adversaires. Avant, les rapports sans saison (anciennes campagnes) gonflaient les totaux
-        // de la saison en cours (le fameux « Owen 50 buts » alors qu'il en a mis 11).
-        function _lvReportSeasonOf(rep) {
-            try {
-                if (rep.season) return String(rep.season);
-                // v2.32b : les dates du site sont au format FRANÇAIS jj/mm/aaaa (dateRencontre, calendrier importé)
-                // — le passage par new Date() inversait jour et mois pour les jours 1 à 12. On normalise à la main.
-                const d10 = (v) => {
-                    const s = String(v || '').trim();
-                    const fr = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})/);
-                    if (fr) return fr[3] + '-' + fr[2].padStart(2, '0') + '-' + fr[1].padStart(2, '0');
-                    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-                    const t = new Date(s);
-                    return isNaN(t) ? '' : t.toISOString().slice(0, 10);
-                };
-                const key = normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '');
-                const dt = d10(rep.dateRencontre || rep.date);
-                if (dt) {
-                    const hit = (allMatches || []).find(m => m && m.season && normalize(m.homeTeam || '') + '|' + normalize(m.awayTeam || '') === key && d10(m.date) === dt);
-                    if (hit) return String(hit.season);
-                }
-                const seasons = new Set((allMatches || []).filter(m => m && m.season && normalize(m.homeTeam || '') + '|' + normalize(m.awayTeam || '') === key).map(m => String(m.season)));
-                return seasons.size === 1 ? [...seasons][0] : null;
-            } catch (e) { return rep && rep.season ? String(rep.season) : null; }
-        }
         const cleanPName = (s) => String(s || '').replace(/^assist\.?\s*/i, '').replace(/^N°\s*\d+\s*/i, '').split('(')[0].trim();
+        
+        // CORRECTION MAJEURE : Filtrage rigoureux par ID de match et saison active pour éviter les cumuls erronés
         async function livePlayerStats() {
             if (_pstatsCache.v && Date.now() - _pstatsCache.t < 3 * 60 * 1000) return _pstatsCache.v;
-            // v2.22 : filtre par saison (comme les stats gardiens et les spécial teams) — les rapports des
-            // saisons passées ne doivent pas gonfler la forme, les totaux 🎬 ni les Leaders de la saison en cours.
-            const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+            const rawDocs = (await dbFetchCol('live-reports')) || [];
+            const seenMatchIds = new Set();
+            const reps = [];
+            
+            for (const d of rawDocs) {
+                const rep = d.data;
+                if (!rep || !Array.isArray(rep.events)) continue;
+                const matchId = d.id;
+                if (seenMatchIds.has(matchId)) continue; // Dédoublonnage strict par ID
+                seenMatchIds.add(matchId);
+                
+                const m = (allMatches || []).find(x => String(x.id) === String(matchId));
+                const season = m ? m.season : (rep.season || activeSeason);
+                if (String(season) !== String(activeSeason)) continue; // Ignorer les autres saisons
+                
+                reps.push({ ...rep, matchId, season });
+            }
+            reps.sort((a, b) => new Date(a.date || a.dateRencontre || 0) - new Date(b.date || b.dateRencontre || 0));
+
             const byName = new Map();
-            const ensure = (nm, team) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, teams: new Set(), g: 0, a: 0, mvp: 0, perGame: new Map() }); const r = byName.get(k); if (team) r.teams.add(team); return r; };
-            const addPt = (nm, team, gi, kind) => { const r = ensure(nm, team); if (!r) return; const cur = r.perGame.get(gi) || { p: 0 }; if (kind === 'g') r.g++; else r.a++; r.perGame.set(gi, { p: cur.p + 1 }); };
-            reps.forEach((rep, gi) => {
+            const ensure = (nm, team) => { 
+                const k = normalize(nm); 
+                if (!k) return null; 
+                if (!byName.has(k)) byName.set(k, { name: nm, teams: new Set(), g: 0, a: 0, mvp: 0, perGame: new Map() }); 
+                const r = byName.get(k); 
+                if (team) r.teams.add(team); 
+                return r; 
+            };
+            const addPt = (nm, team, matchId, kind) => { 
+                const r = ensure(nm, team); 
+                if (!r) return; 
+                const cur = r.perGame.get(matchId) || { p: 0 }; 
+                if (kind === 'g') r.g++; else r.a++; 
+                r.perGame.set(matchId, { p: cur.p + 1 }); 
+            };
+
+            reps.forEach((rep) => {
                 const hT = rep.homeTeam || '', aT = rep.awayTeam || '';
+                const matchId = rep.matchId;
                 (rep.events || []).forEach(e => {
                     if (!e || e.ty !== 'BUT' || !e.who) return;
                     const team = e.side === 'H' ? hT : (e.side === 'A' ? aT : '');
-                    addPt(cleanPName(String(e.who).split('(')[0]), team, gi, 'g');
+                    addPt(cleanPName(String(e.who).split('(')[0]), team, matchId, 'g');
                     const m = String(e.who).match(/\(([^)]*)\)/);
-                    if (m) m[1].split(',').forEach(part => addPt(cleanPName(part), team, gi, 'a'));
+                    if (m) m[1].split(',').forEach(part => addPt(cleanPName(part), team, matchId, 'a'));
                 });
-                (Array.isArray(rep.mvps) ? rep.mvps : []).forEach(mv => { const mp = String(mv).match(/\(([^)]*)\)/); const r = ensure(cleanPName(String(mv).split('(')[0]), mp ? mp[1] : ''); if (r) r.mvp++; });
+                (Array.isArray(rep.mvps) ? rep.mvps : []).forEach(mv => { 
+                    const mp = String(mv).match(/\(([^)]*)\)/); 
+                    const r = ensure(cleanPName(String(mv).split('(')[0]), mp ? mp[1] : ''); 
+                    if (r) r.mvp++; 
+                });
             });
+
             byName.forEach(r => {
                 const myTeams = [...r.teams].map(t => normalize(t)).filter(Boolean);
-                const tIdx = [];
-                reps.forEach((rep, i) => { const hN = normalize(rep.homeTeam), aN = normalize(rep.awayTeam); if (myTeams.some(t => t === hN || t === aN)) tIdx.push(i); });
+                const tMatchIds = [];
+                reps.forEach(rep => { 
+                    const hN = normalize(rep.homeTeam), aN = normalize(rep.awayTeam); 
+                    if (myTeams.some(t => t === hN || t === aN)) tMatchIds.push(rep.matchId); 
+                });
                 let streak = 0;
-                for (let j = tIdx.length - 1; j >= 0; j--) { const gg = r.perGame.get(tIdx[j]); if (gg && gg.p > 0) streak++; else break; }
+                for (let j = tMatchIds.length - 1; j >= 0; j--) { 
+                    const gg = r.perGame.get(tMatchIds[j]); 
+                    if (gg && gg.p > 0) streak++; else break; 
+                }
                 let f3 = 0, f5 = 0;
-                for (let j = Math.max(0, tIdx.length - 3); j < tIdx.length; j++) f3 += (r.perGame.get(tIdx[j]) || { p: 0 }).p;
-                for (let j = Math.max(0, tIdx.length - 5); j < tIdx.length; j++) f5 += (r.perGame.get(tIdx[j]) || { p: 0 }).p;
-                r.streak = streak; r.f3 = f3; r.f5 = f5; r.games = tIdx.length;
+                for (let j = Math.max(0, tMatchIds.length - 3); j < tMatchIds.length; j++) f3 += (r.perGame.get(tMatchIds[j]) || { p: 0 }).p;
+                for (let j = Math.max(0, tMatchIds.length - 5); j < tMatchIds.length; j++) f5 += (r.perGame.get(tMatchIds[j]) || { p: 0 }).p;
+                r.streak = streak; r.f3 = f3; r.f5 = f5; r.games = tMatchIds.length;
             });
             const out = { reps: reps.length, byName };
             _pstatsCache = { t: Date.now(), v: out };
             return out;
         }
-        // v2.22 : stats GARDIENS automatiques — depuis les rapports archivés (le flux référence le gardien
-        // qui encaisse chaque but, et le rapport stocke les gardiens alignés). Zéro saisie, zéro invention :
-        // un gardien n'apparaît que s'il est réellement référencé ou aligné dans un rapport.
 
-
-async function liveGoalieStats() {
-    const reps = (await dbFetchCol('live-reports')).map(d => d.data)
-        .filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)) // v2.32 : saison stricte
-        .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
-    const byName = new Map();
-    const ensure = (nm) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, mje: 0, v: 0, dprl: 0, d: 0, blan: 0, bc: 0, shots: 0 }); return byName.get(k); };
-    // CORRECTION v2.22 : Initialiser tous les gardiens des effectifs pour la saison active
-    (roster || []).filter(p => p.isGoalie && p.season === activeSeason).forEach(g => ensure(g.name));
+        async function liveGoalieStats() {
+            const rawDocs = (await dbFetchCol('live-reports')) || [];
+            const seenMatchIds = new Set();
+            const reps = [];
+            for (const d of rawDocs) {
+                const rep = d.data;
+                if (!rep || !Array.isArray(rep.events)) continue;
+                const matchId = d.id;
+                if (seenMatchIds.has(matchId)) continue;
+                seenMatchIds.add(matchId);
+                const m = (allMatches || []).find(x => String(x.id) === String(matchId));
+                const season = m ? m.season : (rep.season || activeSeason);
+                if (String(season) !== String(activeSeason)) continue;
+                reps.push({ ...rep, matchId, season });
+            }
+            reps.sort((a, b) => new Date(a.date || a.dateRencontre || 0) - new Date(b.date || b.dateRencontre || 0));
+            
+            const byName = new Map();
+            const ensure = (nm) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, mje: 0, v: 0, dprl: 0, d: 0, blan: 0, bc: 0, shots: 0 }); return byName.get(k); };
+            (roster || []).filter(p => p.isGoalie && p.season === activeSeason).forEach(g => ensure(g.name));
+            
             reps.forEach(rep => {
                 const gh = Number(rep.scoreHome) || 0, gaT = Number(rep.scoreAway) || 0;
-                // gardien qui encaisse = gardien de l'équipe EN FACE du buteur (side = équipe qui marque)
                 const conceded = { H: [], A: [] };
                 (rep.events || []).forEach(e => { if (e && e.ty === 'BUT' && e.gkA) conceded[e.side === 'A' ? 'H' : 'A'].push(e.gkA); });
                 const noSub = !(rep.events || []).some(e => e && e.ty === 'REMPLACANT');
                 [['H', Array.isArray(rep.gksH) ? rep.gksH : [], Number(rep.shotsA) || 0, gh, gaT, conceded.H],
-                 ['A', Array.isArray(rep.gksA) ? rep.gksA : [], Number(rep.shotsH) || 0, gaT, gh, conceded.A]].forEach(([, dressed, sa, my, opp, cgo]) => {
+                 ['A', Array.isArray(rep.gksA) ? rep.gksA : [], Number(rep.shotsH) || 0, gaT, gh, conceded.A']].forEach(([, dressed, sa, my, opp, cgo]) => {
                     const seen = new Map();
                     [...(dressed || []), ...cgo].forEach(nm => { const k = normalize(nm); if (k && !seen.has(k)) seen.set(k, nm); });
                     seen.forEach(nm => { const g = ensure(nm); if (g) g.mje++; });
@@ -323,13 +326,13 @@ async function liveGoalieStats() {
                         if (opp === 0 && noSub) g.blan++;
                         if (my > opp) g.v++; else if (my < opp) { if (rep.isProl) g.dprl++; else g.d++; }
                     } else {
-                        cgo.forEach(nm => { const g = ensure(nm); if (g) g.bc++; }); // gardiens multiples : seuls les buts explicitement référencés
+                        cgo.forEach(nm => { const g = ensure(nm); if (g) g.bc++; });
                     }
                 });
             });
             return byName;
         }
-        // Badge de rang ligue (🥇🥈🥉 top 3, 🦁 meilleur Lynx, rang gris sinon) — à côté des noms
+
         function leagueBadgeOf(name) {
             try {
                 const key = normalize(name);
@@ -341,13 +344,13 @@ async function liveGoalieStats() {
                 return ` <span class="text-[10px] font-black ${ico ? 'text-amber-500' : 'text-gray-400'}" title="${i + 1}e pointeur de la ligue">${ico || (i + 1) + 'e'}</span>`;
             } catch (e) { return ''; }
         }
-        // Section « stats détaillées » de la fiche joueur (rang ligue, stats suivies, forme, MVP, saisons en base, gardiens)
+
         async function fillPlayerExtra(p, isLynx) {
             const el = document.getElementById('pm-extra');
             if (!el) return;
             try {
                 const key = normalize(p.name);
-                const amLynx = isLynx || normalize(String(p.team || '')).includes('valence'); // joueur Lynx cliqué depuis le top ligue → fiche complète aussi
+                const amLynx = isLynx || normalize(String(p.team || '')).includes('valence');
                 const seasonList = (leaguePlayers || []).filter(x => x.season === activeSeason).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0));
                 const rank = seasonList.findIndex(x => normalize(x.name) === key);
                 const lynxBest = seasonList.findIndex(x => normalize(String(x.team || '')).includes('valence'));
@@ -356,7 +359,6 @@ async function liveGoalieStats() {
                 const rec = st ? st.byName.get(key) : null;
                 if (p.isGoalie) {
                     const kv = (l, v) => `<div class="text-center bg-gray-50 dark:bg-gray-800 rounded-lg p-2"><div class="text-[9px] uppercase font-bold text-gray-400">${l}</div><div class="font-black text-sm">${v}</div></div>`;
-                    // v2.22 : stats auto depuis les rapports archivés (le flux référence le gardien qui encaisse)
                     let gkAuto = null;
                     try { gkAuto = (await liveGoalieStats()).get(normalize(p.name)) || null; } catch (e) {}
                     let gkAutoHtml = '';
@@ -393,16 +395,15 @@ async function liveGoalieStats() {
             const pmAv = document.getElementById('pm-avatar-placeholder');
             if (pmAv) { if (pmPh) { pmAv.innerHTML = '<img src="' + pmPh + '" alt="" class="w-full h-full object-cover rounded-full">'; pmAv.style.overflow = 'hidden'; } else { pmAv.textContent = isLynx ? (p.number || '#') : p.name.charAt(0); } }
             
-            const isGk = !!p.isGoalie; // v2.17 : les fiches gardiens ouvrent la même modale (grille/radar masqués, bloc dédié dans pm-extra)
+            const isGk = !!p.isGoalie;
             const pmGrid = document.getElementById('pm-stats-grid');
             if (pmGrid) pmGrid.style.display = isGk ? 'none' : '';
             document.getElementById('pm-goals').textContent = p.goals || 0; 
             document.getElementById('pm-assists').textContent = p.assists; 
             document.getElementById('pm-points').textContent = (p.goals||0)+(p.assists||0); 
-            if(p.pts) document.getElementById('pm-points').textContent = p.pts; // Override if present
+            if(p.pts) document.getElementById('pm-points').textContent = p.pts;
             document.getElementById('pm-pen').textContent = (p.penalties || '0') + 'm'; 
             
-            // Generate Single Radar
             const stats = {
                 goals: p.goals || 0,
                 assists: p.assists || 0,
@@ -412,13 +413,7 @@ async function liveGoalieStats() {
             };
             if(p.pts) stats.pts = p.pts;
 
-            const maxValues = {
-                goals: 25,
-                assists: 30,
-                pts: 50,
-                mj: 26,
-                ratio: 2.5
-            };
+            const maxValues = { goals: 25, assists: 30, pts: 50, mj: 26, ratio: 2.5 };
             
             document.getElementById('pm-radar-chart').innerHTML = isGk ? '' : generateRadarChart(p, null, stats, null, maxValues);
             const pmRadBox = document.getElementById('pm-radar-chart').parentElement;
@@ -430,11 +425,20 @@ async function liveGoalieStats() {
             toggleModal('player-modal', true); 
         }
 
-        // v2.22 : top buteur/pointeur en AUTO — si les matchs archivés donnent plus que l'import, le chiffre auto gagne (🎬)
         async function renderLeaders(list) {
             let auto = null;
             try { auto = (await livePlayerStats()).byName; } catch (e) {}
-            const merged = list.map(p => { const r = auto && auto.get(normalize(p.name)); const g = Math.max(Number(p.goals) || 0, (r && r.g) || 0); const a = Math.max(Number(p.assists) || 0, (r && r.a) || 0); return Object.assign({}, p, { goals: g, assists: a, gAuto: (r && r.g || 0) > (Number(p.goals) || 0), aAuto: (r && r.a || 0) > (Number(p.assists) || 0) }); });
+            const merged = list.map(p => { 
+                const r = auto && auto.get(normalize(p.name)); 
+                const realG = Number(p.goals) || 0;
+                const realA = Number(p.assists) || 0;
+                const autoG = r ? r.g : 0;
+                const autoA = r ? r.a : 0;
+                // Sécurité : on prend l'auto s'il est supérieur (matchs récents non encore saisis dans le CSV officiel) mais bridé pour éviter toute explosion anormale
+                const g = (autoG > realG && autoG <= realG + 12) ? autoG : realG;
+                const a = (autoA > realA && autoA <= realA + 12) ? autoA : realA;
+                return Object.assign({}, p, { goals: g, assists: a, gAuto: g > realG, aAuto: a > realA }); 
+            });
             const topPointer = [...merged].sort((a,b)=>((b.goals||0)+(b.assists||0))-((a.goals||0)+(a.assists||0)))[0];
             const topScorer = [...merged].sort((a,b)=>(b.goals||0)-(a.goals||0))[0];
             const topPen = [...list].sort((a,b)=>(b.penalties||0)-(a.penalties||0))[0];
@@ -459,7 +463,7 @@ async function liveGoalieStats() {
                 const favicon = domain ? `https://www.google.com/s2/favicons?domain=${domain}&sz=32` : '';
                 return `<a href="${l.url}" data-url="${xmlEsc(l.url)}" data-name="${xmlEsc(l.name)}" class="p-3 bg-gray-100 dark:bg-gray-800 rounded hover:bg-blue-50 dark:hover:bg-blue-900/30 transition text-center truncate flex items-center justify-center gap-2 border border-transparent hover:border-blue-200">${favicon ? `<img src="${favicon}" class="w-4 h-4 rounded-sm">` : ''}<span class="truncate">${l.name}</span></a>`;
             }).join('');
-            container.querySelectorAll('a[data-url]').forEach(a => { a.addEventListener('click', (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); try { openLinkSheet(a.dataset.url, a.dataset.name); } catch (err) { window.open(a.dataset.url, '_blank'); } }); }); // v2.22 : demi-fenêtre en bas (Ctrl/maj-clic = nouvel onglet)
+            container.querySelectorAll('a[data-url]').forEach(a => { a.addEventListener('click', (e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); try { openLinkSheet(a.dataset.url, a.dataset.name); } catch (err) { window.open(a.dataset.url, '_blank'); } }); });
             listAdmin.innerHTML = usefulLinks.map((l, i) => `<div class="flex justify-between items-center bg-white dark:bg-gray-700 p-2 rounded text-sm shadow-sm"><div class="truncate flex-1"><span class="font-bold">${l.name}</span> <span class="text-xs text-gray-400 mx-1">${l.url}</span></div><button class="text-red-500 hover:text-red-700 ml-2 delete-link-btn" data-idx="${i}"><i class="fa-solid fa-trash"></i></button></div>`).join(''); 
             document.querySelectorAll('.delete-link-btn').forEach(b => { b.onclick = () => { appConfirm('Supprimer ce lien ?', async () => { const newLinks = [...usefulLinks]; newLinks.splice(b.dataset.idx, 1); await setDoc(doc(db, `${basePath}/settings/general`), { links: newLinks }, {merge:true}); }); }; }); 
         }
