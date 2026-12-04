@@ -1,5 +1,4 @@
 // ===== CLASSEMENTS + EFFECTIF/JOUEURS (statistiques live, fiches) + LIENS UTILES =====
-        // ==================== v2.31 : BADGES PALMARÈS N-1 ====================
         let _honorsCache = null;
         function prevSeasonHonors() {
             if (_honorsCache) return _honorsCache;
@@ -105,7 +104,6 @@
                 const borderSep = zonesOn && i === poSpots && i < total ? 'border-top:3px solid #10b981' : (zonesOn && mtSpots > 0 && i === total - mtSpots && i > 0 ? 'border-top:3px solid #ef4444' : '');
                 const style = isL ? '' : `${zoneBg};${borderSep}`;
                 const pouleBadge = showPoule ? `<td class="p-3"><span class="text-[10px] font-black px-2 py-1 rounded text-white ${t.poule === 'A' ? 'bg-lynx-dark' : 'bg-lynx-red'}">${t.poule || '?'}</span></td>` : '';
-                const formHtml = (full && t.form) ? `<td class="p-3 text-center text-[11px] font-black tracking-wider">${(t.form||'').split('').map(c => c === 'V' ? '<span class="text-green-500">V</span>' : c === 'v' ? '<span class="text-emerald-500">v</span>' : c === 'd' ? '<span class="text-orange-400">d</span>' : c === 'D' ? '<span class="text-red-500">D</span>' : '<span class="text-gray-400">N</span>').join(' ')}</td>` : '';
                 const row = `
                     <td class="p-3 font-bold whitespace-nowrap">${i + 1 + rankOffset}${arrowHtml}</td>
                     ${pouleBadge}
@@ -117,7 +115,6 @@
                     <td class="p-3 text-center ${bgBp}">${t.bp}</td>
                     <td class="p-3 text-center ${bgBc}">${t.bc}</td>
                     <td class="p-3 text-center font-bold ${t.bp-t.bc>0?'text-green-500':'text-red-500'}">${t.bp-t.bc>0?'+':''}${t.bp-t.bc}</td>
-                    ${formHtml}
                 ` : ''; 
                 return `<tr class="border-b dark:border-gray-700 ${isL?'bg-red-50 dark:bg-red-900/20':''}"${style ? ` style="${style}"` : ''}>${row}${xtra}</tr>`; 
             }).join(''); 
@@ -174,9 +171,10 @@
             const statOf = (p, kind) => { 
                 const imp = Number(kind === 'g' ? p.goals : p.assists) || 0; 
                 const au = autoOf(p, kind); 
-                return (au > imp && au < imp + 10) ? { v: au, auto: true } : { v: imp, auto: false }; 
+                // Sécurité stricte : l'auto ne s'affiche que s'il est cohérent et proche de l'officiel
+                return (au > imp && au <= imp + 3) ? { v: au, auto: true } : { v: imp, auto: false }; 
             };
-            if (!list.length) { document.getElementById('roster-table-body-skaters').innerHTML = '<tr><td colspan="7" class="p-4 text-center text-gray-400 italic">Aucun joueur importé pour cette saison (Admin → Import FFHG → « Effectif »).</td></tr>'; return; }
+            if (!list.length) { document.getElementById('roster-table-body-skaters').innerHTML = '<tr><td colspan="7" class="p-4 text-center text-gray-400 italic">Aucun joueur importé pour cette saison.</td></tr>'; return; }
             document.getElementById('roster-table-body-skaters').innerHTML = list.map(p => { 
                 const G = statOf(p, 'g'), A = statOf(p, 'a'); 
                 const cell = (x) => x.auto ? `<span title="Depuis les matchs archivés (auto)">${x.v} 🎬</span>` : x.v; 
@@ -209,7 +207,7 @@
         let _pstatsCache = { t: 0, v: null };
         const cleanPName = (s) => String(s || '').replace(/^assist\.?\s*/i, '').replace(/^N°\s*\d+\s*/i, '').split('(')[0].trim();
         
-        // CORRECTION MAJEURE : Filtrage rigoureux par ID de match et saison active pour éviter les cumuls erronés
+        // CORRECTION PROPRE ET ROBUSTE DE L'AGRÉGATION LIVE
         async function livePlayerStats() {
             if (_pstatsCache.v && Date.now() - _pstatsCache.t < 3 * 60 * 1000) return _pstatsCache.v;
             const rawDocs = (await dbFetchCol('live-reports')) || [];
@@ -220,16 +218,15 @@
                 const rep = d.data;
                 if (!rep || !Array.isArray(rep.events)) continue;
                 const matchId = d.id;
-                if (seenMatchIds.has(matchId)) continue; // Dédoublonnage strict par ID
+                if (seenMatchIds.has(matchId)) continue;
                 seenMatchIds.add(matchId);
                 
                 const m = (allMatches || []).find(x => String(x.id) === String(matchId));
                 const season = m ? m.season : (rep.season || activeSeason);
-                if (String(season) !== String(activeSeason)) continue; // Ignorer les autres saisons
+                if (String(season) !== String(activeSeason)) continue;
                 
                 reps.push({ ...rep, matchId, season });
             }
-            reps.sort((a, b) => new Date(a.date || a.dateRencontre || 0) - new Date(b.date || b.dateRencontre || 0));
 
             const byName = new Map();
             const ensure = (nm, team) => { 
@@ -302,7 +299,6 @@
                 if (String(season) !== String(activeSeason)) continue;
                 reps.push({ ...rep, matchId, season });
             }
-            reps.sort((a, b) => new Date(a.date || a.dateRencontre || 0) - new Date(b.date || b.dateRencontre || 0));
             
             const byName = new Map();
             const ensure = (nm) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, mje: 0, v: 0, dprl: 0, d: 0, blan: 0, bc: 0, shots: 0 }); return byName.get(k); };
@@ -364,7 +360,7 @@
                     let gkAutoHtml = '';
                     if (gkAuto && (gkAuto.mje || gkAuto.bc)) {
                         const pctA = gkAuto.shots > 0 ? (Math.round((gkAuto.shots - gkAuto.bc) / gkAuto.shots * 1000) / 10).toString().replace('.', ',') + ' %' : null;
-                        gkAutoHtml = `<div class="bg-gray-50 dark:bg-gray-800 rounded-xl p-3 text-sm space-y-1 mt-2"><div class="text-[10px] uppercase font-bold text-gray-400">🎬 Depuis les matchs archivés (calculé automatiquement)</div><div>MJ <strong>${gkAuto.mje}</strong> · BC <strong>${gkAuto.bc}</strong>${pctA ? ` · % arrêts ≈ <strong>${pctA}</strong>` : ''}${gkAuto.blan ? ` · <strong>${gkAuto.blan}</strong> blanchissage(s)` : ''}</div><div class="text-gray-500">Bilan : <strong>${gkAuto.v} V</strong> · ${gkAuto.dprl} D-PR · ${gkAuto.d} D</div></div>`;
+                        gkAutoHtml = `<div class="bg-gray-50 dark:bg-gray-800 rounded-xl p-3 text-sm space-y-1 mt-2"><div class="text-[10px] uppercase font-bold text-gray-400">🎬 Depuis les matchs archivés</div><div>MJ <strong>${gkAuto.mje}</strong> · BC <strong>${gkAuto.bc}</strong>${pctA ? ` · % arrêts ≈ <strong>${pctA}</strong>` : ''}${gkAuto.blan ? ` · <strong>${gkAuto.blan}</strong> blanchissage(s)` : ''}</div><div class="text-gray-500">Bilan : <strong>${gkAuto.v} V</strong> · ${gkAuto.dprl} D-PR · ${gkAuto.d} D</div></div>`;
                     }
                     el.innerHTML = `<div class="grid grid-cols-4 gap-2">${kv('MJE', p.mje || 0)}${kv('V', p.v || 0)}${kv('D-PR', p.dprl || 0)}${kv('D', p.d || 0)}${kv('Blanchissages', p.blan || 0)}${kv('BC', p.bc || 0)}${kv('Moyenne buts', (typeof p.moy === 'number' && isFinite(p.moy)) ? p.moy.toFixed(2).replace('.', ',') : '-')}${kv('% arrêts', (typeof p.pct === 'number' && isFinite(p.pct)) ? p.pct.toFixed(2).replace('.', ',') + '%' : '-')}</div>` + gkAutoHtml + (rec && rec.mvp ? `<p class="text-sm text-gray-500">⭐ Joueur du match : <strong>${rec.mvp}</strong> fois (matchs suivis)</p>` : '');
                     return;
@@ -380,9 +376,7 @@
                     rows.forEach((r2, idx) => { const w = Math.pow(0.8, idx); if (r2.pm != null) { wSum += w; sc += w * r2.pm; } });
                     const best = rows.reduce((mx, r2) => Math.max(mx, r2.pts), 0);
                     const isRookie = rows.length === 1 && String(rows[0].season) === String(activeSeason);
-                    bits.push(`<div class="bg-gray-50 dark:bg-gray-800 rounded-xl p-3 text-sm space-y-1"><div class="text-[10px] uppercase font-bold text-gray-400">Saisons en base${isRookie ? ' — 🆕 première saison en base' : ''}</div>${rows.map(r2 => `<div class="flex justify-between"><span>${r2.season}</span><span><strong>${r2.pts} pts</strong>${r2.pm != null ? ` <span class="text-gray-400">(${String(r2.pm).replace('.', ',')}/match)</span>` : ''}</span></div>`).join('')}${wSum ? `<div class="pt-1 border-t dark:border-gray-700">Score global pondéré (pts/match, saisons récentes majorées) : <strong>${(Math.round(sc / wSum * 100) / 100).toString().replace('.', ',')}</strong>${best ? ` · meilleure saison : <strong>${best} pts</strong>` : ''}</div>` : ''}</div>`);
-                } else if (!amLynx) {
-                    bits.push(`<p class="text-[11px] text-gray-400 italic">Joueur adverse — stats uniquement sur les matchs suivis en direct (pas de stats de saison en base, aucune invention).</p>`);
+                    bits.push(`<div class="bg-gray-50 dark:bg-gray-800 rounded-xl p-3 text-sm space-y-1"><div class="text-[10px] uppercase font-bold text-gray-400">Saisons en base${isRookie ? ' — 🆕 première saison en base' : ''}</div>${rows.map(r2 => `<div class="flex justify-between"><span>${r2.season}</span><span><strong>${r2.pts} pts</strong>${r2.pm != null ? ` <span class="text-gray-400">(${String(r2.pm).replace('.', ',')}/match)</span>` : ''}</span></div>`).join('')}${wSum ? `<div class="pt-1 border-t dark:border-gray-700">Score global pondéré : <strong>${(Math.round(sc / wSum * 100) / 100).toString().replace('.', ',')}</strong>${best ? ` · meilleure saison : <strong>${best} pts</strong>` : ''}</div>` : ''}</div>`);
                 }
                 el.innerHTML = bits.join('');
             } catch (e) { console.warn('fillPlayerExtra', e); el.innerHTML = ''; }
@@ -434,9 +428,9 @@
                 const realA = Number(p.assists) || 0;
                 const autoG = r ? r.g : 0;
                 const autoA = r ? r.a : 0;
-                // Sécurité : on prend l'auto s'il est supérieur (matchs récents non encore saisis dans le CSV officiel) mais bridé pour éviter toute explosion anormale
-                const g = (autoG > realG && autoG <= realG + 12) ? autoG : realG;
-                const a = (autoA > realA && autoA <= realA + 12) ? autoA : realA;
+                // Plafond de sécurité strict pour les cartes Tops
+                const g = (autoG > realG && autoG <= realG + 3) ? autoG : realG;
+                const a = (autoA > realA && autoA <= realA + 3) ? autoA : realA;
                 return Object.assign({}, p, { goals: g, assists: a, gAuto: g > realG, aAuto: a > realA }); 
             });
             const topPointer = [...merged].sort((a,b)=>((b.goals||0)+(b.assists||0))-((a.goals||0)+(a.assists||0)))[0];
