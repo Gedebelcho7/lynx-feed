@@ -6,7 +6,15 @@
   <link>https://gedebelcho7.github.io/lynx-feed/app/</link>
   <description>Toute l'actu des Lynx de Valence : résultats, pronostics, articles, presse, stats et classement (hockey sur glace)</description>
   <language>fr</language>
-  <lastBuildDate>Sat, 05 Dec 2026 00:00:00 GMT</lastBuildDate>
+  <lastBuildDate>Sat, 05 Dec 2026 04:45:34 GMT</lastBuildDate>
+  <item>
+    <title>📊 Stats Lynx de la semaine</title>
+    <description>Bilan de la saison : 8 victoire(s), 0 nul(s), 4 défaite(s) en 12 match(s). Forme (5 derniers matchs) : V D D V V. Série en cours : 2 victoire(s) de suite. Dernier match : Strasbourg — score 2-1 (victoire). Match suivi en direct : STRASBOURG 1-2 VALENCE. Score par tiers : T1 0--, T2 1--, T3 0--. Tirs cadrés : 36 - 15. Buteurs des Lynx : N°19 BASKOV Aleksei, N°15 GILHULA Owen. Joueur du match : N°62 KOPTA Ondrej (STRASBOURG), N°15 GILHULA Owen (VALENCE). Spécial teams (saison, sur 234 match(s) suivis en direct) : supériorité numérique 29/375 (7.7%), infériorité 80.9% (62 but(s) encaissé(s) sur 324 pénalités). Prochain match : Valence vs Dunkerque, le samedi 5 décembre. Classement : 3e du championnat avec 24 pts. Juste devant : Neuilly-sur-Marne (25 pts, 1 point d'écart). Juste derrière : Lyon (24 pts, 0 points d'écart). Meilleur pointeur des Lynx : BASKOV Aleksei (19 pts, dont 6 buts, soit 1,58 pt/match d'équipe joué). Meilleur buteur des Lynx : GILHULA Owen (12 buts). Gardien n°1 : ROVIO Topias (92,09% d'arrêts, 0 blanchissage(s)). Meilleur pointeur de la ligue : GRAVEL Zachary (DUNKERQUE, 20 pts, soit 1,67 pt/match d'équipe).</description>
+    <link>https://gedebelcho7.github.io/lynx-feed/actus.html#stats-2026-2027-2026-w48</link>
+    <category>Stats</category>
+    <pubDate>Sat, 05 Dec 2026 04:45:34 GMT</pubDate>
+    <guid isPermaLink="false">stats-2026-2027-2026-w48</guid>
+  </item>
   <item>
     <title>🎟️ Billetterie : Samedi 5 décembre 2026 à 20h30 · LES LYNX vs LES CORSAIRES DE DUNKERQUE</title>
     <description>Les places sont en vente sur la billetterie en ligne du club.</description>
@@ -16,12 +24,12 @@
     <guid isPermaLink="false">ticket-h15nwctp</guid>
   </item>
   <item>
-    <title>📊 Stats Lynx de la semaine</title>
-    <description>Bilan de la saison : 8 victoire(s), 0 nul(s), 4 défaite(s) en 12 match(s). Forme (5 derniers matchs) : V D D V V. Série en cours : 2 victoire(s) de suite. Dernier match : Strasbourg — score 2-1 (victoire). Match suivi en direct : STRASBOURG 1-2 VALENCE. Score par tiers : T1 0--, T2 1--, T3 0--. Tirs cadrés : 36 - 15. Buteurs des Lynx : N°19 BASKOV Aleksei, N°15 GILHULA Owen. Joueur du match : N°62 KOPTA Ondrej (STRASBOURG), N°15 GILHULA Owen (VALENCE). Spécial teams (saison, sur 234 match(s) suivis en direct) : supériorité numérique 29/375 (7.7%), infériorité 80.9% (62 but(s) encaissé(s) sur 324 pénalités). Prochain match : Valence vs Dunkerque, le samedi 5 décembre. Classement : 3e du championnat avec 24 pts. Juste devant : Neuilly-sur-Marne (25 pts, 1 point d'écart). Juste derrière : Lyon (24 pts, 0 points d'écart). Meilleur pointeur des Lynx : BASKOV Aleksei (19 pts, dont 6 buts, soit 1,58 pt/match d'équipe joué). Meilleur buteur des Lynx : GILHULA Owen (12 buts). Gardien n°1 : ROVIO Topias (92,09% d'arrêts, 0 blanchissage(s)). Meilleur pointeur de la ligue : GRAVEL Zachary (DUNKERQUE, 20 pts, soit 1,67 pt/match d'équipe).</description>
-    <link>https://gedebelcho7.github.io/lynx-feed/actus.html#stats-2026-2027-2026-w48</link>
-    <category>Stats</category>
-    <pubDate>Fri, 04 Dec 2026 23:46:54 GMT</pubDate>
-    <guid isPermaLink="false">stats-2026-2027-2026-w48</guid>
+    <title>[passion Hockey] Dans la baie du Petit-Port, il y a les Corsaires, et des dauphins…</title>
+    <description>Hockey sur glace : Dans la baie du Petit-Port, il y a les Corsaires, et des dauphins… - Par Antonin PatarinChoc de la 10e journée de D1 française, les Corsaires de Nantes recevaient les Lions de Lyon. Si l’année dernière, la double rencontre avait tourner largement en faveur des Lyonnais avec un score de 13 à 4 en cumulé, cette année le duel paraît beaucoup plus équilibré. Leader, les Nantais sont</description>
+    <link>https://www.passionhockey.com/2026/12/04/dans-la-baie-du-petit-port-il-y-a-les-corsaires-et-des-dauphins/</link>
+    <category>Presse</category>
+    <pubDate>Fri, 04 Dec 2026 19:50:06 GMT</pubDate>
+    <guid isPermaLink="false">ext-h159ek8c</guid>
   </item>
   <item>
     <title>[passion Hockey] Dans la baie du Petit-Port, il y a les Corsaires, et des dauphins…</title>
@@ -110,14 +118,6 @@
     <category>Résultat</category>
     <pubDate>Wed, 02 Dec 2026 11:00:00 GMT</pubDate>
     <guid isPermaLink="false">lynx-auto_result_h560crj</guid>
-  </item>
-  <item>
-    <title>[Lynx Alerte] &lt;b&gt;Hockey&lt;/b&gt; sur glace - Division 1. Les &lt;b&gt;Lynx&lt;/b&gt; ont retrouvé leur dynamisme - Le Dauphiné Libéré</title>
-    <description>Les Lynx de Valence entraient sur la glace de Strasbourg forts d'une belle victoire à Lyon samedi (7-2), et comptaient bien aller chercher les ...</description>
-    <link>https://www.google.com/url?rct=j&amp;sa=t&amp;url=https://www.ledauphine.com/sport/2026/12/01/les-lynx-ont-retrouve-leur-dynamisme&amp;ct=ga&amp;cd=CAIyGzlkY2M1M2QxNDc5MzMwYzQ6ZnI6ZnI6RlI6Ug&amp;usg=AOvVaw3JNOghrBC7cx8QMufEly62</link>
-    <category>Presse</category>
-    <pubDate>Tue, 01 Dec 2026 22:20:07 GMT</pubDate>
-    <guid isPermaLink="false">ext-hdmkwyq</guid>
   </item>
   <item>
     <title>Le mois des Lynx : Novembre 2026</title>
