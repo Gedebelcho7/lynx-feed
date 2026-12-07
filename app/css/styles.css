@@ -245,3 +245,12 @@ body { font-family: 'Inter', sans-serif; min-height: 100vh; transition: backgrou
         .glossary-card:hover { box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1); }
         .dark .glossary-card { background-color: #1F2937; border-color: #374151; }
         .glossary-icon { font-size: 1.5rem; line-height: 2rem; margin-bottom: 0.5rem; width: 2.5rem; height: 2.5rem; display: flex; align-items: center; justify-content: center; border-radius: 0.5rem; }
+
+        /* ===== v2.33 : CARTE LIVE SUR MOBILE — la ligne « Partant » ne doit plus élargir la
+           colonne centrale (elle poussait les noms d'équipes hors de l'écran) ===== */
+        #live-gk-start { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #live-home-name, #live-away-name { display: block; max-width: 100%; overflow-wrap: anywhere; }
+        @media (max-width: 767px) {
+            #live-home-name, #live-away-name { font-size: 0.8rem; line-height: 1.1rem; }
+            #live-gk-start { font-size: 9px; }
+        }
