@@ -68,17 +68,25 @@
         }
         
         // v2.32 : Dedupliquer les rapports (un seul par match) et les evenements
+        // v2.33 : regroupement robuste — n° FFHG si présent, sinon paire d'équipes SANS tenir compte de
+        // l'ordre (le flux FFHG a déjà inversé receveur/visiteur) + date. Un rapport sans date est
+        // rattaché au groupe de sa paire d'équipes s'il existe (les dérives d'identifiant créaient
+        // jusqu'à des dizaines de documents pour un même match : « 579 buts » au lieu de ~40).
         function dedupReports(reps) {
-            const seen = new Map();
+            const clusters = [];
+            const pairOf = (rep) => [normalize(rep.homeTeam || ''), normalize(rep.awayTeam || '')].sort().join('|');
+            const sameMatch = (a, b) => {
+                if (a.ffhgId && b.ffhgId) return String(a.ffhgId) === String(b.ffhgId);
+                if (pairOf(a) !== pairOf(b)) return false;
+                const da = String(a.date || '').trim(), db2 = String(b.date || '').trim();
+                return !da || !db2 || da === db2;
+            };
             reps.forEach(rep => {
                 if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
-                const key = normalize(rep.homeTeam) + '|' + normalize(rep.awayTeam) + '|' + String(rep.date).trim();
-                const existing = seen.get(key);
-                if (!existing || existing.events.length < rep.events.length) {
-                    seen.set(key, rep);
-                }
+                const cl = clusters.find(c => c.some(x => sameMatch(x, rep)));
+                if (cl) cl.push(rep); else clusters.push([rep]);
             });
-            return [...seen.values()];
+            return clusters.map(cl => cl.reduce((best, rep) => (!best || (rep.events || []).length > (best.events || []).length) ? rep : best, null)).filter(Boolean);
         }
         
         // v2.32 : Dedupliquer les evenements dans un rapport
@@ -107,33 +115,15 @@
 
             const key = String(activeSeason);
             if (_sstatsCache.v && _sstatsCache.key === key && Date.now() - _sstatsCache.at < 120000) return _sstatsCache.v;
-            let repsRaw = (await dbFetchCol('live-reports')).map(d => d.data)
-                .filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
-
-            // v2.32 : Dedupliquer les rapports et evenements
-            const seenReps = new Map();
-            repsRaw.forEach(rep => {
-                if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
-                const key = normalize(rep.homeTeam) + '|' + normalize(rep.awayTeam) + '|' + String(rep.date).trim();
-                const existing = seenReps.get(key);
-                if (!existing || existing.events.length < rep.events.length) {
-                    seenReps.set(key, rep);
-                }
-            });
-            const reps = [...seenReps.values()].map(rep => {
-                ...rep,
-                events: dedupEvents(rep.events)
-            });
-            const reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }))
+            // v2.33 : UN SEUL pipeline de lecture (la fusion précédente avait laissé DEUX déclarations
+            // « const reps » dans le même bloc → erreur fatale au chargement du module → seasonLiveStats
+            // n'existait plus, l'onglet Lynx, les cartes et le comparateur tombaient en silence).
+            // Pipeline : lecture → filtre saison stricte + rapports sans vraies équipes jetés →
+            // dédoublonnage des rapports (un par match) → dédoublonnage des événements (un but = une ligne).
+            const repsToUse = dedupReports((await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }))
                 .filter(r => r && Array.isArray(r.events) && getReportSeason(r) === String(activeSeason))
-                .filter(r => (r.homeTeam || '').trim() !== 'Domicile' && (r.awayTeam || '').trim() !== 'Visiteur' && (r.homeTeam || '').trim() !== '' && (r.awayTeam || '').trim() !== '');
-            
-            // v2.32 : Dedupliquer les rapports et leurs evenements
-            const uniqueReps = dedupReports(reps).map(rep => ({
-                ...rep,
-                events: dedupEvents(rep.events)
-            }));
-            const repsToUse = uniqueReps;
+                .filter(r => (r.homeTeam || '').trim() !== 'Domicile' && (r.awayTeam || '').trim() !== 'Visiteur' && (r.homeTeam || '').trim() !== '' && (r.awayTeam || '').trim() !== '')
+            ).map(rep => ({ ...rep, events: dedupEvents(rep.events) }));
             const T = {};
             const acc = (nm) => { const k = normalize(nm || '?'); if (!T[k]) T[k] = { name: nm || '?', rep: 0, gfRep: 0, gf: 0, ga: 0, mj: 0, w: 0, wot: 0, l: 0, lot: 0, pts: 0, realPts: 0, xPts: 0, xN: 0, closeW: 0, closeN: 0, behind2W: 0, behind2N: 0, eq: 0, eqW: 0, resp: [], late: 0, lateGa: 0, supG: 0, ppOcc: 0, infGa: 0, penN: 0, penMin: 0, pen5: 0, solo: 0, fbN: 0, fbW: 0, shotsF: 0, shotsAg: 0, shotsN: 0, scorers: {}, duos: {}, decW: {}, bounceN: 0, bounceW: 0, streak: 0, bestW: 0, bestL: 0, form: [], rest: { a: [0, 0], b: [0, 0], c: [0, 0] }, vsOpp: {}, vsTop: [0, 0], vsBot: [0, 0] }; return T[k]; };
             // 1) déroulés archivés : événements (buts, pénalités, timings, individuel)
