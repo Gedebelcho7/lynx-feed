@@ -16,6 +16,16 @@ const bootApp = async () => {
                     setTimeout(() => { try { fbw.remove(); } catch (e) {} }, 15000);
                 } catch (e) {}
             }
+            // v2.41 : EXPOSITION des briques live — elles vivaient enfermées dans bootApp alors que les
+            // autres modules en ont besoin via window (14 : fetch frais de la liste FFHG ; 32 : collecteur
+            // ligue ; 28 : rattachement des n°). Sans ça, le collecteur ligue ne pouvait JAMAIS démarrer
+            // (« Briques du module de démarrage absentes » à chaque clic, même sur un numéro correct).
+            try { window.liveFetchText = liveFetchText; } catch (e) {}
+            try { window.liveParse = liveParse; } catch (e) {}
+            try { window.liveResultId = liveResultId; } catch (e) {}
+            try { window.liveSaveReport = liveSaveReport; } catch (e) {}
+            try { window.liveScoutHarvest = liveScoutHarvest; } catch (e) {}
+            try { window.ffhgSeasonRows = ffhgSeasonRows; } catch (e) {}
             document.getElementById('theme-toggle').onclick = () => document.documentElement.classList.toggle('dark');
             try { initHomeCollapse(); } catch (e) {} // v2.22 : cases de l'accueil réductibles
             // v2.22 : récupération auto des résultats FFHG — une fois par jour (les matchs de la veille
