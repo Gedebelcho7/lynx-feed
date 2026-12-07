@@ -1,3 +1,10 @@
+---
+name: "lynx-comparateur-v226"
+title: "Lynx v2.36 - Module 15 : VS (top 3 joueurs + dependance, duel des gardiens avec verdict, buts/fautes, adversaires communs)"
+type: "code"
+language: "javascript"
+---
+
 // ===== COMPARATEURS : évolution des équipes, radar duel, duel de joueurs =====
         let evoTracked = null; // v2.18 : équipes suivies dans le graphique d'évolution (mémo entre rendus)
         function renderEvolutionChart(matches, teams, forecast) {
@@ -521,28 +528,66 @@
                         oppHtml = sec('🧭', 'Adversaires communs — qui en a tiré le mieux ?', (rows2 || '') + '<div class="text-xs font-bold text-center mt-2">Avantage : <b class="text-sky-400">' + xmlEsc(tA) + ' ' + avA + '</b> · <b class="text-red-400">' + xmlEsc(tB) + ' ' + avB + '</b>' + (avN ? ' · équilibré ' + avN : '') + '</div>' + (com.length > 6 ? '<div class="text-[10px] text-gray-500 text-center mt-1">+ ' + (com.length - 6) + ' autre(s) adversaire(s) commun(s)…</div>' : ''));
                     }
                 } catch (e3) { oppHtml = ''; }
-                // ---- 3quater) LES 3 MEILLEURS JOUEURS — face-à-face individuel + dépendance au top 3 (v2.36) ----
+                // ---- 3quater) LES 3 MEILLEURS JOUEURS — face-à-face + dépendance + forme + duos (v2.39) ----
+                // Données : déroulés archivés en priorité (buts + assists réels, toujours à jour, zéro import),
+                // import officiel (leaguePlayers) en secours. form5/prev5 = points sur les 5 derniers matchs
+                // du joueur vs les 5 d'avant ; duo = paire buteur → assistant la plus fréquente.
                 let plyHtml = '';
                 try {
+                    let pls = null;
+                    try { if (typeof playerLiveStats === 'function') pls = await playerLiveStats(); } catch (eP) { pls = null; }
+                    const pkgOf = (t) => (pls && pls.teams && pls.teams[normalize(t)]) || null;
                     const lps = (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason));
-                    const top3Of = (t) => lps.filter(q => normalize(q.team) === normalize(t)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).slice(0, 3);
-                    const t3A = top3Of(tA), t3B = top3Of(tB);
+                    const t3Of = (t) => {
+                        const pkg = pkgOf(t);
+                        if (pkg && pkg.players.length) return pkg.players.slice(0, 3).map(q => ({ ...q, live: true }));
+                        return lps.filter(q => normalize(q.team) === normalize(t))
+                            .sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).slice(0, 3)
+                            .map(q => ({ name: q.name, g: Number(q.goals) || 0, a: Math.max(0, (Number(q.pts) || 0) - (Number(q.goals) || 0)), pts: Number(q.pts) || 0, form5: null, prev5: null, live: false }));
+                    };
+                    const t3A = t3Of(tA), t3B = t3Of(tB);
+                    const pkgA = pkgOf(tA), pkgB = pkgOf(tB);
                     if (t3A.length || t3B.length) {
                         const teamGoalsOf = (t) => playedS2.filter(m => normalize(m.homeTeam) === normalize(t) || normalize(m.awayTeam) === normalize(t)).reduce((s2, m) => s2 + (normalize(m.homeTeam) === normalize(t) ? (Number(m.scoreHome) || 0) : (Number(m.scoreAway) || 0)), 0);
-                        const depOf = (t, t3) => { const tg = teamGoalsOf(t); const g3 = t3.reduce((s2, q) => s2 + (Number(q.goals) || 0), 0); return (tg && g3) ? Math.round(100 * g3 / tg) : null; };
-                        const dA = depOf(tA, t3A), dB = depOf(tB, t3B);
-                        const mxP = Math.max(1, ...t3A.concat(t3B).map(q => Number(q.pts) || 0));
-                        const col3 = (t3, col, right) => {
-                            if (!t3.length) return '<div class="text-xs text-gray-400 italic">Import officiel manquant (Admin → Import FFHG → Top pointeurs ligue).</div>';
-                            return t3.map((q, i) => '<div class="flex items-center gap-2 ' + (right ? 'flex-row-reverse' : '') + '"><span class="text-xs w-[136px] truncate ' + (right ? 'text-left' : 'text-right') + ' ' + (i === 0 ? 'font-black' : 'text-gray-300') + '">' + xmlEsc(String(q.name || '?')) + '</span><div class="flex-1 h-2.5 bg-white/10 rounded"><div class="h-full ' + col + ' rounded" style="width:' + Math.max(3, Math.round(100 * (Number(q.pts) || 0) / mxP)) + '%"></div></div><span class="text-[10px] font-mono w-16 text-gray-400 ' + (right ? 'text-left' : 'text-right') + '">' + (q.goals || 0) + ' b · ' + (q.pts || 0) + ' p</span></div>').join('');
+                        const depOf = (t, t3, pkg) => {
+                            const g3 = t3.reduce((s2, q) => s2 + (q.g || 0), 0);
+                            if (pkg && pkg.goals) return Math.round(100 * g3 / pkg.goals);
+                            const tg = teamGoalsOf(t);
+                            return (tg && g3) ? Math.round(100 * g3 / tg) : null;
                         };
-                        const best6 = [...t3A, ...t3B].sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0))[0];
-                        plyHtml = sec('🥇', 'Les 3 meilleurs joueurs — face-à-face & dépendance',
+                        const dA = depOf(tA, t3A, pkgA), dB = depOf(tB, t3B, pkgB);
+                        const mxP = Math.max(1, ...t3A.concat(t3B).map(q => q.pts || 0));
+                        const formTag = (q) => {
+                            if (q.form5 == null) return '';
+                            if (q.form5 >= 5) return ' <span class="text-[10px] font-bold text-orange-400" title="Points sur les 5 derniers matchs">🔥 ' + q.form5 + '/5</span>';
+                            if (q.form5 <= 1) return ' <span class="text-[10px] font-bold text-sky-300" title="Points sur les 5 derniers matchs">❄️ ' + q.form5 + '/5</span>';
+                            return ' <span class="text-[10px] text-gray-500" title="Points sur les 5 derniers matchs">' + q.form5 + '/5</span>';
+                        };
+                        const col3 = (t3, col, right) => {
+                            if (!t3.length) return '<div class="text-xs text-gray-400 italic">Aucun déroulé archivé avec buts pour cette équipe, et import officiel manquant (Admin → Import FFHG → Top pointeurs ligue).</div>';
+                            return t3.map((q, i) => '<div class="flex items-center gap-2 ' + (right ? 'flex-row-reverse' : '') + '"><span class="text-xs w-[136px] truncate ' + (right ? 'text-left' : 'text-right') + ' ' + (i === 0 ? 'font-black' : 'text-gray-300') + '" title="' + xmlEsc(String(q.name || '?')) + '">' + xmlEsc(String(q.name || '?')) + formTag(q) + '</span><div class="flex-1 h-2.5 bg-white/10 rounded"><div class="h-full ' + col + ' rounded" style="width:' + Math.max(3, Math.round(100 * (q.pts || 0) / mxP)) + '%"></div></div><span class="text-[10px] font-mono w-16 text-gray-400 ' + (right ? 'text-left' : 'text-right') + '">' + (q.g || 0) + ' b · ' + (q.pts || 0) + ' p</span></div>').join('');
+                        };
+                        const duoOf = (pkg) => (pkg && pkg.duos && pkg.duos[0]) ? pkg.duos[0].label + ' (' + pkg.duos[0].n + 'x)' : null;
+                        const duoA = duoOf(pkgA), duoB = duoOf(pkgB);
+                        const hotOf = (t3) => {
+                            const live = t3.filter(q => q.form5 != null);
+                            if (!live.length) return null;
+                            const best = live.slice().sort((a, b) => (b.form5 - a.form5) || (b.pts - a.pts))[0];
+                            return best.name + ' (' + best.form5 + ' pts sur les 5 derniers)';
+                        };
+                        const hotA = hotOf(t3A), hotB = hotOf(t3B);
+                        const best6 = [...t3A, ...t3B].sort((a, b) => (b.pts || 0) - (a.pts || 0))[0];
+                        const srcTxt = (pkgA || pkgB) ? '<div class="text-[10px] text-center text-gray-500 mt-1">Source : déroulés archivés (buts + assists, ' + (pls ? pls.n : 0) + ' déroulé(s) cette saison) · 🔥/❄️ = points sur les 5 derniers matchs' + ((!pkgA || !pkgB) ? ' · une équipe sans déroulé retombe sur l’import officiel' : '') + '</div>' : '';
+                        plyHtml = sec('🥇', 'Les 3 meilleurs joueurs — face-à-face, dépendance & forme',
                             '<div class="grid grid-cols-2 gap-4">' + col3(t3A, 'bg-sky-400', false) + col3(t3B, 'bg-red-400', true) + '</div>'
                             + '<div class="grid grid-cols-2 gap-4 mt-3 text-center text-xs">'
                             + '<div class="bg-white/5 rounded-lg py-2">Dépendance au top 3 : <b class="text-sky-400">' + (dA != null ? dA + ' % des buts' : '—') + '</b></div>'
                             + '<div class="bg-white/5 rounded-lg py-2">Dépendance au top 3 : <b class="text-red-400">' + (dB != null ? dB + ' % des buts' : '—') + '</b></div></div>'
-                            + (best6 ? '<div class="text-[11px] text-center mt-2 text-gray-300">⭐ Meilleur joueur sur la glace : <b class="text-white">' + xmlEsc(String(best6.name || '?')) + '</b> (' + (best6.pts || 0) + ' pts' + (best6.team ? ' · ' + xmlEsc(best6.team) : '') + ')' + ((dA != null && dB != null) ? ' — l\'équipe la plus dépendante de son top 3 : <b class="text-white">' + xmlEsc(dA >= dB ? tA : tB) + '</b>' : '') + '</div>' : ''));
+                            + ((hotA || hotB || duoA || duoB) ? '<div class="grid grid-cols-2 gap-4 mt-2 text-[11px] text-center">'
+                                + '<div class="bg-white/5 rounded-lg py-2">' + (hotA ? '🔥 En forme : <b class="text-orange-300">' + xmlEsc(hotA) + '</b>' : 'Forme individuelle : —') + (duoA ? '<br>🤝 Meilleur duo : <b class="text-white">' + xmlEsc(duoA) + '</b>' : '') + '</div>'
+                                + '<div class="bg-white/5 rounded-lg py-2">' + (hotB ? '🔥 En forme : <b class="text-orange-300">' + xmlEsc(hotB) + '</b>' : 'Forme individuelle : —') + (duoB ? '<br>🤝 Meilleur duo : <b class="text-white">' + xmlEsc(duoB) + '</b>' : '') + '</div></div>' : '')
+                            + (best6 ? '<div class="text-[11px] text-center mt-2 text-gray-300">⭐ Meilleur joueur sur la glace : <b class="text-white">' + xmlEsc(String(best6.name || '?')) + '</b> (' + (best6.pts || 0) + ' pts)' + ((dA != null && dB != null) ? ' — l’équipe la plus dépendante de son top 3 : <b class="text-white">' + xmlEsc(dA >= dB ? tA : tB) + '</b>' : '') + '</div>' : '')
+                            + srcTxt);
                     }
                 } catch (e4) { plyHtml = ''; }
                 // ---- 3quinquies) DUEL DES GARDIENS — qui a l'avantage entre les poteaux ? (v2.36) ----
