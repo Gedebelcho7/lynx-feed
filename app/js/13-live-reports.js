@@ -42,7 +42,8 @@
             const id = b.dataset.rep || '';
             let reps = window._liveReplayReps || [];
             if (!reps.length || !reps.some(r => r._id === id)) {
-                try { reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }))
+                // v2.33 : source = lvLiveReportsClean — un match = une entrée dans la liste de relecture.
+                try { reps = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id })))
                     .filter(r => r && Array.isArray(r.events) && r.events.length && (!r.season || String(r.season) === String(activeSeason)))
                     .sort((x, y) => new Date(y.date || 0) - new Date(x.date || 0));
                     window._liveReplayReps = reps; } catch (e) { reps = []; }
