@@ -1,4 +1,4 @@
-// ===== DOSSIERS — RÉSUMÉS & ÉQUIPES (v2.26) =====
+// ===== DOSSIERS — RÉSUMÉS & ÉQUIPES (v2.26, éd. v2.38) =====
         // Idée (07/12) : un SEUL endroit pour relire tous les déroulés archivés (base live-reports) :
         //  - onglet « Matchs » : une carte dépliable par match (score, tiers, buts minute par minute,
         //    pénalités, tirs, MVP, gardiens) — le détail vit ICI, pour ne pas surcharger l'accueil ni les live ;
@@ -64,6 +64,55 @@
             return String(ev.who || '').split(' (assist')[0].split(' — ')[0].trim();
         }
 
+        // ===== v2.38 : édition & suppression Admin, directement sur les cartes =====
+        // Un match mal daté (ou mal étiqueté) se corrige ICI, sans repasser par la base : ✏️ ouvre un
+        // petit formulaire (date, équipes, score) qui réécrit le rapport en base ; 🗑 supprime le rapport
+        // après confirmation. Réservé à l'Admin déverrouillé.
+        function ldAdminOn() { try { return typeof adminCanEdit === 'function' && adminCanEdit(); } catch (e) { return false; } }
+
+        function ldResetStatCaches() {
+            try { if (typeof _pstatsCache !== 'undefined') _pstatsCache = { t: 0, v: null }; } catch (e) {}
+            try { _stCache = { t: 0, v: null }; } catch (e) {}
+            try { if (typeof _lvCleanCache !== 'undefined') _lvCleanCache = { t: 0, v: null }; } catch (e) {}
+        }
+
+        async function ldAdminDeleteReport(id) {
+            if (!id || !ldAdminOn()) return;
+            const d0 = (ldState.docs || []).find(d => d && d.id === id);
+            const rep = (d0 && d0.data) || {};
+            appConfirm('Supprimer le rapport « ' + (rep.homeTeam || '?') + ' – ' + (rep.awayTeam || '?') + ' (' + ldDateTxt(rep) + ') » ?\n\nIl disparaît des dossiers et des stats live. Irréversible.', async () => {
+                try {
+                    await deleteDoc(doc(db, `${basePath}/live-reports/${id}`));
+                    ldResetStatCaches();
+                    ldState.docs = null;
+                    ldRenderAll(true);
+                } catch (e) { appAlert('Suppression impossible : ' + (e && e.message ? e.message : e)); }
+            });
+        }
+
+        async function ldAdminSaveReport(panel) {
+            const id = panel.getAttribute('data-id');
+            if (!id || !ldAdminOn()) return;
+            const d0 = (ldState.docs || []).find(d => d && d.id === id);
+            const rep = (d0 && d0.data) || {};
+            const iso = String((panel.querySelector('.ld-edit-date') || {}).value || '').trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) { appAlert('Date invalide : choisis une date dans le champ.'); return; }
+            const h = String((panel.querySelector('.ld-edit-home') || {}).value || '').trim();
+            const a = String((panel.querySelector('.ld-edit-away') || {}).value || '').trim();
+            const sh = parseInt((panel.querySelector('.ld-edit-sh') || {}).value, 10);
+            const sa = parseInt((panel.querySelector('.ld-edit-sa') || {}).value, 10);
+            if (!h || !a) { appAlert('Les deux équipes doivent avoir un nom.'); return; }
+            const patch = { date: iso, homeTeam: h, awayTeam: a };
+            if (isFinite(sh)) patch.scoreHome = sh;
+            if (isFinite(sa)) patch.scoreAway = sa;
+            try {
+                await setDoc(doc(db, `${basePath}/live-reports/${id}`), patch, { merge: true });
+                ldResetStatCaches();
+                ldState.docs = null;
+                ldRenderAll(true);
+            } catch (e) { appAlert('Enregistrement impossible : ' + (e && e.message ? e.message : e)); }
+        }
+
         // Carte de match dépliable (liste générale ET fiches équipe)
         function ldMatchCard(rep) {
             const h = rep.homeTeam || '?', a = rep.awayTeam || '?';
@@ -107,12 +156,30 @@
                 + (pensL ? '<details class="mt-1"><summary class="text-[11px] font-black uppercase text-gray-400 cursor-pointer">⏱️ Pénalités détaillées</summary><div class="mt-1">' + pensL + '</div></details>' : '')
                 + ldMicroTimeline(evs)
                 + '</div>' : '';
+            const adm = ldAdminOn();
+            const editHtml = (adm && rep._id) ? (
+                '<div class="ld-edit-panel hidden mt-2 mb-2 border-2 border-sky-400 rounded-lg p-3 bg-sky-50 dark:bg-gray-800" data-id="' + xmlEsc(rep._id) + '">'
+                + '<div class="text-xs font-black uppercase text-gray-500 dark:text-gray-400 mb-2">✏️ Modifier le rapport</div>'
+                + '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">'
+                + '<label>Date <input type="date" class="ld-edit-date w-full border rounded px-2 py-1 dark:bg-gray-900 dark:border-gray-600" value="' + xmlEsc(String(rep.date || '').slice(0, 10)) + '"></label>'
+                + '<label>Équipe domicile <input class="ld-edit-home w-full border rounded px-2 py-1 dark:bg-gray-900 dark:border-gray-600" value="' + xmlEsc(rep.homeTeam || '') + '"></label>'
+                + '<label>Équipe visiteur <input class="ld-edit-away w-full border rounded px-2 py-1 dark:bg-gray-900 dark:border-gray-600" value="' + xmlEsc(rep.awayTeam || '') + '"></label>'
+                + '<label>Score final <span class="flex items-center gap-1"><input type="number" class="ld-edit-sh w-16 border rounded px-2 py-1 dark:bg-gray-900 dark:border-gray-600" value="' + (isFinite(sh) ? sh : '') + '"> – <input type="number" class="ld-edit-sa w-16 border rounded px-2 py-1 dark:bg-gray-900 dark:border-gray-600" value="' + (isFinite(sa) ? sa : '') + '"></span></label>'
+                + '</div>'
+                + '<div class="flex gap-2 mt-2"><button class="ld-edit-save bg-green-600 hover:bg-green-700 text-white text-xs font-bold px-3 py-1.5 rounded">💾 Enregistrer</button>'
+                + '<button class="ld-edit-cancel text-xs font-bold px-3 py-1.5 rounded bg-gray-200 dark:bg-gray-700">Annuler</button></div>'
+                + '<div class="text-[10px] text-gray-400 mt-1">La date corrige le classement et les stats. Le score est utilisé tel quel (les buts minute par minute du déroulé ne sont pas réécrits).</div>'
+                + '</div>') : '';
             return '<details class="bg-white dark:bg-dark-card rounded-xl shadow border border-gray-200 dark:border-gray-700 overflow-hidden">'
                 + '<summary class="cursor-pointer px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 hover:bg-gray-50 dark:hover:bg-gray-700/40">'
                 + '<span class="text-[11px] text-gray-400 font-mono w-20">' + ldDateTxt(rep) + '</span>'
                 + '<span class="text-sm font-bold">' + xmlEsc(h) + ' <span class="text-lynx-red text-base mx-1">' + score + '</span> ' + xmlEsc(a) + '</span>'
-                + ldBadge(rep) + '</summary>'
-                + '<div class="px-4 pb-4">' + mvps + det + '</div></details>';
+                + ldBadge(rep)
+                + (adm && rep._id ? '<span class="ml-auto flex items-center gap-1 shrink-0">'
+                    + '<button class="ld-act-edit text-sm px-1 hover:scale-110 transition" data-id="' + xmlEsc(rep._id) + '" title="Modifier (date, équipes, score)">✏️</button>'
+                    + '<button class="ld-act-del text-sm px-1 hover:scale-110 transition" data-id="' + xmlEsc(rep._id) + '" title="Supprimer ce rapport">🗑</button></span>' : '')
+                + '</summary>'
+                + '<div class="px-4 pb-4">' + editHtml + mvps + det + '</div></details>';
         }
 
         // Agrégat par équipe (bilan + buts par tiers + buteurs) à partir des déroulés
@@ -344,6 +411,23 @@
             const sel2 = document.getElementById('mobile-nav-select');
             if (sel2) sel2.addEventListener('change', (e) => { if (e.target.value === 'league-dossiers') ldSwitch(); });
             document.getElementById('ld-refresh').onclick = () => ldRenderAll(true);
+            // v2.38 : délégation des clics édition/suppression — un seul écouteur, survit aux re-rendus
+            document.getElementById('ld-content').addEventListener('click', (e) => {
+                const t = e.target;
+                if (!t || !t.closest) return;
+                const del = t.closest('.ld-act-del');
+                if (del) { e.preventDefault(); e.stopPropagation(); ldAdminDeleteReport(del.getAttribute('data-id')); return; }
+                const ed = t.closest('.ld-act-edit');
+                if (ed) {
+                    e.preventDefault(); e.stopPropagation();
+                    const id = ed.getAttribute('data-id');
+                    document.querySelectorAll('.ld-edit-panel').forEach(p => p.classList.toggle('hidden', p.getAttribute('data-id') !== id));
+                    return;
+                }
+                if (t.closest('.ld-edit-cancel')) { e.preventDefault(); e.stopPropagation(); const p = t.closest('.ld-edit-panel'); if (p) p.classList.add('hidden'); return; }
+                const sv = t.closest('.ld-edit-save');
+                if (sv) { e.preventDefault(); e.stopPropagation(); const p = sv.closest('.ld-edit-panel'); if (p) ldAdminSaveReport(p); }
+            });
             document.getElementById('ld-collect').onclick = () => {
                 if (typeof leagueScoutRun === 'function') { try { leagueScoutRun(); } catch (e) { appAlert('Collecteur indisponible : ' + (e && e.message || e)); } }
                 else appAlert('Le collecteur (module 32) n\'est pas chargé sur cette page.');
