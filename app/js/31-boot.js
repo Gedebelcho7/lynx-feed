@@ -1809,8 +1809,7 @@ if (!st.finished && !st.paused) {
             async function populateLiveReplay() {
                 try {
                     const sel = document.getElementById('live-replay-select'); if (!sel) return;
-                    // v2.33 : source = lvLiveReportsClean — un match = une entrée dans la liste « Revivre ».
-                    const reps = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id })))
+                    const reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }))
                         .filter(r => r && Array.isArray(r.events) && r.events.length && (!r.season || String(r.season) === String(activeSeason)))
                         .sort((x, y) => new Date(y.date || 0) - new Date(x.date || 0));
                     const keep = sel.value;
@@ -1852,11 +1851,7 @@ if (!st.finished && !st.paused) {
                 let dIso = new Date().toISOString();
                 const dp = String(st.dateRencontre || '').match(/(\d{2})[\/.-](\d{2})[\/.-](\d{4})/);
                 if (dp) dIso = new Date(dp[3] + '-' + dp[2] + '-' + dp[1] + 'T20:00:00').toISOString();
-                // v2.33 : identifiant STABLE — noms d'équipes normalisés et triés (l'ordre receveur/visiteur
-                // a déjà été inversé par le flux, et les libellés FFHG varient). Avant, une dérive du nom ou
-                // de la date créait un DEUXIÈME document pour le même match : chaque but compté plusieurs fois.
-                const pairId = [normalize(st.homeName || 'domicile'), normalize(st.awayName || 'visiteur')].sort().join('_');
-                return { dIso, id: `${dIso}_${pairId}` };
+                return { dIso, id: `${dIso}_${st.homeName}_${st.awayName}` };
             }
             // v2.18 : prolongation RÉELLE = but après 60 min ou fusillade. Les événements font foi, pas le chrono :
             // une dérive du chrono au-delà de 60 min en fin de temps réglementaire marquait le match
@@ -1917,10 +1912,7 @@ if (!st.finished && !st.paused) {
                         // v2.22 : gardiens alignés (pour les stats auto) + gardien qui encaisse sur chaque but
                         gksH: (st.players || []).filter(p => p && p.isGoalie && p.teamId === st.homeId).map(p => p.name),
                         gksA: (st.players || []).filter(p => p && p.isGoalie && p.teamId === st.awayId).map(p => p.name),
-                        // v2.32 : dur = durée de la sanction (minutes de pénalité calculables) et gk = sortie/retour
-                        // de gardien (attribution exacte des tirs et arrêts par gardien) — deux données du flux
-                        // live qui étaient perdues à l'archivage.
-                        events: evs.map(ev => ({ t: ev.temps || 0, time: ev.time || '', ty: ev.type || '', side: ev.teamId === st.homeId ? 'H' : (ev.teamId === st.awayId ? 'A' : '?'), who: ev.detail || '', sit: ev.sit || null, ice: (ev.onIce && ev.onIce.length) ? ev.onIce.join(', ') : null, gkA: ev.gkA || null, dur: ev.dur || null, gk: ev.gk || null }))
+                        events: evs.map(ev => ({ t: ev.temps || 0, time: ev.time || '', ty: ev.type || '', side: ev.teamId === st.homeId ? 'H' : (ev.teamId === st.awayId ? 'A' : '?'), who: ev.detail || '', sit: ev.sit || null, ice: (ev.onIce && ev.onIce.length) ? ev.onIce.join(', ') : null, gkA: ev.gkA || null }))
                     };
                     // v2.22 : AUCUN champ undefined ne doit partir en base — Firestore rejette tout le document
                     // sinon (c était la cause des rapports non écrits). Nettoyage récursif avant l écriture.
@@ -2718,6 +2710,14 @@ if (!st.finished && !st.paused) {
                 } catch (e) {}
                 return n;
             }
+            // ===== EXPOSITION POUR LE COLLECTEUR LIGUE (32-league-scout.js) =====
+            // Les briques du suivi live vivent dans bootApp (scope local). Le collecteur de ligue
+            // réutilise exactement les mêmes : fetch proxifié, parsing du flux, archivage, scouting.
+            window.liveFetchText = liveFetchText;
+            window.liveParse = liveParse;
+            window.liveSaveReport = liveSaveReport;
+            window.liveScoutHarvest = liveScoutHarvest;
+            window.liveResultId = liveResultId;
             // v2.18 : réparation d'un rapport live (inversion domicile/extérieur du flux, « ap » erroné)
             const btnFixRepSwap = document.getElementById('btn-fixrep-swap');
             if (btnFixRepSwap) btnFixRepSwap.onclick = async () => {
