@@ -1,0 +1,274 @@
+// ===== DOSSIERS — RÉSUMÉS & ÉQUIPES (v2.26) =====
+        // Idée (07/12) : un SEUL endroit pour relire tous les déroulés archivés (base live-reports) :
+        //  - onglet « Matchs » : une carte dépliable par match (score, tiers, buts minute par minute,
+        //    pénalités, tirs, MVP, gardiens) — le détail vit ICI, pour ne pas surcharger l'accueil ni les live ;
+        //  - onglet « Équipes » : une fiche par équipe (bilan V/D, buts pour/contre, « qui marque quand »
+        //    = buts par tiers, top buteurs des déroulés) avec la liste de ses matchs archivés dépliables.
+        // Injection 100 % JS (onglet bureau + option mobile + section) : aucun HTML statique à modifier.
+        // Briques réutilisées : dbFetchCol (02), normalize + xmlEsc (06), activeSeason (03),
+        // leagueScoutRun (32) pour le bouton « Collecter les manquants ».
+
+        const ldCanonMap = {};
+        const ldState = { tab: 'matchs', team: null, docs: null, at: 0 };
+        const ldIsLynx = (n) => { const s = normalize(n || ''); return s.includes('valence') || s.includes('lynx'); };
+
+        // Regroupe les libellés d'une même équipe (« VAL », « Valence », « Lynx de Valence »…)
+        function ldCanon(name) {
+            const raw = String(name || '').trim(); if (!raw) return '';
+            const n = normalize(raw);
+            if (!n) return raw;
+            for (const k of Object.keys(ldCanonMap)) {
+                if (k.includes(n) || n.includes(k)) { if (raw.length > (ldCanonMap[k] || '').length) ldCanonMap[k] = raw; return k; }
+            }
+            ldCanonMap[n] = raw; return n;
+        }
+
+        async function ldLoad(force) {
+            if (!ldState.docs || force || Date.now() - ldState.at > 120e3) {
+                try { ldState.docs = (await dbFetchCol('live-reports')) || []; } catch (e) { ldState.docs = []; }
+                ldState.at = Date.now();
+            }
+            return ldState.docs.map(d => ({ ...(d.data || {}), _id: d.id }))
+                .filter(r => r && (!r.season || String(r.season) === String(activeSeason)))
+                .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+        }
+
+        function ldDateTxt(rep) {
+            const d = String(rep.date || '');
+            const m = d.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            return m ? m[3] + '/' + m[2] + '/' + m[1] : (d || 'date ?');
+        }
+
+        function ldBadge(rep) {
+            const h = rep.homeTeam || '', a = rep.awayTeam || '';
+            const sh = Number(rep.scoreHome), sa = Number(rep.scoreAway);
+            if (!isFinite(sh) || !isFinite(sa)) return '';
+            const lynxSide = ldIsLynx(h) ? 'H' : (ldIsLynx(a) ? 'A' : null);
+            if (!lynxSide) return '';
+            const my = lynxSide === 'H' ? sh : sa, opp = lynxSide === 'H' ? sa : sh;
+            let b = '';
+            if (my > opp) b = '<span class="bg-green-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">VICTOIRE</span>';
+            else if (my < opp) b = '<span class="bg-red-500 text-white text-[10px] font-black px-2 py-0.5 rounded-full">DÉFAITE</span>';
+            else b = '<span class="bg-gray-400 text-white text-[10px] font-black px-2 py-0.5 rounded-full">NUL</span>';
+            if (rep.isProl) b += ' <span class="text-[10px] font-bold text-gray-500 dark:text-gray-400">a.p./TAB</span>';
+            return b;
+        }
+
+        function ldButsParSide(rep) {
+            let bh = 0, ba = 0;
+            (rep.events || []).forEach(ev => { if (String(ev.ty || '').toUpperCase().startsWith('BUT')) { if (ev.side === 'H') bh++; else if (ev.side === 'A') ba++; } });
+            return [bh, ba];
+        }
+
+        function ldScorer(ev) { // « PRENOM Nom (assist. X, Y) » → « PRENOM Nom »
+            return String(ev.who || '').split(' (assist')[0].split(' — ')[0].trim();
+        }
+
+        // Carte de match dépliable (liste générale ET fiches équipe)
+        function ldMatchCard(rep) {
+            const h = rep.homeTeam || '?', a = rep.awayTeam || '?';
+            const sh = Number(rep.scoreHome), sa = Number(rep.scoreAway);
+            const score = (isFinite(sh) ? sh : '?') + ' - ' + (isFinite(sa) ? sa : '?');
+            const perT = (rep.perT || []).map(p => String(p).split('-').map(x => parseInt(x, 10) || 0));
+            const otH = (rep.perP && Number(rep.perP[0])) || 0, otA = (rep.perP && Number(rep.perP[1])) || 0;
+            const evs = (rep.events || []).slice().sort((x, y) => (x.t || 0) - (y.t || 0));
+            const isBut = (ev) => String(ev.ty || '').toUpperCase().startsWith('BUT');
+            const isPen = (ev) => String(ev.ty || '').toUpperCase() === 'SANCTION';
+            const [bh, ba] = ldButsParSide(rep);
+            const pensH = evs.filter(ev => isPen(ev) && ev.side === 'H').length;
+            const pensA = evs.filter(ev => isPen(ev) && ev.side === 'A').length;
+            const shT = Number(rep.shotsH) || 0, saT = Number(rep.shotsA) || 0;
+            const conv = (g, t) => t > 0 ? ' <span class="text-gray-400">(' + Math.round(100 * g / t) + ' % de conversion)</span>' : '';
+            const chips = [];
+            ['T1', 'T2', 'T3'].forEach((lab, i) => { if (perT[i]) chips.push('<span class="bg-gray-100 dark:bg-gray-700 rounded px-2 py-0.5 font-bold">' + lab + ' ' + perT[i][0] + '-' + perT[i][1] + '</span>'); });
+            if (otH + otA > 0) chips.push('<span class="bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 rounded px-2 py-0.5 font-bold">PROL. ' + otH + '-' + otA + '</span>');
+            const mvps = Array.isArray(rep.mvps) && rep.mvps.length ? '<div class="text-[11px] text-gray-500 dark:text-gray-400 mt-1">⭐ ' + xmlEsc(rep.mvps.join(' · ')) + '</div>' : '';
+            const dot = (s) => s === 'H' ? 'bg-lynx-red' : (s === 'A' ? 'bg-blue-500' : 'bg-gray-400');
+            const butsL = evs.filter(isBut).map(ev =>
+                '<div class="flex items-start gap-2 py-0.5 text-xs">'
+                + '<span class="w-11 text-right font-mono text-gray-400 flex-shrink-0">' + xmlEsc(ev.time || '') + '</span>'
+                + '<span class="w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ' + dot(ev.side) + '"></span>'
+                + '<span class="flex-1">' + (ev.side === 'H' || ev.side === 'A' ? '<b>' + xmlEsc((ev.side === 'H' ? h : a).slice(0, 16)) + '</b> — ' : '')
+                + xmlEsc(ev.who || 'But') + (ev.sit ? ' <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400">(' + xmlEsc(String(ev.sit)) + ')</span>' : '') + '</span></div>').join('');
+            const pensL = evs.filter(isPen).map(ev =>
+                '<div class="flex items-start gap-2 py-0.5 text-xs">'
+                + '<span class="w-11 text-right font-mono text-gray-400 flex-shrink-0">' + xmlEsc(ev.time || '') + '</span>'
+                + '<span class="w-2 h-2 rounded-full mt-1.5 flex-shrink-0 ' + dot(ev.side) + '"></span>'
+                + '<span class="flex-1">' + (ev.side === 'H' || ev.side === 'A' ? '<b>' + xmlEsc((ev.side === 'H' ? h : a).slice(0, 16)) + '</b> — ' : '') + xmlEsc(ev.who || 'Pénalité') + '</span></div>').join('');
+            const gks = (rep.gksH && rep.gksH.length) || (rep.gksA && rep.gksA.length)
+                ? '<div class="text-[11px] text-gray-500 dark:text-gray-400">🥅 ' + xmlEsc((rep.gksH || []).join(', ') || '?') + ' / ' + xmlEsc((rep.gksA || []).join(', ') || '?') + '</div>' : '';
+            const det = (chips.length || butsL || pensL || shT + saT) ?
+                '<div class="mt-3 border-t border-gray-200 dark:border-gray-600 pt-3 space-y-2">'
+                + (chips.length ? '<div class="flex flex-wrap gap-1.5">' + chips.join('') + '</div>' : '')
+                + (shT + saT ? '<div class="text-xs text-gray-600 dark:text-gray-300">🎯 Tirs cadrés : <b>' + shT + '</b> (domicile)' + conv(bh, shT) + ' vs <b>' + saT + '</b> (visiteur)' + conv(ba, saT) + '</div>' : '')
+                + (pensH + pensA ? '<div class="text-xs text-gray-600 dark:text-gray-300">⏱️ Pénalités : ' + pensH + ' (domicile) vs ' + pensA + ' (visiteur)</div>' : '')
+                + gks
+                + (butsL ? '<div><div class="text-[11px] font-black uppercase text-gray-400 mb-1">🚨 Buts</div>' + butsL + '</div>' : '')
+                + (pensL ? '<details class="mt-1"><summary class="text-[11px] font-black uppercase text-gray-400 cursor-pointer">⏱️ Pénalités détaillées</summary><div class="mt-1">' + pensL + '</div></details>' : '')
+                + '</div>' : '';
+            return '<details class="bg-white dark:bg-dark-card rounded-xl shadow border border-gray-200 dark:border-gray-700 overflow-hidden">'
+                + '<summary class="cursor-pointer px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 hover:bg-gray-50 dark:hover:bg-gray-700/40">'
+                + '<span class="text-[11px] text-gray-400 font-mono w-20">' + ldDateTxt(rep) + '</span>'
+                + '<span class="text-sm font-bold">' + xmlEsc(h) + ' <span class="text-lynx-red text-base mx-1">' + score + '</span> ' + xmlEsc(a) + '</span>'
+                + ldBadge(rep) + '</summary>'
+                + '<div class="px-4 pb-4">' + mvps + det + '</div></details>';
+        }
+
+        // Agrégat par équipe (bilan + buts par tiers + buteurs) à partir des déroulés
+        function ldTeamsAgg(docs) {
+            const map = {};
+            const get = (k) => map[k] || (map[k] = { key: k, disp: ldCanonMap[k] || k, mj: 0, v: 0, vap: 0, d: 0, dap: 0, bp: 0, bc: 0, t: [[0, 0], [0, 0], [0, 0]], ot: [0, 0], form: [], scorers: {} });
+            for (const rep of docs) {
+                const hk = ldCanon(rep.homeTeam), ak = ldCanon(rep.awayTeam);
+                if (!hk || !ak || hk === ak) continue;
+                const sh = Number(rep.scoreHome), sa = Number(rep.scoreAway);
+                if (!isFinite(sh) || !isFinite(sa)) continue;
+                const perT = (rep.perT || []).map(p => String(p).split('-').map(x => parseInt(x, 10) || 0));
+                const otH = (rep.perP && Number(rep.perP[0])) || 0, otA = (rep.perP && Number(rep.perP[1])) || 0;
+                [[hk, 'H', sh, sa], [ak, 'A', sa, sh]].forEach(([k, side, gf, ga]) => {
+                    const t = get(k);
+                    t.mj++; t.bp += gf; t.bc += ga;
+                    const prol = !!rep.isProl;
+                    if (gf > ga) { t.v++; if (prol) t.vap++; t.form.push('V'); }
+                    else if (gf < ga) { t.d++; if (prol) t.dap++; t.form.push('D'); }
+                    const gF = (i) => (perT[i] ? (side === 'H' ? perT[i][0] : perT[i][1]) : 0);
+                    const gA = (i) => (perT[i] ? (side === 'H' ? perT[i][1] : perT[i][0]) : 0);
+                    for (let i = 0; i < 3; i++) { t.t[i][0] += gF(i); t.t[i][1] += gA(i); }
+                    t.ot[0] += side === 'H' ? otH : otA; t.ot[1] += side === 'H' ? otA : otH;
+                    (rep.events || []).forEach(ev => {
+                        if (!String(ev.ty || '').toUpperCase().startsWith('BUT') || ev.side !== side) return;
+                        const who = ldScorer(ev); if (!who) return;
+                        t.scorers[who] = (t.scorers[who] || 0) + 1;
+                    });
+                });
+            }
+            return Object.values(map).sort((x, y) => (y.v - x.v) || ((y.bp - y.bc) - (x.bp - x.bc)));
+        }
+
+        function ldBar(pct, color) {
+            return '<div class="h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden"><div class="h-full ' + color + ' rounded-full" style="width:' + Math.max(2, Math.min(100, pct)) + '%"></div></div>';
+        }
+
+        function ldRenderTeams(docs) {
+            const teams = ldTeamsAgg(docs);
+            if (!teams.length) return '<div class="bg-white dark:bg-dark-card rounded-xl shadow p-6 text-center text-gray-500">Aucune équipe exploitable : aucun déroulé archivé avec un score. Lance « ⬇️ Collecter les manquants » ci-dessus.</div>';
+            const cards = teams.map(t => {
+                const f5 = t.form.slice(0, 5).map(x => {
+                    const c = x === 'V' ? 'bg-green-500' : (x === 'N' ? 'bg-gray-400' : 'bg-red-500');
+                    return '<span class="w-6 h-6 rounded-full ' + c + ' text-white text-[10px] font-black inline-flex items-center justify-center">' + x + '</span>';
+                }).join('');
+                const tot = t.bp + t.bc || 1;
+                return '<button data-team="' + xmlEsc(t.key) + '" class="ld-team-btn text-left bg-white dark:bg-dark-card rounded-xl shadow border border-gray-200 dark:border-gray-700 p-4 hover:ring-2 hover:ring-lynx-red transition">'
+                    + '<div class="flex items-center justify-between mb-2"><span class="font-black">' + xmlEsc(t.disp) + '</span><span class="flex gap-1">' + f5 + '</span></div>'
+                    + '<div class="text-xs text-gray-500 dark:text-gray-400 mb-2">' + t.mj + ' match(s) · <b class="text-green-600">' + t.v + '</b> V' + (t.vap ? ' (dont ' + t.vap + ' a.p.)' : '') + ' · <b class="text-red-500">' + t.d + '</b> D' + (t.dap ? ' (dont ' + t.dap + ' a.p.)' : '') + '</div>'
+                    + '<div class="text-xs">Buts : <b>' + t.bp + '</b> pour · <b>' + t.bc + '</b> contre (' + (t.bp - t.bc >= 0 ? '+' : '') + (t.bp - t.bc) + ')</div>'
+                    + '<div class="mt-2 space-y-1 text-[10px] text-gray-400">'
+                    + '<div class="flex items-center gap-2"><span class="w-10">T1</span><div class="flex-1">' + ldBar(100 * t.t[0][0] / tot, 'bg-lynx-red') + '</div><span>' + t.t[0][0] + '-' + t.t[0][1] + '</span></div>'
+                    + '<div class="flex items-center gap-2"><span class="w-10">T2</span><div class="flex-1">' + ldBar(100 * t.t[1][0] / tot, 'bg-lynx-red') + '</div><span>' + t.t[1][0] + '-' + t.t[1][1] + '</span></div>'
+                    + '<div class="flex items-center gap-2"><span class="w-10">T3</span><div class="flex-1">' + ldBar(100 * t.t[2][0] / tot, 'bg-lynx-red') + '</div><span>' + t.t[2][0] + '-' + t.t[2][1] + '</span></div>'
+                    + (t.ot[0] + t.ot[1] ? '<div class="flex items-center gap-2"><span class="w-10">PROL.</span><div class="flex-1">' + ldBar(100 * t.ot[0] / tot, 'bg-amber-500') + '</div><span>' + t.ot[0] + '-' + t.ot[1] + '</span></div>' : '')
+                    + '</div></button>';
+            }).join('');
+            return '<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">' + cards + '</div>';
+        }
+
+        function ldTeamSheet(docs, key) {
+            const t = ldTeamsAgg(docs).find(x => x.key === key);
+            if (!t) return '<div class="text-gray-500">Équipe introuvable.</div>';
+            const mine = docs.filter(r => ldCanon(r.homeTeam) === key || ldCanon(r.awayTeam) === key);
+            const top = Object.entries(t.scorers).sort((a, b) => b[1] - a[1]).slice(0, 8)
+                .map(([n, c]) => '<span class="bg-gray-100 dark:bg-gray-700 rounded-full px-3 py-1 text-xs font-bold">🚨 ' + xmlEsc(n) + ' <span class="text-lynx-red">' + c + '</span></span>').join(' ') || '<span class="text-xs text-gray-400">Aucun buteur dans les déroulés archivés.</span>';
+            const tot = t.bp + t.bc || 1;
+            const timing = (lab, i, col) => '<div class="flex items-center gap-2 text-xs"><span class="w-12 font-bold">' + lab + '</span><div class="flex-1">' + ldBar(100 * t.t[i][0] / tot, 'bg-lynx-red') + '</div><span class="w-16 text-right font-mono">' + t.t[i][0] + ' pour / ' + t.t[i][1] + ' contre</span></div>';
+            return '<div>'
+                + '<button id="ld-back" class="mb-3 text-sm font-bold text-lynx-red hover:underline"><i class="fa-solid fa-arrow-left mr-1"></i>Toutes les équipes</button>'
+                + '<div class="bg-white dark:bg-dark-card rounded-xl shadow border border-gray-200 dark:border-gray-700 p-5 mb-4">'
+                + '<h3 class="text-xl font-black mb-1">🏒 ' + xmlEsc(t.disp) + '</h3>'
+                + '<div class="text-sm text-gray-500 dark:text-gray-400 mb-3">' + t.mj + ' déroulé(s) archivé(s) · bilan <b class="text-green-600">' + t.v + '</b> V' + (t.vap ? ' (' + t.vap + ' a.p.)' : '') + ' / <b class="text-red-500">' + t.d + '</b> D' + (t.dap ? ' (' + t.dap + ' a.p.)' : '') + ' · <b>' + t.bp + '</b> buts pour, <b>' + t.bc + '</b> contre (' + (t.bp - t.bc >= 0 ? '+' : '') + (t.bp - t.bc) + ')</div>'
+                + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">⏱️ Qui marque quand (buts marqués / encaissés par tiers)</div>'
+                + '<div class="space-y-1 mb-4">' + timing('1er tiers', 0) + timing('2e tiers', 1) + timing('3e tiers', 2) + (t.ot[0] + t.ot[1] ? '<div class="flex items-center gap-2 text-xs"><span class="w-12 font-bold">PROL.</span><div class="flex-1">' + ldBar(100 * t.ot[0] / tot, 'bg-amber-500') + '</div><span class="w-16 text-right font-mono">' + t.ot[0] + ' / ' + t.ot[1] + '</span></div>' : '') + '</div>'
+                + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">🚨 Buteurs les plus fréquents (déroulés archivés)</div>'
+                + '<div class="flex flex-wrap gap-2 mb-1">' + top + '</div>'
+                + '</div>'
+                + '<div class="text-[11px] font-black uppercase text-gray-400 mb-2">📄 Matchs archivés (' + mine.length + ') — clique pour déplier</div>'
+                + '<div class="space-y-2">' + (mine.map(ldMatchCard).join('') || '<div class="text-gray-500">Aucun match archivé pour cette équipe.</div>') + '</div>'
+                + '</div>';
+        }
+
+        function ldRenderMatchs(docs) {
+            if (!docs.length) return '<div class="bg-white dark:bg-dark-card rounded-xl shadow p-6 text-center text-gray-500">Aucun déroulé archivé pour l\'instant.<br><span class="text-sm">Suis un match en direct (il s\'archivera tout seul à la fin) ou lance « ⬇️ Collecter les manquants » ci-dessus.</span></div>';
+            return '<div class="space-y-2">' + docs.map(ldMatchCard).join('') + '</div>';
+        }
+
+        async function ldRenderAll(force) {
+            const box = document.getElementById('ld-content');
+            if (!box) return;
+            const docs = await ldLoad(force);
+            const st = document.getElementById('ld-stats');
+            if (st) st.textContent = docs.length + ' déroulé(s) archivé(s) cette saison · ' + new Set(docs.map(r => ldCanon(r.homeTeam)).concat(docs.map(r => ldCanon(r.awayTeam)))).size + ' équipe(s) couverte(s)';
+            const tM = document.getElementById('ld-tab-matchs'), tE = document.getElementById('ld-tab-equipes');
+            if (tM && tE) {
+                tM.className = 'ld-tab px-4 py-2 rounded-lg text-sm font-bold transition ' + (ldState.tab === 'matchs' ? 'bg-lynx-red text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300');
+                tE.className = 'ld-tab px-4 py-2 rounded-lg text-sm font-bold transition ' + (ldState.tab === 'equipes' ? 'bg-lynx-red text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300');
+            }
+            if (ldState.tab === 'equipes' && ldState.team) { box.innerHTML = ldTeamSheet(docs, ldState.team); const b = document.getElementById('ld-back'); if (b) b.onclick = () => { ldState.team = null; ldRenderAll(); }; }
+            else if (ldState.tab === 'equipes') {
+                box.innerHTML = ldRenderTeams(docs);
+                box.querySelectorAll('.ld-team-btn').forEach(b => { b.onclick = () => { ldState.team = b.dataset.team; ldRenderAll(); }; });
+            }
+            else box.innerHTML = ldRenderMatchs(docs);
+        }
+
+        function ldSwitch() {
+            document.querySelectorAll('.main-nav-tab').forEach(x => x.classList.remove('active'));
+            document.querySelectorAll('.main-content-section').forEach(x => x.classList.remove('active'));
+            const btn = document.querySelector('.main-nav-tab[data-content="league-dossiers"]');
+            const sec = document.getElementById('league-dossiers');
+            if (btn) btn.classList.add('active');
+            if (sec) sec.classList.add('active');
+            const sel = document.getElementById('mobile-nav-select'); if (sel) sel.value = 'league-dossiers';
+            ldState.team = null; ldState.tab = 'matchs';
+            ldRenderAll();
+            try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) {}
+        }
+
+        function ensureLeagueDossiersUI() {
+            if (document.getElementById('league-dossiers')) return;
+            const main = document.querySelector('main');
+            const refTab = document.querySelector('.main-nav-tab[data-content="live-match"]');
+            const mobRef = document.querySelector('#mobile-nav-select option[value="live-match"]');
+            if (!main || !refTab || !mobRef || typeof dbFetchCol !== 'function') { setTimeout(ensureLeagueDossiersUI, 700); return; }
+            const sec = document.createElement('section');
+            sec.id = 'league-dossiers'; sec.className = 'main-content-section';
+            sec.innerHTML = '<div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 mb-4">'
+                + '<h2 class="text-2xl md:text-3xl font-black">📁 Dossiers <span class="text-lynx-red">— Résumés & Équipes</span></h2>'
+                + '<div class="flex gap-2">'
+                + '<button id="ld-collect" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition" title="Récupère les déroulés manquants de toute la ligue (même bouton que dans l\'Admin)"><i class="fa-solid fa-download mr-1"></i>Collecter les manquants</button>'
+                + '<button id="ld-refresh" class="bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-200 text-xs font-bold px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 transition"><i class="fa-solid fa-rotate mr-1"></i>Actualiser</button>'
+                + '</div></div>'
+                + '<div id="ld-stats" class="text-xs text-gray-500 dark:text-gray-400 mb-3">Chargement de la base…</div>'
+                + '<div class="flex gap-2 mb-4"><button id="ld-tab-matchs" class="px-4 py-2 rounded-lg text-sm font-bold">📄 Matchs archivés</button>'
+                + '<button id="ld-tab-equipes" class="px-4 py-2 rounded-lg text-sm font-bold">🏒 Équipes</button></div>'
+                + '<div id="ld-content"></div>';
+            main.appendChild(sec);
+            const btn = document.createElement('button');
+            btn.className = 'main-nav-tab'; btn.dataset.content = 'league-dossiers';
+            btn.innerHTML = '<i class="fa-solid fa-folder-open mr-2"></i>Dossiers';
+            btn.onclick = ldSwitch;
+            refTab.parentElement.insertBefore(btn, refTab);
+            const opt = document.createElement('option');
+            opt.value = 'league-dossiers'; opt.textContent = '📁 Dossiers Matchs';
+            mobRef.parentElement.insertBefore(opt, mobRef);
+            document.getElementById('ld-tab-matchs').onclick = () => { ldState.tab = 'matchs'; ldState.team = null; ldRenderAll(); };
+            document.getElementById('ld-tab-equipes').onclick = () => { ldState.tab = 'equipes'; ldRenderAll(); };
+            // Le menu mobile passe par le gestionnaire générique : on ajoute notre rendu quand c'est notre section
+            const sel2 = document.getElementById('mobile-nav-select');
+            if (sel2) sel2.addEventListener('change', (e) => { if (e.target.value === 'league-dossiers') ldSwitch(); });
+            document.getElementById('ld-refresh').onclick = () => ldRenderAll(true);
+            document.getElementById('ld-collect').onclick = () => {
+                if (typeof leagueScoutRun === 'function') { try { leagueScoutRun(); } catch (e) { appAlert('Collecteur indisponible : ' + (e && e.message || e)); } }
+                else appAlert('Le collecteur (module 32) n\'est pas chargé sur cette page.');
+            };
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(ensureLeagueDossiersUI, 900));
+        else setTimeout(ensureLeagueDossiersUI, 900);
