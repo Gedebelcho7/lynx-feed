@@ -233,6 +233,19 @@
             const t = ldTeamsAgg(docs).find(x => x.key === key);
             if (!t) return '<div class="text-gray-500">Équipe introuvable.</div>';
             const mine = docs.filter(r => ldCanon(r.homeTeam) === key || ldCanon(r.awayTeam) === key);
+            // v2.36 : la fiche fusionne déroulés archivés ET calendrier officiel — une équipe peu suivie
+            // en direct (ex. Cholet) a quand même son bilan complet de saison depuis les scores en base.
+            const calMine = (allMatches || []).filter(x => x && String(x.season) === String(activeSeason) && (!x.type || x.type === 'Saison') && isMatchFinished(x) && (normalize(x.homeTeam) === key || normalize(x.awayTeam) === key));
+            let cv2 = 0, cvp = 0, cn = 0, cdp = 0, cd = 0, cbp = 0, cbc = 0;
+            calMine.forEach(x => {
+                const me = normalize(x.homeTeam) === key;
+                const s1 = Number(me ? x.scoreHome : x.scoreAway) || 0, s2 = Number(me ? x.scoreAway : x.scoreHome) || 0;
+                cbp += s1; cbc += s2;
+                if (s1 > s2) { if (x.isProl) cvp++; else cv2++; } else if (s1 < s2) { if (x.isProl) cdp++; else cd++; } else cn++;
+            });
+            const calTxt = calMine.length
+                ? '📅 Saison complète (calendrier officiel) : <b>' + (cv2 * 3 + cvp * 2 + cn + cdp) + ' pts en ' + calMine.length + ' matchs</b> · ' + cv2 + ' V' + (cvp ? ' dont ' + cvp + ' a.p.' : '') + (cn ? ' · ' + cn + ' nul(s)' : '') + ' · ' + cd + ' D' + (cdp ? ' dont ' + cdp + ' a.p.' : '') + ' · buts ' + cbp + '-' + cbc + ' (' + (cbp - cbc >= 0 ? '+' : '') + (cbp - cbc) + ')'
+                : '';
             const top = Object.entries(t.scorers).sort((a, b) => b[1] - a[1]).slice(0, 8)
                 .map(([n, c]) => '<span class="bg-gray-100 dark:bg-gray-700 rounded-full px-3 py-1 text-xs font-bold">🚨 ' + xmlEsc(n) + ' <span class="text-lynx-red">' + c + '</span></span>').join(' ') || '<span class="text-xs text-gray-400">Aucun buteur dans les déroulés archivés.</span>';
             const tot = t.bp + t.bc || 1;
@@ -241,7 +254,8 @@
                 + '<button id="ld-back" class="mb-3 text-sm font-bold text-lynx-red hover:underline"><i class="fa-solid fa-arrow-left mr-1"></i>Toutes les équipes</button>'
                 + '<div class="bg-white dark:bg-dark-card rounded-xl shadow border border-gray-200 dark:border-gray-700 p-5 mb-4">'
                 + '<h3 class="text-xl font-black mb-1">🏒 ' + xmlEsc(t.disp) + '</h3>'
-                + '<div class="text-sm text-gray-500 dark:text-gray-400 mb-3">' + t.mj + ' déroulé(s) archivé(s) · bilan <b class="text-green-600">' + t.v + '</b> V' + (t.vap ? ' (' + t.vap + ' a.p.)' : '') + ' / <b class="text-red-500">' + t.d + '</b> D' + (t.dap ? ' (' + t.dap + ' a.p.)' : '') + ' · <b>' + t.bp + '</b> buts pour, <b>' + t.bc + '</b> contre (' + (t.bp - t.bc >= 0 ? '+' : '') + (t.bp - t.bc) + ')</div>'
+                + '<div class="text-sm text-gray-500 dark:text-gray-400 mb-1">' + t.mj + ' déroulé(s) archivé(s) · bilan <b class="text-green-600">' + t.v + '</b> V' + (t.vap ? ' (' + t.vap + ' a.p.)' : '') + ' / <b class="text-red-500">' + t.d + '</b> D' + (t.dap ? ' (' + t.dap + ' a.p.)' : '') + ' · <b>' + t.bp + '</b> buts pour, <b>' + t.bc + '</b> contre (' + (t.bp - t.bc >= 0 ? '+' : '') + (t.bp - t.bc) + ')</div>'
+                + (calTxt ? '<div class="text-xs text-gray-500 dark:text-gray-400 mb-3">' + calTxt + '</div>' : '<div class="mb-3"></div>')
                 + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">⏱️ Qui marque quand (buts marqués / encaissés par tiers)</div>'
                 + '<div class="space-y-1 mb-4">' + timing('1er tiers', 0) + timing('2e tiers', 1) + timing('3e tiers', 2) + (t.ot[0] + t.ot[1] ? '<div class="flex items-center gap-2 text-xs"><span class="w-12 font-bold">PROL.</span><div class="flex-1">' + ldBar(100 * t.ot[0] / tot, 'bg-amber-500') + '</div><span class="w-16 text-right font-mono">' + t.ot[0] + ' / ' + t.ot[1] + '</span></div>' : '') + '</div>'
                 + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">🧬 ADN offensif — buts par tranche de 5 minutes (déroulés archivés)</div>'
