@@ -1,0 +1,123 @@
+// ===== COLLECTEUR LIGUE (v2.24) : déroulés FFHG de TOUTES les équipes =====
+        // Idée (07/12) : chaque match du calendrier peut porter un numéro FFHG. Le flux hockeyfrance
+        // (déjà utilisé par le suivi live) donne le déroulé complet de N'IMPORTE quel match de la ligue :
+        // buts, buteurs, assists, pénalités, tirs cadrés, MVP, tiers. On récupère tout ce qui est terminé
+        // et pas encore archivé → la base live-reports se remplit pour toute la ligue, et tous les moteurs
+        // existants (stats live, top joueurs, scouting, pronostics) se généralisent automatiquement.
+        // Prérequis : le cache des lignes FFHG doit être peuplé — si le collecteur le signale, lancer
+        // une fois « 🔄 Récupérer les résultats FFHG » (Admin → Diagnostic), puis relancer.
+        // Les briques du boot (liveFetchText, liveParse, liveSaveReport, liveScoutHarvest, liveResultId)
+        // sont exposées via window dans 31-boot.js. Garde-fous : 2,5 s entre chaque match, pause de 15 s
+        // toutes les 10 requêtes, bouton d'arrêt, reprise là où il s'est arrêté (jamais 2 fetch du même match).
+
+        let leagueScoutRunning = false, leagueScoutStop = false;
+
+        function leagueScoutIsLynxName(s) { const n = normalize(s || ''); return n.includes('valence') || n.includes('lynx'); }
+
+        async function leagueScoutRun() {
+            if (leagueScoutRunning) { leagueScoutStop = true; return; } // 2e clic = demande d'arrêt
+            if (!db || fbLoadFailed) { appAlert('Base de données injoignable : collecte impossible.'); return; }
+            if (typeof window.liveFetchText !== 'function' || typeof window.liveParse !== 'function' || typeof window.ffhgSeasonRows !== 'function') {
+                appAlert('Le collecteur attend les briques du module de démarrage (31-boot.js).\n\nRecharge la page puis relance.'); return;
+            }
+            leagueScoutRunning = true; leagueScoutStop = false;
+            const btn = document.getElementById('btn-league-scout');
+            const setTxt = (t) => { const el = document.getElementById('league-scout-status'); if (el) el.innerHTML = t; if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Arrêter'; };
+            try {
+                setTxt('Lecture du calendrier FFHG de la saison…');
+                const rows = await ffhgSeasonRows();
+                if (!rows || !rows.length) {
+                    appAlert('Aucune ligne FFHG en cache.\n\nLance d\'abord « 🔄 Récupérer les résultats FFHG » (Admin → Diagnostic) pour peupler le calendrier FFHG, puis relance le collecteur.');
+                    return;
+                }
+                const have = new Set((await dbFetchCol('live-reports')).map(d => d.id));
+                let doneMap = {}; try { doneMap = JSON.parse(localStorage.getItem('lynx_ffhg_retro_done') || '{}') || {}; } catch (e) { doneMap = {}; }
+                const now = Date.now();
+                const cal = allMatches || [];
+                // Cibles : terminés selon la liste officielle, jamais archivés, jamais tentés — Les Lynx d'abord, puis du plus ancien au plus récent
+                const targets = rows
+                    .filter(r => r && r.done && r.gh != null && r.id && !doneMap[String(r.id)])
+                    .map(r => {
+                        const t = new Date(r.date).getTime();
+                        const m = cal.find(x => x && String(x.ffhgId || '') === String(r.id));
+                        const isLynx = m ? (leagueScoutIsLynxName(m.homeTeam) || leagueScoutIsLynxName(m.awayTeam))
+                                         : (leagueScoutIsLynxName(r.homeTeam || r.home) || leagueScoutIsLynxName(r.awayTeam || r.away));
+                        return { r, t, isLynx };
+                    })
+                    .filter(x => isFinite(x.t) && x.t <= now && x.t > now - 400 * 864e5)
+                    .sort((a, b) => (b.isLynx - a.isLynx) || (a.t - b.t));
+                if (!targets.length) { appAlert('✅ Rien à collecter : tous les matchs terminés de la saison ont déjà leur déroulé archivé.'); return; }
+                let n = 0, fails = 0, skipped = 0;
+                const total = targets.length;
+                for (const { r } of targets) {
+                    if (leagueScoutStop) break;
+                    const doneSoFar = n + fails + skipped;
+                    setTxt('<b>' + doneSoFar + ' / ' + total + '</b> — match n° ' + xmlEsc(String(r.id)) + (n ? ' · ' + n + ' récupéré(s)' : ''));
+                    try {
+                        const raw = await window.liveFetchText('https://www.hockeyfrance.com/competitions/wp-admin/admin-ajax.php?action=live_rencontre_maj&rencontre_id=' + encodeURIComponent(r.id));
+                        let data = null; try { data = JSON.parse(raw); } catch (e) {}
+                        if (!raw || !data || !Array.isArray(data.scores)) { fails++; doneMap[String(r.id)] = 1; try { localStorage.setItem('lynx_ffhg_retro_done', JSON.stringify(doneMap)); } catch (e2) {} }
+                        else {
+                            const st = window.liveParse(data, raw);
+                            if (!st) { skipped++; }
+                            else {
+                                // La liste officielle fait foi sur la fin du match (même comportement que le rattrapage standard)
+                                if (!st.finished && r.done) st.finished = true;
+                                if (!st.finished) { skipped++; }
+                                else {
+                                    st.dateRencontre = new Date(new Date(r.date).getTime()).toLocaleDateString('fr-FR');
+                                    const rid = window.liveResultId(st).id;
+                                    if (!have.has(rid)) {
+                                        await window.liveSaveReport(st);
+                                        try { window.liveScoutHarvest(st); } catch (e) {}
+                                        have.add(rid); n++;
+                                    } else { skipped++; }
+                                    doneMap[String(r.id)] = 1;
+                                    try { localStorage.setItem('lynx_ffhg_retro_done', JSON.stringify(doneMap)); } catch (e) {}
+                                }
+                            }
+                        }
+                    } catch (e) { fails++; }
+                    // Anti-surcharge : 2,5 s entre chaque match, pause de 15 s toutes les 10 requêtes
+                    if (!leagueScoutStop && doneSoFar + 1 < total) await new Promise(res => setTimeout(res, ((doneSoFar + 1) % 10 === 0) ? 15000 : 2500));
+                }
+                // Invalidation de tous les caches stats + rafraîchissement immédiat
+                try { _pstatsCache = { t: 0, v: null }; } catch (e) {}
+                try { _stCache = { t: 0, v: null }; } catch (e) {}
+                try { _sstatsCache.at = 0; } catch (e) {}
+                try { loadLiveReportIds(); } catch (e) {}
+                try { renderFreshness(true); } catch (e) {}
+                try { scheduleUI(); } catch (e) {}
+                let msg = leagueScoutStop
+                    ? '⏸ Collecteur interrompu : ' + n + ' déroulé(s) récupéré(s).\n\nRelance le bouton pour continuer là où il s\'est arrêté (les matchs déjà traités ne seront pas re-fetch).'
+                    : '✅ Collecteur ligue terminé : ' + n + ' déroulé(s) récupéré(s) pour toute la saison.';
+                if (fails) msg += '\n⚠️ ' + fails + ' match(s) illisible(s) (flux vide, n° invalide ou proxy saturé) — réessaie plus tard, ils seront retentés.';
+                if (skipped) msg += '\nℹ️ ' + skipped + ' ignoré(s) (déjà archivés ou flux sans déroulé).';
+                appAlert(msg);
+            } catch (e) {
+                appAlert('❌ Collecteur ligue : ' + (e && e.message ? e.message : e));
+            } finally {
+                leagueScoutRunning = false; leagueScoutStop = false;
+                if (btn) btn.innerHTML = '<i class="fa-solid fa-download mr-1"></i> Récupérer les stats de la ligue';
+                const el = document.getElementById('league-scout-status'); if (el) el.innerHTML = '';
+            }
+        }
+
+        function ensureLeagueScoutUI() {
+            // Carte injectée dans la modale Admin, juste sous le panneau de fraîcheur (aucun HTML statique à modifier)
+            const host = document.getElementById('freshness-panel');
+            if (!host || document.getElementById('league-scout-box')) return;
+            const card = host.closest('div.bg-white, div.bg-gray-50, div.rounded-xl, div.p-4') || host.parentElement;
+            const box = document.createElement('div');
+            box.id = 'league-scout-box';
+            box.className = 'mt-3 p-3 rounded-xl border-2 border-sky-500 bg-sky-50 dark:bg-gray-800/60';
+            box.innerHTML = '<h4 class="text-sm font-bold text-sky-700 dark:text-sky-300 mb-1">🗺️ Collecteur ligue (toutes les équipes)</h4>'
+                + '<p class="text-[11px] text-gray-500 dark:text-gray-400 mb-2">Récupère le déroulé complet (buteurs, assists, pénalités, tirs, MVP) de chaque match terminé de la saison qui n\'a pas encore de données — Les Lynx d\'abord, puis du plus ancien au plus récent. Une requête toutes les ~3 s avec des pauses : compte plusieurs minutes la première fois, ensuite quasi rien. Relançable : il ne re-fetch jamais un match déjà traité.</p>'
+                + '<div class="flex items-center gap-2 flex-wrap"><button id="btn-league-scout" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition"><i class="fa-solid fa-download mr-1"></i> Récupérer les stats de la ligue</button><span id="league-scout-status" class="text-[11px] text-gray-500"></span></div>';
+            if (card && card.parentElement) card.parentElement.insertBefore(box, card.nextSibling);
+            else if (host.parentElement) host.parentElement.insertAdjacentElement('afterend', box);
+            const btn = box.querySelector('#btn-league-scout');
+            if (btn) btn.onclick = () => { try { leagueScoutRun(); } catch (e) { console.warn('leagueScout', e); } };
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureLeagueScoutUI);
+        else setTimeout(ensureLeagueScoutUI, 800);
