@@ -456,6 +456,71 @@
                 } else {
                     tiersHtml = '<div class="text-xs text-gray-400 italic">Pas encore de déroulé archivé cette saison pour ces équipes : les tirs par tier s\'allumeront dès le premier match couvert en direct.</div>';
                 }
+                // ---- 3bis) BUTS & FAUTES match par match (v2.35 : buts = calendrier, donc TOUTES les équipes ;
+                // fautes = minutes de pénalité des déroulés archivés, quand ils existent) ----
+                let pmHtml = '';
+                try {
+                    const playedS = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m));
+                    const repsAll = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => Object.assign({}, d.data, { _id: d.id })))
+                        .filter(r => r && Array.isArray(r.events))
+                        .filter(r => !r.season || String(r.season) === String(activeSeason));
+                    const penKey = (h, a, d) => normalize(h) + '|' + normalize(a) + '|' + String(d || '').slice(0, 10);
+                    const penMap = {};
+                    repsAll.forEach(r => {
+                        if (!r.homeTeam || !r.awayTeam) return;
+                        let p2 = 0, p3 = 0;
+                        (r.events || []).forEach(e => {
+                            if (!e || !/PEN|PUN|SANCTION/i.test(String(e.ty || ''))) return;
+                            let d2 = Number(e.dur); if (!isFinite(d2) || d2 <= 0) { const mm = String(e.who || e.time || '').match(/(\d+)\s*(?:min|x2|x5)/i); d2 = mm ? Number(mm[1]) : 2; }
+                            if (d2 > 15) d2 = d2 / 60;
+                            if (e.side === 'A') p3 += d2; else p2 += d2;
+                        });
+                        if (p2 + p3) penMap[penKey(r.homeTeam, r.awayTeam, r.dateRencontre || r.date)] = { h: p2, a: p3 };
+                    });
+                    const seqOf = (t) => playedS.filter(m => normalize(m.homeTeam) === normalize(t) || normalize(m.awayTeam) === normalize(t)).sort((a2, b2) => new Date(a2.date) - new Date(b2.date)).slice(-16).map(m => {
+                        const me = normalize(m.homeTeam) === normalize(t);
+                        const pv = penMap[penKey(m.homeTeam, m.awayTeam, m.date)];
+                        return { gf: Number(me ? m.scoreHome : m.scoreAway) || 0, ga: Number(me ? m.scoreAway : m.scoreHome) || 0, pen: pv ? (normalize(m.homeTeam) === normalize(t) ? pv.h : pv.a) : null, d: String(m.date || '').slice(5, 10), adv: me ? m.awayTeam : m.homeTeam };
+                    });
+                    const seqA = seqOf(tA), seqB = seqOf(tB);
+                    const mxG = Math.max(1, ...seqA.concat(seqB).map(x => Math.max(x.gf, x.ga)));
+                    const mxP = Math.max(1, ...seqA.concat(seqB).map(x => x.pen || 0));
+                    const chart = (t, seq, col) => {
+                        const cols = seq.map((x, i) => '<div class="flex-1 flex flex-col items-center min-w-0" title="' + xmlEsc((i + 1) + 'e match vs ' + x.adv + ' : ' + x.gf + '-' + x.ga + (x.pen != null ? ' · ' + Math.round(x.pen) + ' min de pénalités' : '')) + '">'
+                            + '<div class="w-full rounded-t ' + (x.gf ? col : 'bg-white/10') + '" style="height:' + Math.max(x.gf ? 6 : 2, Math.round(x.gf / mxG * 54)) + 'px"></div>'
+                            + '<div class="w-full rounded-b bg-white/25 mt-0.5" style="height:' + Math.max(x.ga ? 6 : 2, Math.round(x.ga / mxG * 54)) + 'px"></div>'
+                            + '<div class="w-full rounded mt-1 ' + (x.pen ? 'bg-amber-400/80' : 'bg-white/5') + '" style="height:' + (x.pen ? Math.max(3, Math.round(x.pen / mxP * 26)) : 2) + 'px"></div>'
+                            + '<div class="text-[8px] text-gray-500 mt-0.5 truncate w-full text-center">' + (i % 3 === 0 ? x.d : '') + '</div></div>').join('');
+                        const moy = seq.length ? seq.reduce((s2, x) => s2 + x.gf, 0) / seq.length : 0;
+                        const withPen = seq.filter(x => x.pen != null);
+                        return '<div><div class="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-gray-400 mb-1"><span class="truncate">' + xmlEsc(t) + '</span><span class="shrink-0">' + (seq.length ? moy.toFixed(1).replace('.', ',') + ' buts/m' : '—') + '</span></div>'
+                            + '<div class="flex items-start gap-0.5">' + cols + '</div>'
+                            + '<div class="text-[9px] text-gray-500 mt-1">' + (withPen.length ? Math.round(seq.reduce((s2, x) => s2 + (x.pen || 0), 0) / withPen.length * 10) / 10 + ' min de pénalités/match (déroulés archivés)' : 'Minutes de pénalités : aucun déroulé archivé pour cette équipe') + '</div></div>';
+                    };
+                    pmHtml = sec('📊', 'Buts & fautes — match par match (saison)', '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + chart(tA, seqA, 'bg-sky-400') + chart(tB, seqB, 'bg-red-400') + '</div><div class="flex flex-wrap gap-3 justify-center mt-2 text-[10px] text-gray-400"><span><b class="text-sky-400">■</b> haut : buts marqués</span><span>■ bas : buts encaissés</span><span class="text-amber-300">■ pénalités (min)</span></div>');
+                } catch (e2) { pmHtml = ''; }
+                // ---- 3ter) ADVERSAIRES COMMUNS (v2.35 : qui a le mieux tiré son épingle du jeu face aux mêmes adversaires ?) ----
+                let oppHtml = '';
+                try {
+                    const playedS2 = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m));
+                    const oppsOf = (t) => { const s2 = new Set(); playedS2.forEach(m => { const mh = normalize(m.homeTeam) === normalize(t), mo = normalize(m.awayTeam) === normalize(t); if (mh) s2.add(normalize(m.awayTeam)); else if (mo) s2.add(normalize(m.homeTeam)); }); return s2; };
+                    const com = [...oppsOf(tA)].filter(o => oppsOf(tB).has(o) && o !== normalize(tA) && o !== normalize(tB));
+                    const disp2 = (o) => { const r2 = playedS2.find(m => normalize(m.homeTeam) === o || normalize(m.awayTeam) === o); return r2 ? (normalize(r2.homeTeam) === o ? r2.homeTeam : r2.awayTeam) : o; };
+                    const recOf = (t, o) => { let w = 0, wp = 0, n2 = 0, dp = 0, l = 0, gf = 0, ga = 0; playedS2.forEach(m => { const mh = normalize(m.homeTeam) === normalize(t), mo = normalize(m.awayTeam) === normalize(t); if (!mh && !mo) return; if ((mh ? normalize(m.awayTeam) : normalize(m.homeTeam)) !== o) return; const s1 = Number(mh ? m.scoreHome : m.scoreAway) || 0, s3 = Number(mh ? m.scoreAway : m.scoreHome) || 0; gf += s1; ga += s3; if (s1 > s3) { w++; if (m.isProl) wp++; } else if (s1 < s3) { l++; if (m.isProl) dp++; } else n2++; }); return { w, wp, n: n2, dp, l, gf, ga, pts: (w - wp) * 3 + wp * 2 + n2 + dp }; };
+                    const mxPts = Math.max(1, ...com.slice(0, 6).flatMap(o => [recOf(tA, o).pts, recOf(tB, o).pts]));
+                    const rows2 = com.slice(0, 6).map(o => {
+                        const rA = recOf(tA, o), rB = recOf(tB, o);
+                        const d2 = rA.pts - rB.pts;
+                        const recTxt = (r) => r.w + '-' + r.n + '-' + r.l + ' (' + (r.gf - r.ga >= 0 ? '+' : '') + (r.gf - r.ga) + ')';
+                        const bar2 = (r, col, right) => '<div class="flex items-center gap-2 ' + (right ? 'flex-row-reverse' : '') + '"><span class="text-[11px] font-mono w-[104px] ' + (right ? 'text-left' : 'text-right') + '">' + recTxt(r) + '</span><div class="flex-1 h-2 bg-white/10 rounded"><div class="h-full ' + (d2 === 0 ? 'bg-white/20' : col) + ' rounded" style="width:' + Math.max(4, Math.round(100 * r.pts / mxPts)) + '%"></div></div></div>';
+                        return '<div class="py-1.5 border-b border-white/5"><div class="text-[11px] text-center text-gray-300 font-bold mb-1 truncate">' + xmlEsc(disp2(o)) + '</div><div class="grid grid-cols-2 gap-3">' + bar2(rA, 'bg-sky-400', false) + bar2(rB, 'bg-red-400', true) + '</div></div>';
+                    }).join('');
+                    if (com.length) {
+                        let avA = 0, avB = 0, avN = 0;
+                        com.forEach(o => { const d2 = recOf(tA, o).pts - recOf(tB, o).pts; if (d2 > 0) avA++; else if (d2 < 0) avB++; else avN++; });
+                        oppHtml = sec('🧭', 'Adversaires communs — qui en a tiré le mieux ?', (rows2 || '') + '<div class="text-xs font-bold text-center mt-2">Avantage : <b class="text-sky-400">' + xmlEsc(tA) + ' ' + avA + '</b> · <b class="text-red-400">' + xmlEsc(tB) + ' ' + avB + '</b>' + (avN ? ' · équilibré ' + avN : '') + '</div>' + (com.length > 6 ? '<div class="text-[10px] text-gray-500 text-center mt-1">+ ' + (com.length - 6) + ' autre(s) adversaire(s) commun(s)…</div>' : ''));
+                    }
+                } catch (e3) { oppHtml = ''; }
                 // ---- 4) Verdict du modèle pour la prochaine confrontation ----
                 let verdictHtml = '';
                 try {
@@ -468,13 +533,13 @@
                             // par journée). Avant, le dossier VS recalculait avec tous les matchs joués à
                             // l'instant → deux prévisions différentes pour le même match. Même modèle, même
                             // photo dans le temps : la référence reste le pronostic gelé avant match.
-                            let pHv = null, pAv = null, absNv = null;
+                            let pHv = null, pAv = null, absNv = null, pFv = null;
                             try {
                                 const gkF = seasonHasPoules(activeSeason) ? (target.poule || 'B').toUpperCase() : '';
                                 const fcF = getForecast(activeSeason);
                                 const grpF = fcF && fcF.groups ? fcF.groups[gkF] : null;
-                                const pF = grpF && grpF.preds ? grpF.preds.find(x => x.match && (x.match.id === target.id || (x.match.date === target.date && x.match.homeTeam === target.homeTeam && x.match.awayTeam === target.awayTeam))) : null;
-                                if (pF) { pHv = Number(pF.pHomeWin) || 0; pAv = Number(pF.pAwayWin) || 0; lamH = Number(pF.lamH) || 0; lamA = Number(pF.lamA) || 0; absNv = pF.absN != null ? pF.absN : null; }
+                                pFv = grpF && grpF.preds ? grpF.preds.find(x => x.match && (x.match.id === target.id || (x.match.date === target.date && x.match.homeTeam === target.homeTeam && x.match.awayTeam === target.awayTeam))) : null;
+                                if (pFv) { pHv = Number(pFv.pHomeWin) || 0; pAv = Number(pFv.pAwayWin) || 0; lamH = Number(pFv.lamH) || 0; lamA = Number(pFv.lamA) || 0; absNv = pFv.absN != null ? pFv.absN : null; }
                             } catch (e) {}
                             // Buts attendus / +5,5 / BTTS : estimations AVANT-match (données d'avant la rencontre),
                             // seulement si la prédiction gelée n'en contient pas déjà.
@@ -492,7 +557,7 @@
                             // GELÉ (même source que le badge 🔮), sinon celui des replis avant-match, sinon on retombe
                             // sur les buts attendus arrondis (l'ancien affichage, qui divergeait du calendrier).
                             let expSv = null;
-                            if (pF && pF.expScore) expSv = pF.expScore;
+                            if (pFv && pFv.expScore) expSv = pFv.expScore;
                             else try { expSv = predictMatch(buildPoolModel(played), target.homeTeam, target.awayTeam, new Date(target.date).getTime()).expScore; } catch (e2) {}
                             const fc = getForecast(activeSeason);
                             const rel = (fc && fc.reliability != null) ? Math.round(fc.reliability * 100) : null;
@@ -532,7 +597,9 @@
                     <div class="space-y-4">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${h2hHtml}${sec('🎯', 'Tirs & buts par tier', tiersHtml)}</div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${formeCard(tA, fA)}${formeCard(tB, fB)}</div>
+                        ${pmHtml}
                         ${verdictHtml}
+                        ${oppHtml}
                     </div>
                     <div class="mt-3 text-[10px] text-gray-500 text-center">Le dossier VS se remet à jour à chaque changement d'équipe ou de période, uniquement avec les données déjà en base (calendrier, déroulés archivés, modèle Poisson). Aucune donnée supplémentaire à charger.</div>`;
             } catch (e) {}
