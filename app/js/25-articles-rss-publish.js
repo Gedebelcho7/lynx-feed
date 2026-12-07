@@ -463,11 +463,14 @@
                     // et l'appariement par adversaires seulement en DERNIER recours. Avant, deux rapports du même
                     // appariement « Valence | X » joués à des mois différents étaient tous les deux comptés (on
                     // rejoue contre les mêmes équipes à l'aller et au retour) : les buts du mois étaient surcomptés.
+                    // v2.33 : source = lvLiveReportsClean (module 22) — un rapport par match, événements
+                    // dédoublonnés. Avant, les buts dupliqués du flux FFHG gonflaient les buteurs du mois
+                    // (le fameux « Owen 40+ buts »).
+                    const clean = (typeof lvLiveReportsClean === 'function') ? await lvLiveReportsClean() : { kept: [] };
                     const pairs = monthMatches.map(m => normalize(m.homeTeam) + '|' + normalize(m.awayTeam));
-                    const seenRep = new Set();
-                    const rawDocs = (await dbFetchCol('live-reports')) || [];
-                    const reports = rawDocs.filter(d => d && d.data && Array.isArray(d.data.events)).filter(d => {
-                        const rep = d.data;
+                    const reports = clean.kept.filter(k => {
+                        const rep = k.rep || {};
+                        if (!k.events || !k.events.length) return false;
                         const dt = rep.dateRencontre || rep.date;
                         let inM = false;
                         if (dt && !isNaN(new Date(dt).getTime())) inM = new Date(dt).getTime() >= start && new Date(dt).getTime() < end;
@@ -477,11 +480,8 @@
                             inM = pairs.includes(p1) || pairs.includes(p2);
                         }
                         if (!inM) return false;
-                        const key = d.id || (normalize(rep.homeTeam || '') + '|' + normalize(rep.awayTeam || '') + '|' + String(dt || ''));
-                        if (seenRep.has(key)) return false; // dédoublonnage : un rapport = un match
-                        seenRep.add(key);
                         return true;
-                    }).map(d => d.data);
+                    }).map(k => Object.assign({}, k.rep, { events: k.events }));
                     const cnt = {};
                     reports.forEach(rep => {
                         const lynxSide = normalize(rep.homeTeam || '').includes('valence') ? 'H' : (normalize(rep.awayTeam || '').includes('valence') ? 'A' : null);
