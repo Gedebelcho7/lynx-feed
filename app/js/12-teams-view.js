@@ -3,10 +3,13 @@
         async function renderAllTeams() {
             const anchor = document.getElementById("home-extremes-container");
             if (!anchor) return;
-            let S; try { S = await seasonLiveStats(); } catch (e) { return; }
+            // v2.33 : onglet Lynx rendu AVANT les stats — si seasonLiveStats échoue (base live grosse,
+            // indisponible…), l'onglet et son condensé doivent rester visibles au lieu de disparaître
+            // en silence avec le return du catch.
             // v2.32 : l'onglet « Lynx » (ex-Effectif) — sélecteur de périmètre, essentiel, titres, rivalités, comparateur
             try { _lvRenameLynxTab(); } catch (e) {}
             try { renderLynxHub(); } catch (e) {}
+            let S; try { S = await seasonLiveStats(); } catch (e) { return; }
             let el = document.getElementById("all-teams-block");
             if (!el) {
                 el = document.createElement("div"); el.id = "all-teams-block";
