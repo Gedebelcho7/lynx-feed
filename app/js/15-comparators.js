@@ -521,6 +521,59 @@
                         oppHtml = sec('🧭', 'Adversaires communs — qui en a tiré le mieux ?', (rows2 || '') + '<div class="text-xs font-bold text-center mt-2">Avantage : <b class="text-sky-400">' + xmlEsc(tA) + ' ' + avA + '</b> · <b class="text-red-400">' + xmlEsc(tB) + ' ' + avB + '</b>' + (avN ? ' · équilibré ' + avN : '') + '</div>' + (com.length > 6 ? '<div class="text-[10px] text-gray-500 text-center mt-1">+ ' + (com.length - 6) + ' autre(s) adversaire(s) commun(s)…</div>' : ''));
                     }
                 } catch (e3) { oppHtml = ''; }
+                // ---- 3quater) LES 3 MEILLEURS JOUEURS — face-à-face individuel + dépendance au top 3 (v2.36) ----
+                let plyHtml = '';
+                try {
+                    const lps = (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason));
+                    const top3Of = (t) => lps.filter(q => normalize(q.team) === normalize(t)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).slice(0, 3);
+                    const t3A = top3Of(tA), t3B = top3Of(tB);
+                    if (t3A.length || t3B.length) {
+                        const teamGoalsOf = (t) => playedS2.filter(m => normalize(m.homeTeam) === normalize(t) || normalize(m.awayTeam) === normalize(t)).reduce((s2, m) => s2 + (normalize(m.homeTeam) === normalize(t) ? (Number(m.scoreHome) || 0) : (Number(m.scoreAway) || 0)), 0);
+                        const depOf = (t, t3) => { const tg = teamGoalsOf(t); const g3 = t3.reduce((s2, q) => s2 + (Number(q.goals) || 0), 0); return (tg && g3) ? Math.round(100 * g3 / tg) : null; };
+                        const dA = depOf(tA, t3A), dB = depOf(tB, t3B);
+                        const mxP = Math.max(1, ...t3A.concat(t3B).map(q => Number(q.pts) || 0));
+                        const col3 = (t3, col, right) => {
+                            if (!t3.length) return '<div class="text-xs text-gray-400 italic">Import officiel manquant (Admin → Import FFHG → Top pointeurs ligue).</div>';
+                            return t3.map((q, i) => '<div class="flex items-center gap-2 ' + (right ? 'flex-row-reverse' : '') + '"><span class="text-xs w-[136px] truncate ' + (right ? 'text-left' : 'text-right') + ' ' + (i === 0 ? 'font-black' : 'text-gray-300') + '">' + xmlEsc(String(q.name || '?')) + '</span><div class="flex-1 h-2.5 bg-white/10 rounded"><div class="h-full ' + col + ' rounded" style="width:' + Math.max(3, Math.round(100 * (Number(q.pts) || 0) / mxP)) + '%"></div></div><span class="text-[10px] font-mono w-16 text-gray-400 ' + (right ? 'text-left' : 'text-right') + '">' + (q.goals || 0) + ' b · ' + (q.pts || 0) + ' p</span></div>').join('');
+                        };
+                        const best6 = [...t3A, ...t3B].sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0))[0];
+                        plyHtml = sec('🥇', 'Les 3 meilleurs joueurs — face-à-face & dépendance',
+                            '<div class="grid grid-cols-2 gap-4">' + col3(t3A, 'bg-sky-400', false) + col3(t3B, 'bg-red-400', true) + '</div>'
+                            + '<div class="grid grid-cols-2 gap-4 mt-3 text-center text-xs">'
+                            + '<div class="bg-white/5 rounded-lg py-2">Dépendance au top 3 : <b class="text-sky-400">' + (dA != null ? dA + ' % des buts' : '—') + '</b></div>'
+                            + '<div class="bg-white/5 rounded-lg py-2">Dépendance au top 3 : <b class="text-red-400">' + (dB != null ? dB + ' % des buts' : '—') + '</b></div></div>'
+                            + (best6 ? '<div class="text-[11px] text-center mt-2 text-gray-300">⭐ Meilleur joueur sur la glace : <b class="text-white">' + xmlEsc(String(best6.name || '?')) + '</b> (' + (best6.pts || 0) + ' pts' + (best6.team ? ' · ' + xmlEsc(best6.team) : '') + ')' + ((dA != null && dB != null) ? ' — l\'équipe la plus dépendante de son top 3 : <b class="text-white">' + xmlEsc(dA >= dB ? tA : tB) + '</b>' : '') + '</div>' : ''));
+                    }
+                } catch (e4) { plyHtml = ''; }
+                // ---- 3quinquies) DUEL DES GARDIENS — qui a l'avantage entre les poteaux ? (v2.36) ----
+                let gkDuelHtml = '';
+                try {
+                    const lgs = (leagueGoalies || []).filter(q => q && String(q.season) === String(activeSeason));
+                    const gkTop = (t) => lgs.filter(q => normalize(q.team) === normalize(t)).sort((a, b) => (Number(b.mj) || Number(b.mje) || 0) - (Number(a.mj) || Number(a.mje) || 0))[0] || null;
+                    const gA2 = gkTop(tA), gB2 = gkTop(tB);
+                    if (gA2 || gB2) {
+                        const mj1 = (q) => Number(q.mj) || Number(q.mje) || 0;
+                        const pct1 = (q) => (q && isFinite(Number(q.pct))) ? Number(q.pct) : null;
+                        const moy1 = (q) => (q && isFinite(Number(q.moy))) ? Number(q.moy) : null;
+                        const head = '<div class="grid grid-cols-3 gap-2 items-center mb-1"><span class="text-xs font-black text-sky-400 truncate text-right">' + xmlEsc(gA2 ? String(gA2.name || '?') : '—') + '</span><span class="text-[10px] uppercase font-bold text-gray-500 text-center">Titulaire</span><span class="text-xs font-black text-red-400 truncate">' + xmlEsc(gB2 ? String(gB2.name || '?') : '—') + '</span></div>';
+                        const row3 = (lab, v1, v2, who) => '<div class="grid grid-cols-3 gap-2 items-center py-1 border-b border-white/5 text-xs"><span class="text-right ' + (who === 1 ? 'font-black text-sky-400' : 'text-gray-300') + '">' + v1 + '</span><span class="text-center text-[10px] uppercase font-bold text-gray-500">' + lab + '</span><span class="' + (who === 2 ? 'font-black text-red-400' : 'text-gray-300') + '">' + v2 + '</span></div>';
+                        const cP = (pct1(gA2) != null && pct1(gB2) != null) ? (Math.abs(pct1(gA2) - pct1(gB2)) < 0.3 ? 0 : (pct1(gA2) > pct1(gB2) ? 1 : 2)) : 0;
+                        const cM = (moy1(gA2) != null && moy1(gB2) != null) ? (Math.abs(moy1(gA2) - moy1(gB2)) < 0.1 ? 0 : (moy1(gA2) < moy1(gB2) ? 1 : 2)) : 0;
+                        const cMJ = (mj1(gA2 || {}) && mj1(gB2 || {})) ? (Math.abs(mj1(gA2) - mj1(gB2)) < 1 ? 0 : (mj1(gA2) > mj1(gB2) ? 1 : 2)) : 0;
+                        const gkName = (g) => g ? String(g.name || '?') : '';
+                        let verdict4 = 'Avantage équilibré entre les poteaux.';
+                        if (cP === 1 || (cP === 0 && cM === 1)) verdict4 = 'Avantage ' + gkName(gA2) + ' (' + tA + ').';
+                        else if (cP === 2 || (cP === 0 && cM === 2)) verdict4 = 'Avantage ' + gkName(gB2) + ' (' + tB + ').';
+                        gkDuelHtml = sec('🥅', 'Le duel des gardiens — qui a l\'avantage ?',
+                            head
+                            + row3('Matchs joués', mj1(gA2 || {}) || '—', mj1(gB2 || {}) || '—', cMJ)
+                            + row3('% d\'arrêts', pct1(gA2) != null ? pct1(gA2).toFixed(1).replace('.', ',') + ' %' : '—', pct1(gB2) != null ? pct1(gB2).toFixed(1).replace('.', ',') + ' %' : '—', cP)
+                            + row3('Buts/match', moy1(gA2) != null ? moy1(gA2).toFixed(2).replace('.', ',') : '—', moy1(gB2) != null ? moy1(gB2).toFixed(2).replace('.', ',') : '—', cM)
+                            + row3('Blans', (gA2 && Number(gA2.blan)) || 0, (gB2 && Number(gB2.blan)) || 0, ((Number(gA2 && gA2.blan) || 0) > (Number(gB2 && gB2.blan) || 0)) ? 1 : (((Number(gB2 && gB2.blan) || 0) > (Number(gA2 && gA2.blan) || 0)) ? 2 : 0))
+                            + '<div class="text-[11px] text-center mt-2 font-bold text-gray-200">🏆 ' + verdict4 + '</div>'
+                            + '<div class="text-[10px] text-gray-500 text-center mt-1">Stats officielles importées (Admin → Import FFHG → Top gardiens ligue). Seuil de sévérité : 0,3 pt d’arrêts, 0,1 but/match.</div>');
+                    }
+                } catch (e5) { gkDuelHtml = ''; }
                 // ---- 4) Verdict du modèle pour la prochaine confrontation ----
                 let verdictHtml = '';
                 try {
@@ -600,6 +653,8 @@
                         ${pmHtml}
                         ${verdictHtml}
                         ${oppHtml}
+                        ${plyHtml}
+                        ${gkDuelHtml}
                     </div>
                     <div class="mt-3 text-[10px] text-gray-500 text-center">Le dossier VS se remet à jour à chaque changement d'équipe ou de période, uniquement avec les données déjà en base (calendrier, déroulés archivés, modèle Poisson). Aucune donnée supplémentaire à charger.</div>`;
             } catch (e) {}
