@@ -696,6 +696,232 @@
                 };
             } catch (e) {}
         }
+        // ===== v2.37 : date FR (jj/mm/aaaa) ou ISO -> horodatage (jamais de new Date() brut sur du FR) =====
+        function lvParseFrDate(s) {
+            const str = String(s || '');
+            let m = str.match(/(\d{4})-(\d{2})-(\d{2})/);
+            if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+            m = str.match(/(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/);
+            if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime();
+            const t = new Date(str).getTime();
+            return isFinite(t) ? t : null;
+        }
+
+        // ===== v2.37 : contrôle manuel des rapports live =====
+        // Liste CHAQUE rapport en base, regroupé par match (numéro FFHG si connu, sinon paire d'équipes + date).
+        // Sur un doublon : suppression individuelle (🗑) ou « garder la plus complète » en un clic.
+        // Complète la Réparation automatique : ici c'est l'Admin qui décide, rapport par rapport.
+        function lvInjectLiveManager() {
+            try {
+                const host = document.getElementById('tab-export');
+                if (!host || document.getElementById('lv-manager-box')) return;
+                const box = document.createElement('div');
+                box.id = 'lv-manager-box';
+                box.className = 'bg-gray-50 dark:bg-gray-800 p-4 rounded-lg mt-4';
+                box.innerHTML = `<h3 class="font-bold mb-2">🗂️ Rapports live : contrôle & nettoyage manuel</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Voit TOUS les rapports archivés en base, regroupés par match. Sur un match en double : supprime la fiche fautive (🗑), ou garde d’un clic la plus complète. Rien n’est supprimé sans confirmation ; après chaque suppression, les stats joueurs/gardiens se recalculent à l’affichage.</p>
+                    <div class="flex items-center gap-2 flex-wrap mb-2"><button id="btn-lv-mgr-load" class="btn-primary py-2 px-4 rounded text-sm font-bold">📋 Analyser la base live</button><span id="lv-mgr-status" class="text-xs text-gray-500 dark:text-gray-400"></span></div>
+                    <div id="lv-mgr-list" class="flex flex-col gap-2"></div>`;
+                host.appendChild(box);
+                const resetCaches = () => {
+                    try { if (typeof _pstatsCache !== 'undefined') _pstatsCache = { t: 0, v: null }; } catch (e) {}
+                    try { _stCache = { t: 0, v: null }; } catch (e) {}
+                    try { if (typeof _lvCleanCache !== 'undefined') _lvCleanCache = { t: 0, v: null }; } catch (e) {}
+                };
+                box.querySelector('#btn-lv-mgr-load').onclick = async () => {
+                    const status = box.querySelector('#lv-mgr-status');
+                    const list = box.querySelector('#lv-mgr-list');
+                    const btn = box.querySelector('#btn-lv-mgr-load');
+                    btn.disabled = true;
+                    try {
+                        status.textContent = 'Lecture des rapports en base…';
+                        const docs = (await dbFetchCol('live-reports')) || [];
+                        if (!docs.length) { status.textContent = 'Aucun rapport live en base.'; list.innerHTML = ''; btn.disabled = false; return; }
+                        const nm = s => normalize(s || '');
+                        const groups = [];
+                        docs.forEach(d => {
+                            if (!d || !d.data) return;
+                            const rep = d.data;
+                            const evs = Array.isArray(rep.events) ? rep.events : [];
+                            const dateT = lvParseFrDate(rep.dateRencontre || rep.date || rep.d);
+                            const num = rep.ffhgId != null && String(rep.ffhgId) !== '' ? String(rep.ffhgId) : '';
+                            const pair = [nm(rep.homeTeam), nm(rep.awayTeam)].filter(Boolean).sort().join('|');
+                            const key = num ? 'n' + num : (pair + '@' + (dateT ? new Date(dateT).toISOString().slice(0, 10) : '?'));
+                            let g = groups.find(x => x.key === key);
+                            if (!g) { g = { key, items: [], dateT }; groups.push(g); }
+                            g.items.push({ id: d.id, rep, evs, goals: evs.filter(e => e && e.ty === 'BUT').length, num });
+                        });
+                        groups.forEach(g => g.items.sort((a, b) => (b.goals - a.goals) || (b.evs.length - a.evs.length)));
+                        groups.sort((a, b) => (a.dateT || 9e15) - (b.dateT || 9e15));
+                        const dupCount = groups.filter(g => g.items.length > 1).length;
+                        status.innerHTML = docs.length + ' rapport(s) · ' + groups.length + ' match(s) · ' + (dupCount ? '<b class="text-orange-500">' + dupCount + ' match(s) en double</b>' : '<span class="text-green-600">aucun doublon</span>');
+                        const repLabel = it => (it.rep.homeTeam || '?') + ' – ' + (it.rep.awayTeam || '?') + ' (' + String(it.rep.dateRencontre || it.rep.date || 'date ?') + ')';
+                        const delOne = (it) => appConfirm('Supprimer ce rapport live ?\n\n' + repLabel(it) + '\n\n(irréversible)', async () => {
+                            try {
+                                await deleteDoc(doc(db, `${basePath}/live-reports/${it.id}`));
+                                resetCaches();
+                                const row = document.getElementById('lv-mgr-row-' + it.id);
+                                if (row) row.remove();
+                                status.textContent = 'Rapport supprimé. Les stats se recalculent à l’affichage.';
+                            } catch (e) { appAlert('Suppression impossible : ' + (e && e.message ? e.message : e)); }
+                        });
+                        list.innerHTML = groups.map(g => {
+                            const it0 = g.items[0];
+                            const label = (g.dateT ? new Date(g.dateT).toLocaleDateString('fr-FR') : String(it0.rep.dateRencontre || it0.rep.date || 'date ?')) + ' — ' + (it0.rep.homeTeam || '?') + ' – ' + (it0.rep.awayTeam || '?');
+                            return '<div class="border border-gray-200 dark:border-gray-700 rounded p-2">'
+                                + '<div class="flex items-center justify-between gap-2 mb-1 flex-wrap"><b class="text-xs">' + xmlEsc(label) + '</b>'
+                                + (g.items.length > 1 ? '<button data-keep="' + xmlEsc(g.key) + '" class="text-[11px] font-bold text-green-600 hover:text-green-700">✅ Garder la plus complète (supprimer les ' + (g.items.length - 1) + ' autre(s))</button>' : '')
+                                + '</div>'
+                                + g.items.map(it => '<div id="lv-mgr-row-' + it.id + '" class="flex items-center justify-between gap-2 bg-white dark:bg-gray-900 rounded px-2 py-1 text-xs">'
+                                    + '<span class="min-w-0 truncate">' + (it.rep.homeScore != null ? '<b>' + it.rep.homeScore + '–' + it.rep.awayScore + '</b>' : '<b>?</b>') + ' · ' + it.goals + ' but(s) · ' + it.evs.length + ' évts' + (it.num ? ' · n° ' + xmlEsc(it.num) : '')
+                                    + ' · <code class="text-[10px] opacity-60">' + xmlEsc(String(it.id).slice(0, 20)) + '</code></span>'
+                                    + '<button data-del="' + xmlEsc(it.id) + '" class="shrink-0 text-red-500 hover:text-red-700 font-bold px-1" title="Supprimer ce rapport">🗑</button></div>').join('')
+                                + '</div>';
+                        }).join('');
+                        list.querySelectorAll('[data-del]').forEach(b => {
+                            b.onclick = () => {
+                                const id = b.getAttribute('data-del');
+                                for (const g of groups) {
+                                    const it = g.items.find(i => i.id === id);
+                                    if (it) { delOne(it); return; }
+                                }
+                            };
+                        });
+                        list.querySelectorAll('[data-keep]').forEach(b => {
+                            b.onclick = () => {
+                                const g = groups.find(x => x.key === b.getAttribute('data-keep'));
+                                if (!g) return;
+                                appConfirm('Garder la fiche la plus complète de : ' + (g.items[0].rep.homeTeam || '?') + ' – ' + (g.items[0].rep.awayTeam || '?') + ' ?\n\nLes ' + (g.items.length - 1) + ' autre(s) rapport(s) de ce match seront supprimés (irréversible).', async () => {
+                                    let del = 0;
+                                    for (const it of g.items.slice(1)) { try { await deleteDoc(doc(db, `${basePath}/live-reports/${it.id}`)); del++; } catch (e) {} }
+                                    resetCaches();
+                                    g.items.slice(1).forEach(it => { const row = document.getElementById('lv-mgr-row-' + it.id); if (row) row.remove(); });
+                                    b.remove();
+                                    status.textContent = del + ' doublon(s) supprimé(s). Les stats se recalculent à l’affichage.';
+                                });
+                            };
+                        });
+                    } catch (e) {
+                        status.textContent = '❌ Analyse impossible : ' + (e && e.message ? e.message : e);
+                    }
+                    btn.disabled = false;
+                };
+            } catch (e) {}
+        }
+
+        // ===== v2.37 : numéros de match FFHG — vue unique de la saison =====
+        // Tous les matchs de la saison avec leur numéro officiel. Sans numéro = champ de saisie direct
+        // (plus besoin d'ouvrir chaque match dans le live). Rattachement automatique inclus (équipes + date ±2 j).
+        function lvInjectFfhgNumbers() {
+            try {
+                const host = document.getElementById('tab-export');
+                if (!host || document.getElementById('lv-ffhg-box')) return;
+                const box = document.createElement('div');
+                box.id = 'lv-ffhg-box';
+                box.className = 'bg-gray-50 dark:bg-gray-800 p-4 rounded-lg mt-4';
+                box.innerHTML = `<h3 class="font-bold mb-2">🔢 Numéros de match FFHG — saison en cours</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Tous les matchs de la saison avec leur numéro officiel. En orange = sans numéro : tape le numéro et enregistre, le live et le collecteur s’y retrouveront. Le rattachement automatique fait déjà la majorité du travail ; complète ici ce qu’il a raté.</p>
+                    <div class="flex items-center gap-2 flex-wrap mb-2">
+                        <button id="btn-lv-ffhg-load" class="btn-primary py-2 px-4 rounded text-sm font-bold">🔢 Charger les matchs</button>
+                        <button id="btn-lv-ffhg-scan" class="bg-gray-200 dark:bg-gray-700 py-2 px-3 rounded text-xs font-bold">🤖 Rattacher automatiquement</button>
+                        <input id="lv-ffhg-search" class="text-xs border rounded px-2 py-1 dark:bg-gray-900 dark:border-gray-600" placeholder="Filtrer par équipe…">
+                        <label class="text-xs flex items-center gap-1"><input type="checkbox" id="lv-ffhg-miss"> sans numéro seulement</label>
+                        <span id="lv-ffhg-status" class="text-xs text-gray-500 dark:text-gray-400"></span>
+                    </div>
+                    <div id="lv-ffhg-list" class="flex flex-col gap-1"></div>`;
+                host.appendChild(box);
+                let cache = null;
+                const hasNum = m => m.ffhgId != null && String(m.ffhgId) !== '';
+                const rowHtml = (m, mi) => {
+                    const ok = hasNum(m);
+                    const score = (m.scoreHome != null && m.scoreAway != null) ? m.scoreHome + '–' + m.scoreAway : '—';
+                    return '<div class="lv-ffhg-row flex items-center gap-2 text-xs ' + (ok ? 'bg-white dark:bg-gray-900' : 'bg-orange-50 dark:bg-orange-900/20') + ' rounded px-2 py-1" data-mi="' + mi + '">'
+                        + '<span class="w-24 shrink-0 opacity-70">' + xmlEsc(String(m.date || '')) + '</span>'
+                        + '<span class="min-w-0 flex-1 truncate font-bold">' + xmlEsc(m.homeTeam || '?') + ' <span class="opacity-60 font-normal">' + score + '</span> ' + xmlEsc(m.awayTeam || '?') + '</span>'
+                        + (ok ? '<span class="shrink-0 text-green-600 font-bold">n° ' + xmlEsc(String(m.ffhgId)) + '</span>'
+                              : '<span class="shrink-0 flex items-center gap-1"><input class="lv-ffhg-inp w-20 text-xs border rounded px-1 py-0.5 dark:bg-gray-800 dark:border-gray-600" placeholder="n° ?" inputmode="numeric">'
+                                + '<button class="lv-ffhg-save shrink-0 bg-green-600 hover:bg-green-700 text-white font-bold px-2 py-0.5 rounded">OK</button></span>')
+                        + '</div>';
+                };
+                const render = () => {
+                    const list = box.querySelector('#lv-ffhg-list');
+                    const status = box.querySelector('#lv-ffhg-status');
+                    if (!cache) { list.innerHTML = ''; return; }
+                    const q = normalize(box.querySelector('#lv-ffhg-search').value || '');
+                    const missOnly = box.querySelector('#lv-ffhg-miss').checked;
+                    const rows = cache.filter(m => {
+                        if (missOnly && hasNum(m)) return false;
+                        if (q && !(normalize(m.homeTeam || '').includes(q) || normalize(m.awayTeam || '').includes(q))) return false;
+                        return true;
+                    });
+                    const missN = cache.filter(m => !hasNum(m)).length;
+                    status.innerHTML = cache.length + ' match(s) · <b class="' + (missN ? 'text-orange-500' : 'text-green-600') + '">' + missN + ' sans numéro</b>';
+                    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<div class="text-xs opacity-60">Aucun match pour ce filtre.</div>';
+                    list.querySelectorAll('.lv-ffhg-save').forEach(b => {
+                        b.onclick = async () => {
+                            const row = b.closest('.lv-ffhg-row');
+                            const inp = row.querySelector('.lv-ffhg-inp');
+                            const val = String(inp.value || '').trim();
+                            if (!/^\d{1,6}$/.test(val)) { appAlert('Tape un numéro de match (chiffres seulement), par ex. 1042.'); return; }
+                            const m = rows[Number(row.getAttribute('data-mi'))];
+                            if (!m) return;
+                            b.disabled = true;
+                            try {
+                                await setDoc(doc(db, `${basePath}/calendar/${m.id}`), { ffhgId: val }, { merge: true });
+                                m.ffhgId = val;
+                                render();
+                            } catch (e) { b.disabled = false; appAlert('Enregistrement impossible : ' + (e && e.message ? e.message : e)); }
+                        };
+                    });
+                };
+                box.querySelector('#btn-lv-ffhg-load').onclick = () => {
+                    cache = (allMatches || []).filter(m => m && m.season === activeSeason && (!m.type || m.type === 'Saison') && m.homeTeam && m.awayTeam)
+                        .sort((a, b) => (lvParseFrDate(a.date) || 9e15) - (lvParseFrDate(b.date) || 9e15));
+                    render();
+                };
+                box.querySelector('#lv-ffhg-search').oninput = render;
+                box.querySelector('#lv-ffhg-miss').onchange = render;
+                box.querySelector('#btn-lv-ffhg-scan').onclick = async () => {
+                    const status = box.querySelector('#lv-ffhg-status');
+                    if (typeof adminCanEdit === 'function' && !adminCanEdit()) { appAlert('🔒 Réservé à l’Admin déverrouillé.'); return; }
+                    if (typeof window.ffhgSeasonRows !== 'function') { appAlert('Flux FFHG indisponible (module de démarrage non à jour ?).'); return; }
+                    status.textContent = 'Lecture du calendrier officiel FFHG…';
+                    let rows = [];
+                    try { rows = await window.ffhgSeasonRows() || []; } catch (e) {}
+                    if (!rows.length) { status.textContent = ''; appAlert('Calendrier FFHG injoignable.\n\nLance d’abord « 🔄 Récupérer les résultats FFHG » (Admin → Diagnostic), puis réessaie.'); return; }
+                    const nm = s => normalize(s || '');
+                    const pair = (x, y) => !!(x && y && (x.includes(y) || y.includes(x)));
+                    const cands = (allMatches || []).filter(m => m && m.season === activeSeason && (!m.type || m.type === 'Saison') && m.homeTeam && m.awayTeam && !hasNum(m));
+                    let attached = 0;
+                    const missed = [];
+                    for (const m of cands) {
+                        const md = lvParseFrDate(m.date);
+                        const mh = nm(m.homeTeam), ma = nm(m.awayTeam);
+                        const hit = rows.find(r => {
+                            const rd = lvParseFrDate(r.date);
+                            if (!rd || !md || Math.abs(rd - md) > 2 * 864e5) return false;
+                            const direct = (pair(mh, nm(r.home)) || pair(mh, nm(r.homeFull))) && (pair(ma, nm(r.away)) || pair(ma, nm(r.awayFull)));
+                            const swap = (pair(mh, nm(r.away)) || pair(mh, nm(r.awayFull))) && (pair(ma, nm(r.home)) || pair(ma, nm(r.homeFull)));
+                            return direct || swap;
+                        });
+                        if (hit) {
+                            try { await setDoc(doc(db, `${basePath}/calendar/${m.id}`), { ffhgId: hit.id }, { merge: true }); } catch (e) { continue; }
+                            m.ffhgId = hit.id; attached++;
+                        } else if (missed.length < 15) missed.push((m.homeTeam || '?') + ' – ' + (m.awayTeam || '?'));
+                    }
+                    render();
+                    status.textContent = attached + ' numéro(s) rattaché(s) automatiquement.';
+                    if (cands.length - attached > 0) {
+                        appAlert('🤖 Rattachement automatique terminé : ' + attached + ' numéro(s) trouvé(s) sur ' + cands.length + ' match(s) sans numéro.'
+                            + (cands.length - attached ? '\n\nPour les ' + (cands.length - attached) + ' restant(s) (équipes ou date trop différentes côté officiel), complète à la main dans la liste ci-dessous.'
+                            + (missed.length ? '\n\nPar exemple :\n• ' + missed.slice(0, 8).join('\n• ') : '') : ''));
+                    }
+                };
+            } catch (e) {}
+        }
+
         // Injection différée : la liste des matchs doit être en base avant de remplir le sélecteur
         setTimeout(() => { try { lvInjectMatchExtractor(); } catch (e) {} }, 2500);
         setTimeout(() => { try { lvInjectLiveRepair(); } catch (e) {} }, 2600);
+        setTimeout(() => { try { lvInjectLiveManager(); } catch (e) {} }, 2700);
+        setTimeout(() => { try { lvInjectFfhgNumbers(); } catch (e) {} }, 2800);
