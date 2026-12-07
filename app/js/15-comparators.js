@@ -402,7 +402,10 @@
                 // ---- 3) Tirs et buts par tier (déroulés archivés de la saison) ----
                 let tiers = null, nRep = 0;
                 try {
-                    const reps = (await dbFetchCol('live-reports')).map(d => d.data || {})
+                    // v2.33 : source = lvLiveReportsClean (module 22) — un rapport par match, événements
+                    // dédoublonnés. Avant, les doublons gonflaient tirs et buts par tier (« 282 buts / 1422 tirs
+                    // en T1 ») et fausaient les radars.
+                    const reps = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => Object.assign({}, d.data, { _id: d.id })))
                         .filter(r => r && Array.isArray(r.events))
                         .filter(r => !r.season || String(r.season) === String(activeSeason))
                         .filter(r => _vsNm(r.homeTeam) === nmA || _vsNm(r.homeTeam) === nmB || _vsNm(r.awayTeam) === nmA || _vsNm(r.awayTeam) === nmB);
@@ -458,11 +461,33 @@
                 try {
                     const played = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m));
                     if (played.length >= 3) {
-                        const model = buildPoolModel(played);
                         const upNext = allMatches.filter(m => m.season === activeSeason && !isMatchFinished(m) && pair(m)).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
                         const target = upNext || h2h[h2h.length - 1];
                         if (target) {
-                            const p = predictMatch(model, target.homeTeam, target.awayTeam, new Date(target.date).getTime());
+                            // v2.33 : UN SEUL verdict — le pronostic OFFICIEL du site (celui du calendrier, gelé
+                            // par journée). Avant, le dossier VS recalculait avec tous les matchs joués à
+                            // l'instant → deux prévisions différentes pour le même match. Même modèle, même
+                            // photo dans le temps : la référence reste le pronostic gelé avant match.
+                            let pHv = null, pAv = null, absNv = null;
+                            try {
+                                const gkF = seasonHasPoules(activeSeason) ? (target.poule || 'B').toUpperCase() : '';
+                                const fcF = getForecast(activeSeason);
+                                const grpF = fcF && fcF.groups ? fcF.groups[gkF] : null;
+                                const pF = grpF && grpF.preds ? grpF.preds.find(x => x.match && (x.match.id === target.id || (x.match.date === target.date && x.match.homeTeam === target.homeTeam && x.match.awayTeam === target.awayTeam))) : null;
+                                if (pF) { pHv = Number(pF.pHomeWin) || 0; pAv = Number(pF.pAwayWin) || 0; lamH = Number(pF.lamH) || 0; lamA = Number(pF.lamA) || 0; absNv = pF.absN != null ? pF.absN : null; }
+                            } catch (e) {}
+                            // Buts attendus / +5,5 / BTTS : estimations AVANT-match (données d'avant la rencontre),
+                            // seulement si la prédiction gelée n'en contient pas déjà.
+                            let lamH = null, lamA = null;
+                            if (lamH == null) try {
+                                const t0F = new Date(target.date).getTime();
+                                const inPouleF = seasonHasPoules(activeSeason) ? (x) => (x.poule || 'B').toUpperCase() === (target.poule || 'B').toUpperCase() : () => true;
+                                const priorF = (allMatches || []).filter(x => x && x.season === activeSeason && (!x.type || x.type === 'Saison') && isMatchFinished(x) && new Date(x.date).getTime() < t0F && inPouleF(x));
+                                if (priorF.length >= 3) { const pF2 = predictMatch(buildPoolModel(priorF), target.homeTeam, target.awayTeam, t0F); lamH = pF2.lamH; lamA = pF2.lamA; if (pHv == null) { pHv = pF2.pHomeWin || 0; pAv = pF2.pAwayWin || 0; } absNv = pF2.absN != null ? pF2.absN : null; }
+                            } catch (e) {}
+                            // Repli final (modèle complet à jour) si l'approche avant-match n'a rien donné
+                            if (pHv == null) { const pFb = predictMatch(buildPoolModel(played), target.homeTeam, target.awayTeam, new Date(target.date).getTime()); pHv = pFb.pHomeWin || 0; pAv = pFb.pAwayWin || 0; lamH = lamH == null ? pFb.lamH : lamH; lamA = lamA == null ? pFb.lamA : lamA; absNv = pFb.absN != null ? pFb.absN : null; }
+                            const p = { pHomeWin: pHv, pAwayWin: pAv, lamH: lamH || 0, lamA: lamA || 0, absN: absNv };
                             const fc = getForecast(activeSeason);
                             const rel = (fc && fc.reliability != null) ? Math.round(fc.reliability * 100) : null;
                             const pH = Math.round((p.pHomeWin || 0) * 100), pAw = Math.round((p.pAwayWin || 0) * 100);
