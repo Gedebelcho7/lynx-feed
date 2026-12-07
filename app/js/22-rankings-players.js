@@ -258,16 +258,21 @@
             const docs = ((await dbFetchCol('live-reports')) || []).filter(d => d && d.data && Array.isArray(d.data.events));
             const pairOf = (rep) => [normalize(rep.homeTeam || ''), normalize(rep.awayTeam || '')].sort().join('|');
             const sameMatch = (a, b) => {
-                if (a.rep.ffhgId && b.rep.ffhgId) return String(a.rep.ffhgId) === String(b.rep.ffhgId);
-                if (pairOf(a.rep) !== pairOf(b.rep)) return false;
-                const da = lvLiveRepDate(a.rep), db2 = lvLiveRepDate(b.rep);
+                const ra = a && a.rep || {}, rb = b && b.rep || {};
+                if (ra.ffhgId && rb.ffhgId) return String(ra.ffhgId) === String(rb.ffhgId);
+                if (pairOf(ra) !== pairOf(rb)) return false;
+                const da = lvLiveRepDate(ra), db2 = lvLiveRepDate(rb);
                 return !da || !db2 || da === db2;
             };
             const clusters = [];
             docs.forEach(d => {
-                const cl = clusters.find(c => c.some(x => sameMatch(x, d)));
-                if (cl) cl.push({ id: d.id, rep: d.data });
-                else clusters.push([{ id: d.id, rep: d.data }]);
+                // v2.33b : on passe TOUJOURS un objet {id, rep} à sameMatch — avant, le document brut
+                // (forme {id, data}) était comparé tel quel et sameMatch lisait .rep d'undefined →
+                // plantage « reading 'ffhgId' » dès le 2e rapport, qui vidait TOUTES les stats du site.
+                const item = { id: d.id, rep: d.data };
+                const cl = clusters.find(c => c.some(x => sameMatch(x, item)));
+                if (cl) cl.push(item);
+                else clusters.push([item]);
             });
             const kept = [];
             clusters.forEach(cl => {
