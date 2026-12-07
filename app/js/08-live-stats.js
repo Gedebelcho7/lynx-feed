@@ -33,12 +33,15 @@
         });
         let _sstatsCache = { at: 0, key: '', v: null };
         function perPair2(x) { if (Array.isArray(x)) return [Number(x[0]) || 0, Number(x[1]) || 0]; const s = String(x || '').split('-'); return [Number(s[0]) || 0, Number(s[1]) || 0]; }
-        function parseScorer(detail) { // « N° 17 Ugo Giffon (assist. N° 9 Jean Test, N° 11 Autre Test) » → { g, a }
+        function parseScorer(detail) { // « N° 17 Ugo Giffon (assist. N° 9 Jean Test, N° 11 Autre Test) » → { g, a, as }
+            // v2.40 : on renvoie TOUS les assistants (as) en plus du premier (a, gardé pour compatibilité) —
+            // le top 10 officiel FFHG compte les deux assists, on ne pouvait pas coller avec un seul.
             const s = String(detail || '').replace(/\s+/g, ' ').trim();
             const noNum = (v) => String(v || '').replace(/^n\s*°?\s*\d+\s*/i, '').trim();
             const m = s.match(/^(.*?)\s*\(\s*assist\.?\s*([^)]*)\s*\)/i);
-            if (!m) return { g: noNum(s.split('(')[0]), a: '' };
-            return { g: noNum(m[1]), a: noNum(String(m[2]).split(/[,;]/)[0]) };
+            if (!m) return { g: noNum(s.split('(')[0]), a: '', as: [] };
+            const as = String(m[2]).split(/[,;]/).map(x => noNum(x.trim())).filter(Boolean);
+            return { g: noNum(m[1]), a: as[0] || '', as };
         }
         const fmtMMSS = (sec) => Math.floor(sec / 60) + ':' + String(Math.round(sec % 60)).padStart(2, '0');
         const pctOrDash = (n, d) => (d ? Math.round((n / d) * 100) + '%' : '—');
@@ -147,7 +150,11 @@
                         if (t >= 3500) { team.late++; opp.lateGa++; }
                         const sc = parseScorer(e.who);
                         if (sc.g) team.scorers[sc.g] = (team.scorers[sc.g] || 0) + 1;
-                        if (sc.a) { const dk = sc.g + ' → ' + sc.a; team.duos[dk] = (team.duos[dk] || 0) + 1; } else team.solo++;
+                        // v2.40 : tous les assistants comptent pour les duos (avant : le premier seulement)
+                        if (sc.as && sc.as.length) {
+                            const seenA = new Set();
+                            sc.as.forEach(nm2 => { if (!nm2 || normalize(nm2) === normalize(sc.g) || seenA.has(normalize(nm2))) return; seenA.add(normalize(nm2)); const dk = sc.g + ' → ' + nm2; team.duos[dk] = (team.duos[dk] || 0) + 1; });
+                        } else team.solo++;
                     } else {
                         const team = e.side === 'A' ? a : h, opp = e.side === 'A' ? h : a;
                         team.penN++; opp.ppOcc++;
@@ -317,8 +324,14 @@
                     const per = (nm) => { const k = normalize(nm); if (!k) return null; if (!team.players[k]) team.players[k] = { name: nm, g: 0, a: 0, pts: 0, seq: [] }; return team.players[k]; };
                     const pg = per(sc.g);
                     if (pg) { pg.g++; pg.pts++; pg.seq.push(dIso); }
-                    const pa = per(sc.a);
-                    if (pa) { pa.a++; pa.pts++; pa.seq.push(dIso); }
+                    // v2.40 : TOUS les assistants sont crédités (comme le top 10 officiel FFHG)
+                    const seenA = new Set();
+                    (sc.as || []).forEach(nm2 => {
+                        if (!nm2 || normalize(nm2) === normalize(sc.g) || seenA.has(normalize(nm2))) return;
+                        seenA.add(normalize(nm2));
+                        const pa = per(nm2);
+                        if (pa) { pa.a++; pa.pts++; pa.seq.push(dIso); }
+                    });
                     if (sc.g && sc.a) { const dk = sc.g + ' → ' + sc.a; team.duos[dk] = (team.duos[dk] || 0) + 1; }
                 });
             });
