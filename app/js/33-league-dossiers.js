@@ -39,6 +39,74 @@
             return m ? m[3] + '/' + m[2] + '/' + m[1] : (d || 'date ?');
         }
 
+        // ===== v2.40 : diagnostic des manquants — quels matchs terminés du calendrier n'ont pas de déroulé =====
+        function ldTs(s) {
+            const str = String(s || '');
+            let m = str.match(/(\d{4})-(\d{2})-(\d{2})/);
+            if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime();
+            m = str.match(/(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/);
+            if (m) return new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])).getTime();
+            const t = new Date(str).getTime();
+            return isFinite(t) ? t : null;
+        }
+
+        async function ldRenderMissing() {
+            const box = document.getElementById('ld-miss-panel');
+            if (!box) return;
+            box.classList.remove('hidden');
+            box.innerHTML = '<div class="bg-white dark:bg-dark-card rounded-xl shadow border border-gray-200 dark:border-gray-700 p-4 text-xs text-gray-500">Analyse des manquants…</div>';
+            try {
+                const reps = await ldLoad(true);
+                const nm = normalize;
+                const repOf = (m) => reps.find(r => {
+                    if (m.ffhgId && r.ffhgId != null && String(r.ffhgId) !== '' && String(r.ffhgId) === String(m.ffhgId)) return true;
+                    const pA = [nm(r.homeTeam || ''), nm(r.awayTeam || '')].sort().join('|');
+                    const pM = [nm(m.homeTeam || ''), nm(m.awayTeam || '')].sort().join('|');
+                    if (pA !== pM) return false;
+                    const dr = ldTs(r.date), dm = ldTs(m.date);
+                    return dr && dm && Math.abs(dr - dm) <= 2 * 864e5;
+                });
+                const fin = (allMatches || []).filter(x => x && String(x.season) === String(activeSeason) && (!x.type || x.type === 'Saison') && isMatchFinished(x) && x.homeTeam && x.awayTeam);
+                const teams = {};
+                fin.forEach(m => {
+                    [m.homeTeam, m.awayTeam].forEach(t => {
+                        const k = nm(t);
+                        if (!teams[k]) teams[k] = { name: t, tot: 0, ok: 0, miss: [] };
+                        teams[k].tot++;
+                        if (repOf(m)) teams[k].ok++; else teams[k].miss.push(m);
+                    });
+                });
+                const hors = reps.filter(r => r.ffhgId && String(r.ffhgId) !== '' && !(allMatches || []).some(x => String(x.ffhgId) === String(r.ffhgId)));
+                const teamBlocks = Object.values(teams).filter(t => t.miss.length)
+                    .sort((a, b) => b.miss.length - a.miss.length)
+                    .map(t => '<div class="border border-gray-200 dark:border-gray-700 rounded p-2">'
+                        + '<div class="text-xs font-black mb-1">' + xmlEsc(t.name) + ' <span class="font-normal text-gray-400">— ' + t.ok + '/' + t.tot + ' match(s) terminé(s) archivé(s) · ' + t.miss.length + ' manquant(s)</span></div>'
+                        + t.miss.slice(0, 14).map(m => '<div class="flex items-center justify-between gap-2 bg-gray-50 dark:bg-gray-900 rounded px-2 py-1 text-[11px]">'
+                            + '<span class="min-w-0 truncate">' + xmlEsc(String(m.date || '')) + ' · ' + xmlEsc(m.homeTeam || '?') + ' – ' + xmlEsc(m.awayTeam || '?') + ' (' + (m.scoreHome != null ? m.scoreHome + '–' + m.scoreAway : '?') + ')' + (m.ffhgId ? ' · n° ' + xmlEsc(String(m.ffhgId)) : ' · <b class="text-orange-500">sans n°</b>') + '</span>'
+                            + (m.ffhgId ? '<button data-collect="' + xmlEsc(String(m.ffhgId)) + '" class="shrink-0 bg-sky-600 hover:bg-sky-700 text-white font-bold px-2 py-0.5 rounded" title="Récupérer le déroulé de CE match depuis le flux FFHG">🎬 collecter</button>' : '')
+                            + '</div>').join('')
+                        + (t.miss.length > 14 ? '<div class="text-[10px] text-gray-400 mt-1">… et ' + (t.miss.length - 14) + ' autre(s)</div>' : '')
+                        + '</div>').join('');
+                box.innerHTML = '<div class="bg-white dark:bg-dark-card rounded-xl shadow border border-gray-200 dark:border-gray-700 p-4 space-y-2">'
+                    + '<div class="flex items-center justify-between gap-2"><div class="text-sm font-black">🩹 Manquants par équipe — matchs terminés au calendrier sans déroulé archivé</div><button id="ld-miss-close" class="text-xs font-bold px-2 py-1 rounded bg-gray-200 dark:bg-gray-700">Fermer</button></div>'
+                    + (hors.length ? '<div class="text-[11px] text-amber-600 dark:text-amber-400">ℹ️ ' + hors.length + ' déroulé(s) archivé(s) HORS calendrier de la saison (autre poule de la compétition côté FFHG, ou match hors championnat) : normal — ils nourrissent les stats de la ligue mais ne correspondent à aucune ligne de ton calendrier.</div>' : '')
+                    + (teamBlocks || (fin.length ? '<div class="text-xs text-green-600">🎉 Rien à signaler : tous les matchs terminés du calendrier ont leur déroulé archivé.</div>' : '<div class="text-xs text-gray-500">Aucun match terminé au calendrier pour cette saison.</div>'))
+                    + '</div>';
+                const cl = box.querySelector('#ld-miss-close');
+                if (cl) cl.onclick = () => box.classList.add('hidden');
+                box.querySelectorAll('[data-collect]').forEach(b => {
+                    b.onclick = async () => {
+                        b.disabled = true; b.textContent = '⏳';
+                        try { if (typeof leagueScoutCollectOne === 'function') await leagueScoutCollectOne(b.getAttribute('data-collect')); else appAlert('Collecteur (module 32) non chargé sur cette page.'); } catch (e) {}
+                        await ldRenderMissing();
+                        ldRenderAll(true);
+                    };
+                });
+            } catch (e) {
+                box.innerHTML = '<div class="bg-white dark:bg-dark-card rounded-xl shadow p-4 text-xs text-red-500">❌ Analyse impossible : ' + xmlEsc(String((e && e.message) || e)) + '</div>';
+            }
+        }
+
         function ldBadge(rep) {
             const h = rep.homeTeam || '', a = rep.awayTeam || '';
             const sh = Number(rep.scoreHome), sa = Number(rep.scoreAway);
@@ -175,6 +243,7 @@
                 + '<span class="text-[11px] text-gray-400 font-mono w-20">' + ldDateTxt(rep) + '</span>'
                 + '<span class="text-sm font-bold">' + xmlEsc(h) + ' <span class="text-lynx-red text-base mx-1">' + score + '</span> ' + xmlEsc(a) + '</span>'
                 + ldBadge(rep)
+                + (rep.ffhgId && !(allMatches || []).some(x => String(x.ffhgId) === String(rep.ffhgId)) ? ' <span class="text-[10px] font-bold text-amber-600 dark:text-amber-400" title="Ce n° FFHG n’existe pas dans le calendrier de la saison : autre poule de la compétition ou match hors championnat.">🏷️ hors calendrier</span>' : '')
                 + (adm && rep._id ? '<span class="ml-auto flex items-center gap-1 shrink-0">'
                     + '<button class="ld-act-edit text-sm px-1 hover:scale-110 transition" data-id="' + xmlEsc(rep._id) + '" title="Modifier (date, équipes, score)">✏️</button>'
                     + '<button class="ld-act-del text-sm px-1 hover:scale-110 transition" data-id="' + xmlEsc(rep._id) + '" title="Supprimer ce rapport">🗑</button></span>' : '')
@@ -390,9 +459,11 @@
                 + '<h2 class="text-2xl md:text-3xl font-black">📁 Dossiers <span class="text-lynx-red">— Résumés & Équipes</span></h2>'
                 + '<div class="flex gap-2">'
                 + '<button id="ld-collect" class="bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition" title="Récupère les déroulés manquants de toute la ligue (même bouton que dans l\'Admin)"><i class="fa-solid fa-download mr-1"></i>Collecter les manquants</button>'
+                + '<button id="ld-miss-btn" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-3 py-2 rounded-lg transition" title="Liste des matchs terminés au calendrier sans déroulé archivé, équipe par équipe — collecte ciblée possible match par match">🩹 Manquants</button>'
                 + '<button id="ld-refresh" class="bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-200 text-xs font-bold px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 transition"><i class="fa-solid fa-rotate mr-1"></i>Actualiser</button>'
                 + '</div></div>'
                 + '<div id="ld-stats" class="text-xs text-gray-500 dark:text-gray-400 mb-3">Chargement de la base…</div>'
+                + '<div id="ld-miss-panel" class="hidden mb-4"></div>'
                 + '<div class="flex gap-2 mb-4"><button id="ld-tab-matchs" class="px-4 py-2 rounded-lg text-sm font-bold">📄 Matchs archivés</button>'
                 + '<button id="ld-tab-equipes" class="px-4 py-2 rounded-lg text-sm font-bold">🏒 Équipes</button></div>'
                 + '<div id="ld-content"></div>';
@@ -411,6 +482,14 @@
             const sel2 = document.getElementById('mobile-nav-select');
             if (sel2) sel2.addEventListener('change', (e) => { if (e.target.value === 'league-dossiers') ldSwitch(); });
             document.getElementById('ld-refresh').onclick = () => ldRenderAll(true);
+            // v2.40 : panneau des manquants (par équipe, avec collecte ciblée par match)
+            const mb = document.getElementById('ld-miss-btn');
+            if (mb) mb.onclick = () => {
+                const p = document.getElementById('ld-miss-panel');
+                if (!p) return;
+                if (p.classList.contains('hidden')) ldRenderMissing();
+                else p.classList.add('hidden');
+            };
             // v2.38 : délégation des clics édition/suppression — un seul écouteur, survit aux re-rendus
             document.getElementById('ld-content').addEventListener('click', (e) => {
                 const t = e.target;
