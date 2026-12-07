@@ -41,6 +41,52 @@
             return 'ok';
         }
 
+        // ===== v2.40 : collecte ciblée d'UN match (bouton 🎬 des listes de manquants) =====
+        // Utilise la même mécanique que le grand scan (flux officiel → déroulé → archivage), mais pour un
+        // seul numéro FFHG : utile quand le scan global laisse traîner un match (flux saturés, pas marqué
+        // terminé côté FFHG…). Jamais de doublon : l'identité du rapport est reconnue en base.
+        async function leagueScoutCollectOne(ffhgId) {
+            if (leagueScoutRunning) { appAlert('Le collecteur global tourne déjà — attends la fin ou arrête-le avant une collecte ciblée.'); return; }
+            if (typeof window.liveFetchText !== 'function' || typeof window.ffhgSeasonRows !== 'function') { appAlert('Briques du module de démarrage absentes : recharge la page puis réessaie.'); return; }
+            let rows = [];
+            try { rows = await window.ffhgSeasonRows() || []; } catch (e) {}
+            const r = rows.find(x => x && String(x.id) === String(ffhgId));
+            if (!r) { appAlert('Numéro ' + ffhgId + ' introuvable dans la liste officielle FFHG.\n\nRelance « 🔄 Récupérer les résultats FFHG » (Admin → Diagnostic) pour rafraîchir la liste, puis réessaie.'); return; }
+            leagueScoutRunning = true;
+            try {
+                const have = new Set((await dbFetchCol('live-reports')).map(d => d.id));
+                let o = null;
+                try { o = await leagueScoutTryMatch({ ...r, forceDone: true }, have); } catch (e) { o = 'flux'; }
+                if ((o === 'flux' || o === 'save') && !leagueScoutStop) {
+                    await new Promise(res => setTimeout(res, 3000)); // les relais CORS tournent : un 2e essai passe souvent
+                    try { o = await leagueScoutTryMatch({ ...r, forceDone: true }, have); } catch (e) { o = 'flux'; }
+                }
+                if (o === 'ok') {
+                    let doneMap = {}; try { doneMap = JSON.parse(localStorage.getItem('lynx_ffhg_retro_done') || '{}') || {}; } catch (e) { doneMap = {}; }
+                    doneMap[String(ffhgId)] = 1;
+                    try { localStorage.setItem('lynx_ffhg_retro_done', JSON.stringify(doneMap)); } catch (e) {}
+                    try { _pstatsCache = { t: 0, v: null }; } catch (e) {}
+                    try { _stCache = { t: 0, v: null }; } catch (e) {}
+                    try { _sstatsCache.at = 0; _sstatsCache.pl = null; } catch (e) {}
+                    try { loadLiveReportIds(); } catch (e) {}
+                }
+                const labels = {
+                    ok: '✅ Déroulé récupéré et archivé !',
+                    deja: 'ℹ️ Déjà en base : rien à faire.',
+                    flux: '❌ Flux FFHG illisible (relais CORS saturés ou site injoignable) — réessaie dans quelques minutes.',
+                    deroule: '⚠️ Le flux ne contient aucun événement exploitable : FFHG n’a pas de déroulé pour ce match.',
+                    pasfini: '⚠️ Le match n’est pas marqué terminé côté FFHG (et aucun score officiel en base).',
+                    save: '❌ Écriture en base refusée — vérifie la connexion puis réessaie.',
+                    stop: '⏸ Interrompu.'
+                };
+                appAlert((labels[o] || 'Résultat : ' + o) + '\n\nMatch n° ' + ffhgId);
+            } catch (e) {
+                appAlert('❌ Collecte ciblée : ' + (e && e.message ? e.message : e));
+            } finally {
+                leagueScoutRunning = false;
+            }
+        }
+
         async function leagueScoutRun(ev) {
             if (leagueScoutRunning) { leagueScoutStop = true; return; } // 2e clic = demande d'arrêt
             if (!db || fbLoadFailed) { appAlert('Base de données injoignable : collecte impossible.'); return; }
