@@ -158,7 +158,9 @@
         let _stCache = { t: 0, v: null };
         async function specialTeamsSeason() {
             if (_stCache.v && Date.now() - _stCache.t < 5 * 60 * 1000) return _stCache.v;
-            const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && (!r.season || String(r.season) === String(activeSeason)));
+            // v2.33 : source = lvLiveReportsClean (module 22) — un rapport par match, événements dédoublonnés.
+            const reps = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => Object.assign({}, d.data, { _id: d.id })))
+                .filter(r => r && Array.isArray(r.events) && (!r.season || String(r.season) === String(activeSeason)));
             let ppChances = 0, ppGoals = 0, pkChances = 0, pkGa = 0, shGoals = 0;
             reps.forEach(rep => {
                 const lx = normalize(rep.homeTeam || '').includes('valence') ? 'H' : (normalize(rep.awayTeam || '').includes('valence') ? 'A' : null);
@@ -207,7 +209,9 @@
         // v2.16 : joueurs Lynx en forme (points sur les 3 derniers matchs suivis en direct)
         async function hotLynxPlayers(n) {
             const cleanName = (s) => String(s || '').replace(/^assist\.?\s*/i, '').replace(/^N°\s*\d+\s*/i, '').trim();
-            const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && r.date && (!r.season || String(r.season) === String(activeSeason))).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3);
+            // v2.33 : source = lvLiveReportsClean — les 3 derniers matchs sont 3 matchs distincts, pas des doublons.
+            const reps = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => Object.assign({}, d.data, { _id: d.id })))
+                .filter(r => r && Array.isArray(r.events) && r.date && (!r.season || String(r.season) === String(activeSeason))).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 3);
             const map = new Map();
             reps.forEach(rep => {
                 const lx = normalize(rep.homeTeam || '').includes('valence') ? 'H' : (normalize(rep.awayTeam || '').includes('valence') ? 'A' : null);
