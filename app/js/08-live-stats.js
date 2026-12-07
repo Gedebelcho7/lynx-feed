@@ -403,13 +403,26 @@
                 const cv = document.getElementById('comp-radar');
                 if (cv && A && B) {
                     const formPts = (t) => (t ? t.form.slice(-5).reduce((s, v) => s + (String(v)[0] === 'V' ? 3 : (String(v)[0] === 'N' ? 1 : 0)), 0) : 0);
+                    // v2.33c : repli CALENDRIER — une équipe jamais suivie en direct (rep = 0) ressortait vide sur
+                    // tous les axes. Attaque, défense et forme sont calculables depuis les résultats officiels ;
+                    // seuls PP/PK/Discipline exigent des déroulés live (0 si absents, c'est indiqué).
+                    const calStats = (nm) => {
+                        const isT = (m) => normalize(m.homeTeam || '') === nm || normalize(m.awayTeam || '') === nm;
+                        const ms = (allMatches || []).filter(m => m && m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m) && isT(m)).sort((a, b) => new Date(a.date) - new Date(b.date));
+                        let gf = 0, ga = 0; const form = [];
+                        ms.forEach(m => { const home = normalize(m.homeTeam || '') === nm; const my = Number(home ? m.scoreHome : m.scoreAway) || 0, op = Number(home ? m.scoreAway : m.scoreHome) || 0; gf += my; ga += op; form.push(my > op ? 'V' : (my === op ? 'N' : 'D')); });
+                        return { mj: ms.length, gf, ga, form };
+                    };
+                    const cA = calStats(normalize(tA || '')), cB = calStats(normalize(tB || ''));
+                    const gfm = (t, c) => (t && t.mj ? t.gf / t.mj : (c.mj ? c.gf / c.mj : 0));
+                    const dfm = (t, c) => (t && t.mj ? Math.max(0, 5 - t.ga / t.mj) : (c.mj ? Math.max(0, 5 - c.ga / c.mj) : 0));
                     const axes = [
-                        ['Attaque', A.mj ? A.gf / A.mj : 0, B.mj ? B.gf / B.mj : 0, 5],
-                        ['Défense', A.mj ? Math.max(0, 5 - A.ga / A.mj) : 0, B.mj ? Math.max(0, 5 - B.ga / B.mj) : 0, 5],
+                        ['Attaque', gfm(A, cA), gfm(B, cB), 5],
+                        ['Défense', dfm(A, cA), dfm(B, cB), 5],
                         ['PP', A.ppOcc ? A.supG / A.ppOcc : 0, B.ppOcc ? B.supG / B.ppOcc : 0, 0.3],
                         ['PK', A.penN ? 1 - A.infGa / A.penN : 0, B.penN ? 1 - B.infGa / B.penN : 0, 1],
                         ['Discipline', A.rep && A.penN ? Math.max(0, 1 - (A.penMin / A.rep) / 20) : 0, B.rep && B.penN ? Math.max(0, 1 - (B.penMin / B.rep) / 20) : 0, 1],
-                        ['Forme', formPts(A), formPts(B), 15]
+                        ['Forme', formPts(A) || cA.form.slice(-5).reduce((s, v) => s + (v === 'V' ? 3 : (v === 'N' ? 1 : 0)), 0), formPts(B) || cB.form.slice(-5).reduce((s, v) => s + (v === 'V' ? 3 : (v === 'N' ? 1 : 0)), 0), 15]
                     ];
                     const ctx = cv.getContext('2d'); const W = cv.width, H = cv.height, cx = W / 2, cy = H / 2 + 8, R = Math.min(W, H) / 2 - 36;
                     const dark = document.documentElement.classList.contains('dark');
