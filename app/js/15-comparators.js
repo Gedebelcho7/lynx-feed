@@ -488,6 +488,12 @@
                             // Repli final (modèle complet à jour) si l'approche avant-match n'a rien donné
                             if (pHv == null) { const pFb = predictMatch(buildPoolModel(played), target.homeTeam, target.awayTeam, new Date(target.date).getTime()); pHv = pFb.pHomeWin || 0; pAv = pFb.pAwayWin || 0; lamH = lamH == null ? pFb.lamH : lamH; lamA = lamA == null ? pFb.lamA : lamA; absNv = pFb.absN != null ? pFb.absN : null; }
                             const p = { pHomeWin: pHv, pAwayWin: pAv, lamH: lamH || 0, lamA: lamA || 0, absN: absNv };
+                            // v2.33d : « Score le + probable » aligné sur le calendrier. On prend l'expScore du prono
+                            // GELÉ (même source que le badge 🔮), sinon celui des replis avant-match, sinon on retombe
+                            // sur les buts attendus arrondis (l'ancien affichage, qui divergeait du calendrier).
+                            let expSv = null;
+                            if (pF && pF.expScore) expSv = pF.expScore;
+                            else try { expSv = predictMatch(buildPoolModel(played), target.homeTeam, target.awayTeam, new Date(target.date).getTime()).expScore; } catch (e2) {}
                             const fc = getForecast(activeSeason);
                             const rel = (fc && fc.reliability != null) ? Math.round(fc.reliability * 100) : null;
                             const pH = Math.round((p.pHomeWin || 0) * 100), pAw = Math.round((p.pAwayWin || 0) * 100);
@@ -509,7 +515,7 @@
                                 </div>
                                 <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-center text-xs">
                                     <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Vainqueur le + probable</div><div class="font-black ${fav ? 'text-emerald-400' : 'text-red-300'} truncate">${xmlEsc(fav ? (target.homeTeam || '') : (target.awayTeam || ''))} ${Math.max(pH, pAw)} %</div></div>
-                                    <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Score le + probable</div><div class="font-black tabular-nums">${Math.round(p.lamH || 0)}–${Math.round(p.lamA || 0)}</div></div>
+                                    <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Score le + probable</div><div class="font-black tabular-nums">${(expSv && expSv[0] != null) ? `${expSv[0]}–${expSv[1]}` : `${Math.round(p.lamH || 0)}–${Math.round(p.lamA || 0)}`}</div></div>
                                     <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Buts attendus</div><div class="font-black tabular-nums">${lamT.toFixed(1).replace('.', ',')}</div></div>
                                     <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Fiabilité (backtest)</div><div class="font-black">${rel != null ? rel + ' %' : '—'}</div></div>
                                 </div>
