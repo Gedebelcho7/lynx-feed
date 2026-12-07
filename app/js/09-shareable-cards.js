@@ -139,10 +139,10 @@
             ctx.fillStyle = '#D90429'; ctx.fillRect(0, 0, VC_W, 10); ctx.fillRect(0, H - 10, VC_W, 10);
         };
         const vcRender = async (build) => {
-            const tmp = document.createElement('canvas'); tmp.width = VC_W; tmp.height = 3000;
+            const tmp = document.createElement('canvas'); tmp.width = VC_W; tmp.height = 4200;
             const ctx = tmp.getContext('2d');
             const yEnd = await build(ctx);
-            const H = Math.max(1000, Math.min(3000, Math.round(yEnd + 60)));
+            const H = Math.max(1000, Math.min(4200, Math.round(yEnd + 60)));
             const cv = document.createElement('canvas'); cv.width = VC_W; cv.height = H;
             const ctx2 = cv.getContext('2d');
             vcBg(ctx2, H);
@@ -307,6 +307,17 @@
                 const idxOf = (t) => rank.findIndex(r => normalize(r.team) === normalize(t));
                 const posOf = (t) => { const i = idxOf(t); return i >= 0 ? (i + 1) + 'ᵉ · ' + (rank[i].pts || 0) + ' pts' : '—'; };
                 const p = played.length >= 3 ? predictMatch(buildPoolModel(played), hN, aN, new Date(m.date).getTime()) : null;
+                // v2.34 : « Score le plus probable » = celui du prono GELÉ du calendrier (même source que le badge 🔮),
+                // plus aucune divergence entre la carte et le calendrier. Repli : modèle avant-match, puis buts attendus.
+                let expS = null;
+                try {
+                    const gkF = seasonHasPoules(activeSeason) ? (m.poule || 'B').toUpperCase() : '';
+                    const fcF = getForecast(activeSeason);
+                    const grpF = fcF && fcF.groups ? fcF.groups[gkF] : null;
+                    const pF = grpF && grpF.preds ? grpF.preds.find(x => x.match && (x.match.id === m.id || (x.match.date === m.date && normalize(x.match.homeTeam) === normalize(hN) && normalize(x.match.awayTeam) === normalize(aN)))) : null;
+                    if (pF && pF.expScore) expS = pF.expScore;
+                    else if (played.length >= 3) expS = predictMatch(buildPoolModel(played), hN, aN, new Date(m.date).getTime()).expScore;
+                } catch (e) { expS = null; }
                 const fc = getForecast(activeSeason);
                 const rel = (fc && fc.reliability != null) ? Math.round(fc.reliability * 100) : null;
                 const stOf = (t) => (S.teams || []).find(x => normalize(x.name) === normalize(t)) || null;
@@ -316,6 +327,91 @@
                 const gkOf = (t) => (leagueGoalies || []).filter(q => q && String(q.season) === String(activeSeason) && normalize(q.team) === normalize(t)).sort((a, b) => (Number(b.mj) || 0) - (Number(a.mj) || 0))[0] || null;
                 const topL = (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0))[0] || null;
                 const num = (v) => { const x = Number(v); return isFinite(x) ? x : null; };
+                // ---- v2.34 : données des nouvelles sections (radar, bilan, adversaires communs, top 10, enjeux) ----
+                const nrm = (t) => normalize(t);
+                const bilOf = (t) => {
+                    let v = 0, vp = 0, nul = 0, dp = 0, df = 0, bp = 0, bc = 0, hv = 0, hn = 0, hd = 0, av = 0, an = 0, ad = 0;
+                    played.forEach(x => {
+                        const mh = nrm(x.homeTeam) === nrm(t), mo = nrm(x.awayTeam) === nrm(t);
+                        if (!mh && !mo) return;
+                        const s = Number(mh ? x.scoreHome : x.scoreAway) || 0, o = Number(mh ? x.scoreAway : x.scoreHome) || 0;
+                        bp += s; bc += o;
+                        if (s > o) { if (x.isProl) vp++; else v++; if (mh) hv++; else av++; }
+                        else if (s < o) { if (x.isProl) dp++; else df++; if (mh) hd++; else ad++; }
+                        else { nul++; if (mh) hn++; else an++; }
+                    });
+                    return { v, vp, nul, dp, df, bp, bc, hv, hn, hd, av, an, ad, pts: v * 3 + vp * 2 + nul + dp, mj: v + vp + nul + dp + df };
+                };
+                const bilH = bilOf(hN), bilA = bilOf(aN);
+                const form5Pts = (t) => {
+                    const ms = played.filter(x => nrm(x.homeTeam) === nrm(t) || nrm(x.awayTeam) === nrm(t)).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
+                    let p = 0; ms.forEach(x => { const me = nrm(x.homeTeam) === nrm(t); const s = Number(me ? x.scoreHome : x.scoreAway) || 0, o = Number(me ? x.scoreAway : x.scoreHome) || 0; p += s > o ? (x.isProl ? 2 : 3) : (s < o ? (x.isProl ? 1 : 0) : 1); });
+                    return { p, n: ms.length };
+                };
+                const streakOf = (t) => {
+                    const ms = played.filter(x => nrm(x.homeTeam) === nrm(t) || nrm(x.awayTeam) === nrm(t)).sort((a, b) => new Date(b.date) - new Date(a.date));
+                    if (!ms.length) return null;
+                    const res = ms.map(x => { const me = nrm(x.homeTeam) === nrm(t); const s = Number(me ? x.scoreHome : x.scoreAway) || 0, o = Number(me ? x.scoreAway : x.scoreHome) || 0; return s > o ? 1 : (s < o ? -1 : 0); });
+                    let k = 1; while (k < res.length && res[k] === res[0]) k++;
+                    return { r: res[0], k };
+                };
+                // radar : valeur brute par axe pour une équipe, puis normalisation min-max sur TOUTE la ligue
+                const axisRaw = {
+                    att: (t) => avgOf(t, (a, b) => a || 0),
+                    def: (t) => avgOf(t, (a, b) => b || 0),
+                    form: (t) => form5Pts(t).p,
+                    pp: (t) => { const s = stOf(t); return s && s.ppOcc ? (s.supG / s.ppOcc * 100) : null; },
+                    pk: (t) => { const s = stOf(t); return s && s.penN ? ((1 - s.infGa / s.penN) * 100) : null; },
+                    disc: (t) => { const s = stOf(t); return s && s.mj ? (s.penMin / s.mj) : null; }
+                };
+                const axisKeys = ['att', 'def', 'form', 'pp', 'pk', 'disc'];
+                const axisLowerBetter = { att: false, def: true, form: false, pp: false, pk: false, disc: true };
+                const axisNorm = axisKeys.map((k) => {
+                    const vals = (rank || []).map(r => axisRaw[k](r.team)).filter(v => v != null);
+                    if (vals.length < 2) return { f: () => null };
+                    const mn = Math.min(...vals), mx = Math.max(...vals);
+                    if (mx - mn < 1e-9) return { f: () => 0.5 };
+                    const lb = axisLowerBetter[k];
+                    return { f: (v) => v == null ? null : Math.min(1, Math.max(0.12, 0.12 + 0.88 * ((lb ? mx - v : v - mn) / (mx - mn)))) };
+                });
+                const radarVals = (t) => axisKeys.map((k, i) => axisNorm[i].f(axisRaw[k](t)));
+                const radarPartial = axisKeys.some(k => axisRaw[k](hN) == null || axisRaw[k](aN) == null);
+                const hasRadar = bilH.mj > 0 && bilA.mj > 0 && rank && rank.length >= 2;
+                const rawStr = (k, v) => v == null ? '—' : (k === 'form' ? Math.round(v) + ' pts/5' : (k === 'pp' || k === 'pk' ? fmtPct(v) : fmt1(v) + (k === 'disc' ? ' min/m' : ' buts/m')));
+                const radarHex = (ctx, cx, cy, R) => {
+                    const vH2 = radarVals(hN), vA2 = radarVals(aN);
+                    for (let kk = 1; kk <= 4; kk++) {
+                        ctx.beginPath();
+                        for (let i = 0; i <= 6; i++) { const a = -Math.PI / 2 + i * Math.PI / 3, r2 = R * kk / 4, px = cx + Math.cos(a) * r2, py = cy + Math.sin(a) * r2; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+                        ctx.strokeStyle = kk === 4 ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.10)'; ctx.lineWidth = 1; ctx.stroke();
+                    }
+                    for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + i * Math.PI / 3; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.stroke(); }
+                    const poly = (vals, col) => {
+                        ctx.beginPath();
+                        for (let i = 0; i <= 6; i++) { const j = i % 6, a = -Math.PI / 2 + j * Math.PI / 3, v = vals[j] == null ? 0.5 : vals[j], px = cx + Math.cos(a) * R * v, py = cy + Math.sin(a) * R * v; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
+                        ctx.closePath(); ctx.fillStyle = col + '40'; ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.stroke();
+                        for (let j = 0; j < 6; j++) { const a = -Math.PI / 2 + j * Math.PI / 3, v = vals[j] == null ? 0.5 : vals[j]; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * R * v, cy + Math.sin(a) * R * v, 3.5, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); }
+                    };
+                    poly(vH2, '#60A5FA'); poly(vA2, '#F87171');
+                    ['ATTAQUE', 'DÉFENSE', 'FORME', 'SUPÉ.', 'INFÉ.', 'DISCIPL.'].forEach((lab, j) => { const a = -Math.PI / 2 + j * Math.PI / 3, lx = cx + Math.cos(a) * (R + 34), ly = cy + Math.sin(a) * (R + 34); vcTxt(ctx, lab, lx, ly + 4, 11, '#9CA3AF', 800, 'center', 120); });
+                };
+                // adversaires communs
+                const oppsSet = (t) => { const s2 = new Set(); played.forEach(x => { const mh = nrm(x.homeTeam) === nrm(t), mo = nrm(x.awayTeam) === nrm(t); if (mh) s2.add(nrm(x.awayTeam)); else if (mo) s2.add(nrm(x.homeTeam)); }); return s2; };
+                const setH = oppsSet(hN), setA = oppsSet(aN);
+                const commonOpps = [...setH].filter(o => setA.has(o) && o !== nrm(hN) && o !== nrm(aN));
+                const dispOf = (o) => { const r2 = (rank || []).find(x => nrm(x.team) === o); return r2 ? r2.team : o; };
+                const recVs = (t, opp) => {
+                    let w = 0, wp = 0, nn = 0, dp2 = 0, l = 0, gf = 0, ga = 0;
+                    played.forEach(x => {
+                        const mh = nrm(x.homeTeam) === nrm(t), mo = nrm(x.awayTeam) === nrm(t);
+                        if (!mh && !mo) return;
+                        if ((mh ? nrm(x.awayTeam) : nrm(x.homeTeam)) !== nrm(opp)) return;
+                        const s = Number(mh ? x.scoreHome : x.scoreAway) || 0, o = Number(mh ? x.scoreAway : x.scoreHome) || 0;
+                        gf += s; ga += o;
+                        if (s > o) { w++; if (x.isProl) wp++; } else if (s < o) { l++; if (x.isProl) dp2++; } else nn++;
+                    });
+                    return { w, wp, n: nn, dp: dp2, l, gf, ga, pts: (w - wp) * 3 + wp * 2 + nn + dp2 };
+                };
                 const cv = await vcRender(async (ctx) => {
                     let y = 0;
                     await vcEmblem(ctx, 'Valence', 82, 62, 20);
@@ -346,9 +442,26 @@
                         const pH = Math.round((p.pHomeWin || 0) * 100), pAw = Math.round((p.pAwayWin || 0) * 100), pN = Math.max(0, 100 - pH - pAw);
                         const seg = (w, c, lab, bold) => { if (w < 1) return; ctx.beginPath(); rr(ctx, 110, y + 4, 980 * (w / 100), 38, 10); ctx.fillStyle = c; ctx.fill(); if (w >= 12) vcTxt(ctx, lab + ' ' + w + '%', 110 + 980 * (w / 100) / 2, y + 29, 14, '#fff', bold ? 900 : 700, 'center'); };
                         seg(pH, '#3B82F6', String(hN).slice(0, 10).toUpperCase(), pH >= pAw); seg(pN, '#4B5563', '', false); seg(pAw, '#EF4444', String(aN).slice(0, 10).toUpperCase(), pAw > pH);
-                        vcTxt(ctx, 'Score le plus probable ' + Math.round(p.lamH || 0) + ' – ' + Math.round(p.lamA || 0) + '   ·   Buts attendus ' + fmt1((p.lamH || 0) + (p.lamA || 0)) + (rel != null ? '   ·   Fiabilité ' + rel + ' %' : ''), VC_W / 2, y + 78, 16, '#E5E7EB', 700, 'center', VC_W - 160);
+                        vcTxt(ctx, 'Score le plus probable ' + (expS ? expS[0] + ' – ' + expS[1] : Math.round(p.lamH || 0) + ' – ' + Math.round(p.lamA || 0)) + '   ·   Buts attendus ' + fmt1((p.lamH || 0) + (p.lamA || 0)) + (rel != null ? '   ·   Fiabilité ' + rel + ' %' : ''), VC_W / 2, y + 78, 16, '#E5E7EB', 700, 'center', VC_W - 160);
                     } else vcTxt(ctx, 'Pas encore assez de matchs joués pour chiffrer un pronostic.', VC_W / 2, y + 24, 15, '#9CA3AF', 600, 'center');
                     y += 136;
+                    // ---- RADAR COMPARATIF (v2.34 : relatif à la ligue, repli calendrier pour toutes les équipes) ----
+                    if (hasRadar) {
+                        y = vcSection(ctx, y, '🕸️', 'RADAR COMPARATIF — RELATIF À LA LIGUE (100 % = LE MEILLEUR SUR L’AXE)');
+                        vcPanel(ctx, y - 10, 330);
+                        radarHex(ctx, 310, y + 158, 116);
+                        vcTxt(ctx, hN, 800, y + 14, 14, '#93C5FD', 900, 'right', 260);
+                        vcTxt(ctx, aN, 830, y + 14, 14, '#FCA5A5', 900, 'left', 260);
+                        let ry = y + 46;
+                        axisKeys.forEach((k, i) => {
+                            vcTxt(ctx, ['ATTAQUE', 'DÉFENSE', 'FORME (5 DER.)', 'SUPÉRIORITÉ', 'INFÉRIORITÉ', 'DISCIPLINE'][i], 590, ry, 11, '#6B7280', 800, 'left', 150);
+                            vcTxt(ctx, rawStr(k, axisRaw[k](hN)), 800, ry, 14, '#93C5FD', 800, 'right', 170);
+                            vcTxt(ctx, rawStr(k, axisRaw[k](aN)), 830, ry, 14, '#FCA5A5', 800, 'left', 170);
+                            ry += 44;
+                        });
+                        if (radarPartial) vcTxt(ctx, 'Axes à « — » : stats officielles non importées pour ces équipes (Admin → Import FFHG) — le radar reste à mi-rayon sur ces axes.', VC_W / 2, y + 314, 11, '#6B7280', 600, 'center', VC_W - 160);
+                        y += 344;
+                    }
                     // ---- FORME ----
                     y = vcSection(ctx, y, '📈', 'LA FORME — 5 DERNIERS MATCHS');
                     vcPanel(ctx, y - 10, 96);
@@ -357,6 +470,23 @@
                     vcDots(ctx, VC_W - 530, y + 12, activeSeason, aN, true);
                     vcTxt(ctx, aN, VC_W - 90, y + 18, 15, '#D1D5DB', 700, 'right', 220);
                     y += 106;
+                    // ---- BILAN DE LA SAISON (v2.34 : victoires, prolongs, buts, série, dom/ext) ----
+                    if (bilH.mj > 0 || bilA.mj > 0) {
+                        y = vcSection(ctx, y, '🏅', 'BILAN DE LA SAISON (Tous les matchs joués, barème FFHG : V 3 · Vp 2 · N/Dp 1)');
+                        vcPanel(ctx, y - 10, 8 * 32 + 30);
+                        y += 8;
+                        y = vcRanksRow(ctx, y, 'Points', bilH.pts + ' pts en ' + bilH.mj + ' mj', bilA.pts + ' pts en ' + bilA.mj + ' mj', true, true);
+                        y = vcRanksRow(ctx, y, 'Victoires (dont en prol)', bilH.v + ' V (' + bilH.vp + ' en prol)', bilA.v + ' V (' + bilA.vp + ' en prol)', true, true);
+                        y = vcRanksRow(ctx, y, 'Matchs nuls', String(bilH.nul), String(bilA.nul), false, false);
+                        y = vcRanksRow(ctx, y, 'Défaites (dont en prol)', bilH.df + ' D (' + bilH.dp + ' en prol)', bilA.df + ' D (' + bilA.dp + ' en prol)', false, false);
+                        y = vcRanksRow(ctx, y, 'Buts pour / contre', bilH.bp + ' / ' + bilH.bc + ' (' + (bilH.bp - bilH.bc >= 0 ? '+' : '') + (bilH.bp - bilH.bc) + ')', bilA.bp + ' / ' + bilA.bc + ' (' + (bilA.bp - bilA.bc >= 0 ? '+' : '') + (bilA.bp - bilA.bc) + ')', true, true);
+                        y = vcRanksRow(ctx, y, 'Domicile (V-N-D)', bilH.hv + '-' + bilH.hn + '-' + bilH.hd, bilA.hv + '-' + bilA.hn + '-' + bilA.hd, false, false);
+                        const stH = streakOf(hN), stA = streakOf(aN);
+                        const stTxt = (st) => st ? (st.k + ' ' + (st.r > 0 ? 'victoire' + (st.k > 1 ? 's' : '') : (st.r < 0 ? 'défaite' + (st.k > 1 ? 's' : '') : 'nul')) + ' de suite') : '—';
+                        y = vcRanksRow(ctx, y, 'Série en cours', stTxt(stH), stTxt(stA), stH && stH.r > 0, stA && stA.r > 0);
+                        y = vcRanksRow(ctx, y, 'Extérieur (V-N-D)', bilH.av + '-' + bilH.an + '-' + bilH.ad, bilA.av + '-' + bilA.an + '-' + bilA.ad, false, false);
+                        y += 16;
+                    }
                     // ---- CHIFFRES ----
                     y = vcSection(ctx, y, '💪', 'LES CHIFFRES QUI PARLENT (saison en cours)');
                     const rowDefs = [
@@ -386,6 +516,28 @@
                         });
                         y = yy + 12;
                     } else { vcTxt(ctx, 'Aucune confrontation en base : c\u2019est une première.', VC_W / 2, y + 12, 14, '#9CA3AF', 600, 'center'); y += 50; }
+                    // ---- ADVERSAIRES COMMUNS (v2.34) ----
+                    y = vcSection(ctx, y, '🧭', 'ADVERSAIRES COMMUNS DÉJÀ AFFRONTÉS (QUI EN A TIRÉ LE MIEUX ?)');
+                    if (commonOpps.length) {
+                        const rowsC = commonOpps.slice(0, 6);
+                        vcPanel(ctx, y - 10, rowsC.length * 30 + (commonOpps.length > 6 ? 100 : 80));
+                        vcTxt(ctx, 'BILAN CONTRE CHACUN — V-N-D (différence de buts)', VC_W / 2, y + 12, 11, '#6B7280', 700, 'center');
+                        let cy2 = y + 40;
+                        let avH = 0, avA = 0, avN = 0;
+                        rowsC.forEach(o => {
+                            const rH = recVs(hN, o), rA = recVs(aN, o);
+                            const d2 = rH.pts - rA.pts;
+                            if (d2 > 0) avH++; else if (d2 < 0) avA++; else avN++;
+                            const recTxt = (r) => r.w + '-' + r.n + '-' + r.l + ' (' + (r.gf - r.ga >= 0 ? '+' : '') + (r.gf - r.ga) + ')';
+                            vcTxt(ctx, dispOf(o), VC_W / 2, cy2, 13, '#9CA3AF', 800, 'center', 230);
+                            vcTxt(ctx, recTxt(rH), 555, cy2, 14, d2 > 0 ? '#93C5FD' : '#64748B', d2 > 0 ? 900 : 600, 'right', 290);
+                            vcTxt(ctx, recTxt(rA), 645, cy2, 14, d2 < 0 ? '#FCA5A5' : '#64748B', d2 < 0 ? 900 : 600, 'left', 290);
+                            cy2 += 30;
+                        });
+                        vcTxt(ctx, 'Avantage sur ces adversaires : ' + hN + ' ' + avH + ' · ' + aN + ' ' + avA + (avN ? ' · équilibré ' + avN : ''), VC_W / 2, cy2 + 14, 14, '#F9FAFB', 800, 'center', VC_W - 160);
+                        if (commonOpps.length > 6) vcTxt(ctx, '+ ' + (commonOpps.length - 6) + ' autre(s) adversaire(s) commun(s)…', VC_W / 2, cy2 + 34, 11, '#6B7280', 600, 'center');
+                        y = cy2 + (commonOpps.length > 6 ? 56 : 30);
+                    } else { vcTxt(ctx, 'Aucun adversaire déjà affronté par les deux équipes pour le moment.', VC_W / 2, y + 12, 14, '#9CA3AF', 600, 'center'); y += 44; }
                     // ---- GARDIENS ----
                     const gkH = gkOf(hN), gkA = gkOf(aN);
                     if (gkH || gkA) {
@@ -402,7 +554,11 @@
                     const but3 = (t) => plyOf(t).filter(q => Number(q.goals) > 0).sort((a, b) => (Number(b.goals) || 0) - (Number(a.goals) || 0)).slice(0, 3);
                     const bh = but3(hN), ba = but3(aN);
                     const hasTopL = topL && (normalize(topL.team) === normalize(hN) || normalize(topL.team) === normalize(aN));
-                    vcPanel(ctx, y - 10, Math.max(bh.length, ba.length, 1) * 28 + (hasTopL ? 72 : 40));
+                    // v2.34 : joueurs des deux équipes présents dans le top 10 pointeurs de la ligue
+                    const top10 = (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).slice(0, 10);
+                    const in10 = (t) => top10.map((q, i) => ({ q, p: i + 1 })).filter(x => normalize(x.q.team) === normalize(t));
+                    const t10H = in10(hN), t10A = in10(aN);
+                    vcPanel(ctx, y - 10, Math.max(bh.length, ba.length, 1) * 28 + (hasTopL ? 72 : 40) + ((t10H.length || t10A.length) ? 46 : 0));
                     let by = y + 16;
                     if (!bh.length && !ba.length) vcTxt(ctx, 'Importez les pointeurs de la ligue (Admin → Import FFHG) pour alimenter cette section.', VC_W / 2, by, 13, '#9CA3AF', 600, 'center', VC_W - 160);
                     const col3 = (arr, col, right) => {
@@ -416,6 +572,13 @@
                     col3(bh, '#60A5FA', false); col3(ba, '#F87171', true);
                     by += Math.max(bh.length, ba.length, 1) * 28 + 8;
                     if (hasTopL) { vcTxt(ctx, '★ Meilleur pointeur de la ligue : ' + topL.name + ' (' + (topL.pts || 0) + ' pts) — ' + topL.team, VC_W / 2, by + 14, 14, '#FBBF24', 800, 'center', VC_W - 140); by += 40; }
+                    if (t10H.length || t10A.length) {
+                        vcTxt(ctx, 'TOP 10 POINTEURS DE LA LIGUE', VC_W / 2, by + 10, 10, '#6B7280', 800, 'center');
+                        const t10Txt = (arr) => arr.length ? arr.map(x => x.p + '. ' + String(x.q.name || '?') + ' (' + (x.q.pts || 0) + ' pts)').join(' · ') : '—';
+                        vcTxt(ctx, t10Txt(t10H), 90, by + 30, 13, '#93C5FD', 700, 'left', 490);
+                        vcTxt(ctx, t10Txt(t10A), VC_W - 90, by + 30, 13, '#FCA5A5', 700, 'right', 490);
+                        by += 46;
+                    }
                     y = by + 16;
                     // ---- CLASSEMENT PROJETÉ ----
                     y = vcSection(ctx, y, '📊', 'CLASSEMENT PROJETÉ À L’ISSUE DU MATCH (victoire +3 · nul +1)');
@@ -427,7 +590,29 @@
                         const rowS = (t, base, o, hot) => { vcTxt(ctx, t, 90, y + 25, 14, '#D1D5DB', 700, 'left', 190); vcTxt(ctx, base, 285, y + 25, 13, '#9CA3AF', 600, 'left', 120); cell(410, 190, 'Si victoire', o.v + 'ᵉ', hot === 'v'); cell(610, 190, 'Si nul', o.n + 'ᵉ', hot === 'n'); cell(810, 190, 'Si défaite', o.d + 'ᵉ', hot === 'd'); y += 50; };
                         rowS(hN, posOf(hN), scA, 'v');
                         rowS(aN, posOf(aN), scB, 'd');
-                        y += 10;
+                        // v2.34 : enjeux — écart au leader et zone playoffs pour chaque issue
+                        const scenInfo = (tN, oppN, dv, do_) => {
+                            const i0 = rank.findIndex(r => normalize(r.team) === tN);
+                            if (i0 < 0) return null;
+                            const rows = rank.map(r => ({ p: (r.pts || 0) + (normalize(r.team) === tN ? dv : 0) + (normalize(r.team) === oppN ? do_ : 0) }));
+                            const my = rows[i0].p;
+                            let pos = 1; rows.forEach((r, i) => { if (i !== i0 && (r.p > my || (r.p === my && i < i0))) pos++; });
+                            const leadP = Math.max(...rows.map(r => r.p));
+                            return { pos, gapL: leadP - my, inP: pos <= spots };
+                        };
+                        const segTxt = (s2) => s2 ? (s2.pos + 'ᵉ · ' + (s2.gapL === 0 ? 'PREND LA TÊTE' : 'à ' + s2.gapL + ' pt' + (s2.gapL > 1 ? 's' : '') + ' du 1er') + ' · ' + (s2.inP ? 'zone playoffs' : 'HORS zone')) : '—';
+                        vcPanel(ctx, y, 108);
+                        vcTxt(ctx, hN, 90, y + 24, 13, '#93C5FD', 900, 'left', 200);
+                        vcTxt(ctx, 'si victoire', 300, y + 24, 11, '#6B7280', 800, 'left', 120);
+                        vcTxt(ctx, segTxt(scenInfo(nrm(hN), nrm(aN), 3, 0)), 420, y + 24, 13, '#93C5FD', 700, 'left', 460);
+                        vcTxt(ctx, 'si défaite', 300, y + 46, 11, '#6B7280', 800, 'left', 120);
+                        vcTxt(ctx, segTxt(scenInfo(nrm(hN), nrm(aN), 0, 3)), 420, y + 46, 13, '#93C5FD', 700, 'left', 460);
+                        vcTxt(ctx, aN, VC_W - 90, y + 70, 13, '#FCA5A5', 900, 'right', 200);
+                        vcTxt(ctx, 'si victoire', 780, y + 70, 11, '#6B7280', 800, 'right', 120);
+                        vcTxt(ctx, segTxt(scenInfo(nrm(aN), nrm(hN), 3, 0)), 660, y + 70, 13, '#FCA5A5', 700, 'right', 460);
+                        vcTxt(ctx, 'si défaite', 780, y + 92, 11, '#6B7280', 800, 'right', 120);
+                        vcTxt(ctx, segTxt(scenInfo(nrm(aN), nrm(hN), 0, 3)), 660, y + 92, 13, '#FCA5A5', 700, 'right', 460);
+                        y += 120;
                     }
                     vcTxt(ctx, 'Généré par Lynx Data Hub · modèle Poisson du site · classement et stats de la base · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 34, 13, '#6B7280', 600, 'center');
                     return y + 50;
