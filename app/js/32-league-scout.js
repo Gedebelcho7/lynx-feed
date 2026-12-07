@@ -27,8 +27,9 @@
             if (!raw || !data || !Array.isArray(data.scores)) return 'flux';
             const st = window.liveParse(data, raw);
             if (!st) return 'deroule';
-            // La liste officielle fait foi sur la fin du match (même comportement que le rattrapage standard)
-            if (!st.finished && r.done) st.finished = true;
+            // v2.37 : la liste officielle fait foi, mais si NOTRE calendrier connaît déjà le résultat
+            // (score officiel en base), on force la tentative même si la liste FFHG ne marque pas le match terminé.
+            if (!st.finished && (r.done || r.forceDone)) st.finished = true;
             if (!st.finished) return 'pasfini';
             st.dateRencontre = new Date(new Date(r.date).getTime()).toLocaleDateString('fr-FR');
             const rid = window.liveResultId(st).id;
@@ -63,16 +64,23 @@
                 const now = Date.now();
                 const cal = allMatches || [];
                 // Cibles : terminés selon la liste officielle, jamais archivés, jamais tentés — Les Lynx d'abord, puis du plus ancien au plus récent
+                // v2.37 : cibles élargies — en plus des matchs marqués terminés côté FFHG, on tente aussi
+                // les matchs terminés selon NOTRE calendrier (score officiel en base) même si la liste
+                // officielle ne les marque pas. Les échecs (flux, déroulé absent, sauvegarde) ne sont JAMAIS
+                // marqués dans la garde locale : ils sont donc retentés à chaque scan, jusqu'à obtenir le déroulé.
                 const targets = rows
-                    .filter(r => r && r.done && r.gh != null && r.id && !doneMap[String(r.id)])
+                    .filter(r => r && r.id && !doneMap[String(r.id)])
                     .map(r => {
                         const t = new Date(r.date).getTime();
                         const m = cal.find(x => x && String(x.ffhgId || '') === String(r.id));
+                        const forceDone = !!(m && typeof isMatchFinished === 'function' && isMatchFinished(m));
+                        if (!r.done && !forceDone) return null; // ni terminé côté FFHG, ni fini selon le calendrier
+                        if (r.done && r.gh == null) return null; // terminé côté liste mais sans score : rien à collecter
                         const isLynx = m ? (leagueScoutIsLynxName(m.homeTeam) || leagueScoutIsLynxName(m.awayTeam))
                                          : (leagueScoutIsLynxName(r.homeTeam || r.home) || leagueScoutIsLynxName(r.awayTeam || r.away));
                         return { r, t, isLynx };
                     })
-                    .filter(x => isFinite(x.t) && x.t <= now && x.t > now - 400 * 864e5)
+                    .filter(x => x && isFinite(x.t) && x.t <= now && x.t > now - 400 * 864e5)
                     .sort((a, b) => (b.isLynx - a.isLynx) || (a.t - b.t));
                 if (!targets.length) {
                     const term = rows.filter(r => r && r.done && r.gh != null && r.id).length;
@@ -105,6 +113,22 @@
                     if (!leagueScoutStop && doneSoFar + 1 < total) await new Promise(res => setTimeout(res, ((doneSoFar + 1) % 10 === 0) ? 15000 : 2500));
                 }
                 const fails = diag.flux + diag.save, skipped = deja + diag.deroule + diag.pasfini;
+                // v2.37 : bilan des manquants — chaque match du calendrier avec un n°, terminé (score officiel),
+                // dont le déroulé n'est toujours pas en base. C'est la liste de ce qu'il reste à récupérer.
+                let missTxt = '';
+                try {
+                    const numSet = new Set(((await dbFetchCol('live-reports')) || [])
+                        .map(d => d && d.data && d.data.ffhgId != null ? String(d.data.ffhgId) : '')
+                        .filter(Boolean));
+                    const miss = (allMatches || []).filter(m => m && m.season === activeSeason && (!m.type || m.type === 'Saison')
+                        && m.ffhgId && isMatchFinished(m) && !numSet.has(String(m.ffhgId)));
+                    if (miss.length) {
+                        missTxt = '\n\n🔎 ' + miss.length + ' match(s) du calendrier avec un n°, terminé(s), toujours SANS déroulé en base :'
+                            + miss.slice(0, 12).map(m => '\n• n° ' + m.ffhgId + ' — ' + m.homeTeam + ' – ' + m.awayTeam + ' (' + String(m.date) + ')').join('')
+                            + (miss.length > 12 ? '\n• … et ' + (miss.length - 12) + ' autre(s)' : '')
+                            + '\nRelance le collecteur plus tard (les échecs sont retentés à chaque scan) ; s’il en reste après plusieurs essais, vérifie le n° dans Admin → Rapports live & numéros.';
+                    }
+                } catch (e) {}
                 // Invalidation de tous les caches stats + rafraîchissement immédiat
                 try { _pstatsCache = { t: 0, v: null }; } catch (e) {}
                 try { _stCache = { t: 0, v: null }; } catch (e) {}
@@ -120,6 +144,7 @@
                 if (diag.save) msg += '\n⚠️ ' + diag.save + ' rapport(s) NON écrit(s) en base (sauvegarde refusée) — vérifie la connexion Firebase puis relance.';
                 if (diag.deroule) msg += '\nℹ️ ' + diag.deroule + ' flux sans déroulé exploitable (aucun événement côté FFHG).';
                 if (diag.pasfini) msg += '\nℹ️ ' + diag.pasfini + ' match(s) pas marqués terminés côté FFHG.';
+                msg += missTxt;
                 appAlert(msg);
             } catch (e) {
                 appAlert('❌ Collecteur ligue : ' + (e && e.message ? e.message : e));
