@@ -229,6 +229,62 @@
         // Stats dérivées des rapports live archivés : buts/assists suivis, forme, série de points, MVP.
         // Zéro saisie : tout vient des matchs déjà suivis en direct. Cache 3 min.
         let _pstatsCache = { t: 0, v: null };
+        // ==================== v2.33 : RAPPORTS LIVE PROPRE (anti-doublons) ====================
+        // Deux pollutions en base gonflaient les stats (Baskov 73 pts au lieu de 18, « Owen 40+ buts »
+        // dans le récap du mois) :
+        //  1) PLUSIEURS DOCUMENTS pour le même match : l'id du rapport (date + noms d'équipes) dérive quand
+        //     la date de rencontre est récupérée après coup ou quand le libellé FFHG change → un 2e document
+        //     part en base, l'ancien reste, et chaque but/compte est multiplié ;
+        //  2) ÉVÉNEMENTS dupliqués DANS un rapport : le flux FFHG contient plusieurs clés « evenements »
+        //     (doublons PHP) qui ne se dédoublonnent pas quand l'id d'un même but diffère d'une occurrence
+        //     à l'autre.
+        // lvLiveReportsClean(force) : lit live-reports, regroupe par match (n° FFHG, sinon paire d'équipes +
+        // date), garde la fiche la plus complète de chaque match et dédoublonne ses événements (même type +
+        // même temps + même côté + même détail = un seul). Utilisée par les stats joueurs, les stats gardiens
+        // et l'outil de réparation Admin → Export.
+        let _lvCleanCache = { t: 0, v: null };
+        function lvLiveEventKey(e) {
+            return [e && e.ty, e && (e.temps != null ? e.temps : e.t), e && e.side, String((e && (e.who || e.detail)) || '').trim().toLowerCase()].join('|');
+        }
+        function lvLiveRepDate(rep) {
+            const s = String((rep && (rep.dateRencontre || rep.date)) || '').trim();
+            const fr = s.match(/^(\d{1,2})[\/\.\-](\d{1,2})[\/\.\-](\d{4})/);
+            if (fr) return fr[3] + '-' + fr[2].padStart(2, '0') + '-' + fr[1].padStart(2, '0');
+            const t = new Date(s);
+            return isNaN(t) ? '' : t.toISOString().slice(0, 10);
+        }
+        async function lvLiveReportsClean(force) {
+            if (!force && _lvCleanCache.v && Date.now() - _lvCleanCache.t < 3 * 60 * 1000) return _lvCleanCache.v;
+            const docs = ((await dbFetchCol('live-reports')) || []).filter(d => d && d.data && Array.isArray(d.data.events));
+            const pairOf = (rep) => [normalize(rep.homeTeam || ''), normalize(rep.awayTeam || '')].sort().join('|');
+            const sameMatch = (a, b) => {
+                if (a.rep.ffhgId && b.rep.ffhgId) return String(a.rep.ffhgId) === String(b.rep.ffhgId);
+                if (pairOf(a.rep) !== pairOf(b.rep)) return false;
+                const da = lvLiveRepDate(a.rep), db2 = lvLiveRepDate(b.rep);
+                return !da || !db2 || da === db2;
+            };
+            const clusters = [];
+            docs.forEach(d => {
+                const cl = clusters.find(c => c.some(x => sameMatch(x, d)));
+                if (cl) cl.push({ id: d.id, rep: d.data });
+                else clusters.push([{ id: d.id, rep: d.data }]);
+            });
+            const kept = [];
+            clusters.forEach(cl => {
+                cl.forEach(x => {
+                    const seen = new Set();
+                    x.clean = x.rep.events.filter(e => { if (!e) return false; const k = lvLiveEventKey(e); if (seen.has(k)) return false; seen.add(k); return true; });
+                    x.score = x.clean.filter(e => e.ty === 'BUT').length * 1000 + x.clean.length;
+                });
+                cl.sort((a, b) => b.score - a.score || String(b.rep.savedAt || '').localeCompare(String(a.rep.savedAt || '')) || String(b.id).localeCompare(String(a.id)));
+                kept.push({ id: cl[0].id, rep: cl[0].rep, events: cl[0].clean, dups: cl.length - 1, dupIds: cl.slice(1).map(x => x.id) });
+            });
+            kept.sort((a, b) => new Date(a.rep.date || 0) - new Date(b.rep.date || 0));
+            const dups = kept.reduce((s, k) => s + (k.dups || 0), 0);
+            const out = { docs, kept, dups };
+            _lvCleanCache = { t: Date.now(), v: out };
+            return out;
+        }
         // v2.32 : saison STRICTE d'un rapport live — le champ season s'il existe, sinon la saison du match
         // correspondant dans le calendrier (date + appariement), sinon l'unique saison possible pour cette
         // paire d'adversaires. Avant, les rapports sans saison (anciennes campagnes) gonflaient les totaux
@@ -261,7 +317,12 @@
             if (_pstatsCache.v && Date.now() - _pstatsCache.t < 3 * 60 * 1000) return _pstatsCache.v;
             // v2.22 : filtre par saison (comme les stats gardiens et les spécial teams) — les rapports des
             // saisons passées ne doivent pas gonfler la forme, les totaux 🎬 ni les Leaders de la saison en cours.
-            const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)).sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
+            // v2.33 : source = lvLiveReportsClean (un rapport par match, événements dédoublonnés) — avant,
+            // les documents en double et les buts dupliqués du flux FFHG multipliaient les totaux.
+            const reps = (await lvLiveReportsClean()).kept
+                .filter(k => k.rep && _lvReportSeasonOf(k.rep) === String(activeSeason))
+                .map(k => Object.assign({}, k.rep, { events: k.events }))
+                .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
             const byName = new Map();
             const ensure = (nm, team) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, teams: new Set(), g: 0, a: 0, mvp: 0, perGame: new Map() }); const r = byName.get(k); if (team) r.teams.add(team); return r; };
             const addPt = (nm, team, gi, kind) => { const r = ensure(nm, team); if (!r) return; const cur = r.perGame.get(gi) || { p: 0 }; if (kind === 'g') r.g++; else r.a++; r.perGame.set(gi, { p: cur.p + 1 }); };
@@ -297,8 +358,11 @@
 
 
 async function liveGoalieStats() {
-    const reps = (await dbFetchCol('live-reports')).map(d => d.data)
-        .filter(r => r && Array.isArray(r.events) && _lvReportSeasonOf(r) === String(activeSeason)) // v2.32 : saison stricte
+    // v2.33 : source = lvLiveReportsClean (un rapport par match, événements dédoublonnés) — avant, les
+    // documents en double gonflaient les matchs joués, les buts encaissés et les tirs des gardiens.
+    const reps = (await lvLiveReportsClean()).kept
+        .filter(k => k.rep && _lvReportSeasonOf(k.rep) === String(activeSeason)) // v2.32 : saison stricte
+        .map(k => Object.assign({}, k.rep, { events: k.events }))
         .sort((a, b) => new Date(a.date || 0) - new Date(b.date || 0));
     const byName = new Map();
     const ensure = (nm) => { const k = normalize(nm); if (!k) return null; if (!byName.has(k)) byName.set(k, { name: nm, mje: 0, v: 0, dprl: 0, d: 0, blan: 0, bc: 0, shots: 0 }); return byName.get(k); };
