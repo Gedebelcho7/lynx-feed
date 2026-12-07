@@ -412,6 +412,32 @@
                     });
                     return { w, wp, n: nn, dp: dp2, l, gf, ga, pts: (w - wp) * 3 + wp * 2 + nn + dp2 };
                 };
+                // ---- v2.35 : buts & fautes match par match (buts = calendrier, fautes = minutes de pénalité des déroulés archivés) ----
+                let repsLive = [];
+                try {
+                    repsLive = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => Object.assign({}, d.data, { _id: d.id })))
+                        .filter(r => r && Array.isArray(r.events))
+                        .filter(r => !r.season || String(r.season) === String(activeSeason));
+                } catch (e) { repsLive = []; }
+                const penKey2 = (h, a, d) => normalize(h) + '|' + normalize(a) + '|' + String(d || '').slice(0, 10);
+                const penMap2 = {};
+                repsLive.forEach(r => {
+                    if (!r.homeTeam || !r.awayTeam) return;
+                    let p2 = 0, p3 = 0;
+                    (r.events || []).forEach(e => {
+                        if (!e || !/PEN|PUN|SANCTION/i.test(String(e.ty || ''))) return;
+                        let d2 = Number(e.dur); if (!isFinite(d2) || d2 <= 0) { const mm = String(e.who || e.time || '').match(/(\d+)\s*(?:min|x2|x5)/i); d2 = mm ? Number(mm[1]) : 2; }
+                        if (d2 > 15) d2 = d2 / 60;
+                        if (e.side === 'A') p3 += d2; else p2 += d2;
+                    });
+                    if (p2 + p3) penMap2[penKey2(r.homeTeam, r.awayTeam, r.dateRencontre || r.date)] = { h: p2, a: p3 };
+                });
+                const seqOf2 = (t) => played.filter(m => normalize(m.homeTeam) === normalize(t) || normalize(m.awayTeam) === normalize(t)).sort((a, b) => new Date(a.date) - new Date(b.date)).slice(-16).map(m => {
+                    const me = normalize(m.homeTeam) === normalize(t);
+                    const pv = penMap2[penKey2(m.homeTeam, m.awayTeam, m.date)];
+                    return { gf: Number(me ? m.scoreHome : m.scoreAway) || 0, ga: Number(me ? m.scoreAway : m.scoreHome) || 0, pen: pv ? (normalize(m.homeTeam) === normalize(t) ? pv.h : pv.a) : null, adv: me ? m.awayTeam : m.homeTeam, d: String(m.date || '').slice(5, 10) };
+                });
+                const seqH2 = seqOf2(hN), seqA2 = seqOf2(aN);
                 const cv = await vcRender(async (ctx) => {
                     let y = 0;
                     await vcEmblem(ctx, 'Valence', 82, 62, 20);
@@ -486,6 +512,34 @@
                         y = vcRanksRow(ctx, y, 'Série en cours', stTxt(stH), stTxt(stA), stH && stH.r > 0, stA && stA.r > 0);
                         y = vcRanksRow(ctx, y, 'Extérieur (V-N-D)', bilH.av + '-' + bilH.an + '-' + bilH.ad, bilA.av + '-' + bilA.an + '-' + bilA.ad, false, false);
                         y += 16;
+                    }
+                    // ---- BUTS & FAUTES, MATCH PAR MATCH (v2.35) ----
+                    if (seqH2.length || seqA2.length) {
+                        y = vcSection(ctx, y, '📉', 'BUTS & FAUTES — MATCH PAR MATCH (saison en cours)');
+                        vcPanel(ctx, y - 10, 216);
+                        const mxG2 = Math.max(1, ...seqH2.concat(seqA2).map(x => Math.max(x.gf, x.ga)));
+                        const mxP2 = Math.max(1, ...seqH2.concat(seqA2).map(x => x.pen || 0));
+                        const drawSeq = (seq, x0, col, lab) => {
+                            vcTxt(ctx, lab, x0, y + 18, 14, '#D1D5DB', 900, 'left', 480);
+                            const n2 = seq.length, step = Math.min(32, 480 / Math.max(n2, 1));
+                            seq.forEach((x, i) => {
+                                const bx = x0 + 4 + i * step, bw = Math.max(6, step - 5);
+                                const gh = x.gf ? Math.max(5, x.gf / mxG2 * 54) : 2;
+                                const ga2 = x.ga ? Math.max(5, x.ga / mxG2 * 54) : 2;
+                                ctx.beginPath(); rr(ctx, bx, y + 76 - gh, bw, gh, 2); ctx.fillStyle = x.gf ? col : 'rgba(255,255,255,0.12)'; ctx.fill();
+                                ctx.beginPath(); rr(ctx, bx, y + 80, bw, ga2, 2); ctx.fillStyle = x.ga ? 'rgba(255,255,255,0.30)' : 'rgba(255,255,255,0.10)'; ctx.fill();
+                                const ph = (x.pen != null && x.pen) ? Math.max(3, x.pen / mxP2 * 20) : 2;
+                                ctx.beginPath(); rr(ctx, bx, y + 108, bw, ph, 2); ctx.fillStyle = x.pen ? 'rgba(251,191,36,0.85)' : 'rgba(255,255,255,0.08)'; ctx.fill();
+                                if (i % 3 === 0) vcTxt(ctx, x.d.slice(0, 5), bx + bw / 2, y + 144, 9, '#6B7280', 700, 'center', step);
+                            });
+                            const moy2 = seq.length ? seq.reduce((s2, x) => s2 + x.gf, 0) / seq.length : 0;
+                            const withPen = seq.filter(x => x.pen != null);
+                            vcTxt(ctx, (seq.length ? moy2.toFixed(1).replace('.', ',') + ' buts/m' : '—') + (withPen.length ? '   ·   ' + Math.round(seq.reduce((s2, x) => s2 + (x.pen || 0), 0) / withPen.length * 10) / 10 + ' min de pénalités/match' : '   ·   pénalités : pas de déroulé archivé'), x0, y + 166, 12, '#9CA3AF', 700, 'left', 480);
+                        };
+                        drawSeq(seqH2, 70, '#60A5FA', hN);
+                        drawSeq(seqA2, 630, '#F87171', aN);
+                        vcTxt(ctx, '■ haut : buts marqués    ■ bas : buts encaissés    ■ ambre : minutes de pénalité', VC_W / 2, y + 194, 11, '#6B7280', 700, 'center', VC_W - 160);
+                        y += 228;
                     }
                     // ---- CHIFFRES ----
                     y = vcSection(ctx, y, '💪', 'LES CHIFFRES QUI PARLENT (saison en cours)');
