@@ -438,6 +438,12 @@
                     return { gf: Number(me ? m.scoreHome : m.scoreAway) || 0, ga: Number(me ? m.scoreAway : m.scoreHome) || 0, pen: pv ? (normalize(m.homeTeam) === normalize(t) ? pv.h : pv.a) : null, adv: me ? m.awayTeam : m.homeTeam, d: String(m.date || '').slice(5, 10) };
                 });
                 const seqH2 = seqOf2(hN), seqA2 = seqOf2(aN);
+                // ---- v2.36 : dépendance au top 3 (part des buts de l'équipe signée par ses 3 meilleurs pointeurs officiels) ----
+                const lpsI = (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason));
+                const top3Of2 = (t) => lpsI.filter(q => normalize(q.team) === normalize(t)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).slice(0, 3);
+                const teamGoalsOf2 = (t) => played.filter(m => normalize(m.homeTeam) === normalize(t) || normalize(m.awayTeam) === normalize(t)).reduce((s2, m) => s2 + (normalize(m.homeTeam) === normalize(t) ? (Number(m.scoreHome) || 0) : (Number(m.scoreAway) || 0)), 0);
+                const depOf2 = (t) => { const t3 = top3Of2(t); const tg = teamGoalsOf2(t); const g3 = t3.reduce((s2, q) => s2 + (Number(q.goals) || 0), 0); return (tg && g3) ? Math.round(100 * g3 / tg) : null; };
+                const depH2 = depOf2(hN), depA2 = depOf2(aN);
                 const cv = await vcRender(async (ctx) => {
                     let y = 0;
                     await vcEmblem(ctx, 'Valence', 82, 62, 20);
@@ -596,12 +602,17 @@
                     const gkH = gkOf(hN), gkA = gkOf(aN);
                     if (gkH || gkA) {
                         y = vcSection(ctx, y, '🥅', 'LE DUEL DES GARDIENS (saison en cours)');
-                        vcPanel(ctx, y - 10, 96);
                         const gkTxt = (g) => g ? (String(g.name || '?') + ' — MJ ' + (g.mj || 0) + ' · V ' + (g.v || 0) + (Number(g.blan) ? ' · Blans ' + g.blan : '') + (num(g.moy) != null ? ' · ' + fmt1(g.moy) + ' but/m' : '') + (num(g.pct) != null ? ' · ' + num(g.pct).toFixed(1).replace('.', ',') + ' % arrêts' : '')) : 'Stats gardiens non importées';
+                        // v2.36 : verdict du duel (seuil de sévérité : 0,3 pt d’arrêts, 0,1 but/match)
+                        let gkAdv = null;
+                        if (gkH && gkA && num(gkH.pct) != null && num(gkA.pct) != null && Math.abs(num(gkH.pct) - num(gkA.pct)) > 0.3) gkAdv = num(gkH.pct) > num(gkA.pct) ? hN : aN;
+                        else if (gkH && gkA && num(gkH.moy) != null && num(gkA.moy) != null && Math.abs(num(gkH.moy) - num(gkA.moy)) > 0.1) gkAdv = num(gkH.moy) < num(gkA.moy) ? hN : aN;
+                        vcPanel(ctx, y - 10, 118);
                         vcTxt(ctx, gkTxt(gkH), 90, y + 20, 14, '#93C5FD', 700, 'left', VC_W / 2 - 120);
                         vcTxt(ctx, gkTxt(gkA), VC_W - 90, y + 20, 14, '#FCA5A5', 700, 'right', VC_W / 2 - 120);
-                        vcTxt(ctx, 'Stats officielles importées (Admin → Import FFHG → Top gardiens ligue)', VC_W / 2, y + 54, 11, '#4B5563', 600, 'center');
-                        y += 106;
+                        vcTxt(ctx, gkAdv ? '🏆 Avantage du duel : ' + gkAdv : 'Duel équilibré entre les poteaux (ou stats incomplètes).', VC_W / 2, y + 52, 14, gkAdv ? '#FBBF24' : '#9CA3AF', 800, 'center', VC_W - 160);
+                        vcTxt(ctx, 'Stats officielles importées (Admin → Import FFHG → Top gardiens ligue)', VC_W / 2, y + 76, 11, '#4B5563', 600, 'center');
+                        y += 128;
                     }
                     // ---- BUTEURS & POINTEURS ----
                     y = vcSection(ctx, y, '🥇', 'BUTEURS & POINTEURS (saison en cours)');
@@ -634,6 +645,22 @@
                         by += 46;
                     }
                     y = by + 16;
+                    // ---- DÉPENDANCE AU TOP 3 (v2.36) ----
+                    if (depH2 != null || depA2 != null) {
+                        y = vcSection(ctx, y, '⛓️', 'DÉPENDANCE AU TOP 3 — PART DES BUTS SIGNÉE PAR LES 3 MEILLEURS POINTEURS');
+                        vcPanel(ctx, y - 10, 118);
+                        const barDep = (x0, w, val, col, lab) => {
+                            vcTxt(ctx, lab, x0, y + 22, 14, '#D1D5DB', 900, 'left', w - 70);
+                            vcTxt(ctx, val != null ? val + ' %' : '—', x0 + w, y + 22, 15, col, 900, 'right');
+                            ctx.beginPath(); rr(ctx, x0, y + 34, w, 14, 7); ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fill();
+                            if (val != null) { ctx.beginPath(); rr(ctx, x0, y + 34, Math.max(12, w * Math.min(val, 100) / 100), 14, 7); ctx.fillStyle = col; ctx.fill(); }
+                        };
+                        barDep(90, 470, depH2, '#60A5FA', hN);
+                        barDep(640, 470, depA2, '#F87171', aN);
+                        vcTxt(ctx, 'Plus c’est haut, plus l’équipe compte sur son top 3 pour marquer : un top 3 muet = une équipe qui ne marque plus.', VC_W / 2, y + 74, 11, '#9CA3AF', 600, 'center', VC_W - 160);
+                        vcTxt(ctx, 'Le pronostic du site intègre déjà forme, dom/ext, fatigue et absents déclarés — la dépendance au top 3 reste un indicateur de lecture.', VC_W / 2, y + 94, 11, '#6B7280', 600, 'center', VC_W - 160);
+                        y += 130;
+                    }
                     // ---- CLASSEMENT PROJETÉ ----
                     y = vcSection(ctx, y, '📊', 'CLASSEMENT PROJETÉ À L’ISSUE DU MATCH (victoire +3 · nul +1)');
                     if (rank.length) {
