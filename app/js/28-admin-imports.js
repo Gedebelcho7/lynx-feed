@@ -651,5 +651,51 @@
             out.derive = D;
             return out;
         }
+        // ==================== v2.33 : 🧹 RÉPARATION DES RAPPORTS LIVE (Admin → Export) ====================
+        // Nettoie la base live à la source : un rapport par match (les doublons créés par la dérive de
+        // l'id date+équipes sont supprimés), événements dédoublonnés dans chaque rapport conservé
+        // (le flux FFHG duplique des buts avec des id différents). Les stats joueurs, gardiens, buteurs
+        // du mois et spécial teams repartent ensuite sur des données saines.
+        function lvInjectLiveRepair() {
+            try {
+                const host = document.getElementById('tab-export');
+                if (!host || document.getElementById('lv-repair-box')) return;
+                const box = document.createElement('div');
+                box.id = 'lv-repair-box';
+                box.className = 'bg-gray-50 dark:bg-gray-800 p-4 rounded-lg mt-4';
+                box.innerHTML = `<h3 class="font-bold mb-2">🧹 Réparation des rapports live</h3><div class="flex flex-col gap-2"><button id="btn-lv-repair" class="btn-primary py-2 px-4 rounded text-sm font-bold self-start">🧹 Analyser puis réparer</button><div id="lv-repair-status" class="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">Supprime les rapports en double (un par match) et les buts dupliqués dans chaque rapport. Sans risque : la fiche la plus complète de chaque match est conservée. À lancer une fois ; les stats joueurs/gardiens sont recalculées à l'affichage.</div></div>`;
+                host.appendChild(box);
+                box.querySelector('#btn-lv-repair').onclick = async () => {
+                    const status = box.querySelector('#lv-repair-status');
+                    const btn = box.querySelector('#btn-lv-repair');
+                    btn.disabled = true;
+                    try {
+                        status.textContent = 'Analyse des rapports live…';
+                        const clean = (typeof lvLiveReportsClean === 'function') ? await lvLiveReportsClean(true) : null;
+                        if (!clean) throw new Error('outil indisponible (module 22 non à jour ?)');
+                        const totalDocs = clean.docs.length;
+                        if (!totalDocs) { status.textContent = 'Aucun rapport live en base : rien à réparer.'; btn.disabled = false; return; }
+                        let deleted = 0, rewritten = 0;
+                        for (const k of clean.kept) {
+                            const nStored = (k.rep.events || []).length;
+                            if (k.events.length !== nStored) {
+                                await setDoc(doc(db, `${basePath}/live-reports/${k.id}`), { events: k.events }, { merge: true });
+                                rewritten++;
+                            }
+                            for (const dupId of (k.dupIds || [])) {
+                                try { await deleteDoc(doc(db, `${basePath}/live-reports/${dupId}`)); deleted++; } catch (e) {}
+                            }
+                        }
+                        try { if (typeof _pstatsCache !== 'undefined') _pstatsCache = { t: 0, v: null }; } catch (e) {}
+                        try { _stCache = { t: 0, v: null }; } catch (e) {}
+                        status.innerHTML = `✅ Terminé : ${totalDocs} match(s) analysé(s), <b>${deleted} rapport(s) en double supprimé(s)</b>, ${rewritten} rapport(s) nettoyé(s) (buts dupliqués retirés). Les stats joueurs, gardiens et buteurs du mois sont recalculées au prochain affichage.`;
+                    } catch (e) {
+                        status.textContent = '❌ Réparation impossible : ' + (e && e.message ? e.message : e);
+                    }
+                    btn.disabled = false;
+                };
+            } catch (e) {}
+        }
         // Injection différée : la liste des matchs doit être en base avant de remplir le sélecteur
         setTimeout(() => { try { lvInjectMatchExtractor(); } catch (e) {} }, 2500);
+        setTimeout(() => { try { lvInjectLiveRepair(); } catch (e) {} }, 2600);
