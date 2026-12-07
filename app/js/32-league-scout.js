@@ -50,8 +50,21 @@
             if (typeof window.liveFetchText !== 'function' || typeof window.ffhgSeasonRows !== 'function') { appAlert('Briques du module de démarrage absentes : recharge la page puis réessaie.'); return; }
             let rows = [];
             try { rows = await window.ffhgSeasonRows() || []; } catch (e) {}
-            const r = rows.find(x => x && String(x.id) === String(ffhgId));
-            if (!r) { appAlert('Numéro ' + ffhgId + ' introuvable dans la liste officielle FFHG.\n\nRelance « 🔄 Récupérer les résultats FFHG » (Admin → Diagnostic) pour rafraîchir la liste, puis réessaie.'); return; }
+            let r = rows.find(x => x && String(x.id) === String(ffhgId));
+            if (!r) {
+                // v2.41 : pas dans la liste (cache tronqué ou périmé ?) → récupération FORCÉE, caches ignorés
+                try { rows = await window.ffhgSeasonRows(true) || []; } catch (e) {}
+                r = rows.find(x => x && String(x.id) === String(ffhgId));
+            }
+            if (!r) {
+                // v2.41 : dernier repli — le match du calendrier qui porte ce n° fournit la date et les équipes
+                const m0 = (allMatches || []).find(x => x && String(x.ffhgId || '') === String(ffhgId));
+                if (m0 && m0.homeTeam && m0.awayTeam) {
+                    const frIso = (s) => { const mm = String(s || '').match(/^(\d{1,2})[\/.](\d{1,2})[\/.](\d{4})/); return mm ? mm[3] + '-' + String(Number(mm[2])).padStart(2, '0') + '-' + String(Number(mm[1])).padStart(2, '0') : String(s || '').slice(0, 10); };
+                    r = { id: String(ffhgId), date: frIso(m0.date), home: m0.homeTeam, away: m0.awayTeam, done: true };
+                }
+            }
+            if (!r) { appAlert('Numéro ' + ffhgId + ' introuvable : ni dans la liste officielle FFHG (récupération forcée essayée), ni sur un match du calendrier.\n\nVérifie le numéro sur la page hockeyfrance du match, et que le calendrier du site est à jour.'); return; }
             leagueScoutRunning = true;
             try {
                 const have = new Set((await dbFetchCol('live-reports')).map(d => d.id));
@@ -98,7 +111,12 @@
             const setTxt = (t) => { const el = document.getElementById('league-scout-status'); if (el) el.innerHTML = t; if (btn) btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Arrêter'; };
             try {
                 setTxt('Lecture du calendrier FFHG de la saison…');
-                const rows = await ffhgSeasonRows();
+                let rows = await ffhgSeasonRows();
+                if (!rows || !rows.length) {
+                    // v2.41 : cache vide → récupération forcée (caches ignorés) avant de jeter l'éponge
+                    setTxt('Cache FFHG vide — récupération complète…');
+                    try { rows = await ffhgSeasonRows(true); } catch (e) {}
+                }
                 if (!rows || !rows.length) {
                     appAlert('Aucune ligne FFHG en cache.\n\nLance d\'abord « 🔄 Récupérer les résultats FFHG » (Admin → Diagnostic) pour peupler le calendrier FFHG, puis relance le collecteur.');
                     return;
