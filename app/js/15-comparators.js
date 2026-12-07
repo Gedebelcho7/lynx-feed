@@ -563,9 +563,20 @@ language: "javascript"
                             if (q.form5 <= 1) return ' <span class="text-[10px] font-bold text-sky-300" title="Points sur les 5 derniers matchs">❄️ ' + q.form5 + '/5</span>';
                             return ' <span class="text-[10px] text-gray-500" title="Points sur les 5 derniers matchs">' + q.form5 + '/5</span>';
                         };
-                        const col3 = (t3, col, right) => {
-                            if (!t3.length) return '<div class="text-xs text-gray-400 italic">Aucun déroulé archivé avec buts pour cette équipe, et import officiel manquant (Admin → Import FFHG → Top pointeurs ligue).</div>';
-                            return t3.map((q, i) => '<div class="flex items-center gap-2 ' + (right ? 'flex-row-reverse' : '') + '"><span class="text-xs w-[136px] truncate ' + (right ? 'text-left' : 'text-right') + ' ' + (i === 0 ? 'font-black' : 'text-gray-300') + '" title="' + xmlEsc(String(q.name || '?')) + '">' + xmlEsc(String(q.name || '?')) + formTag(q) + '</span><div class="flex-1 h-2.5 bg-white/10 rounded"><div class="h-full ' + col + ' rounded" style="width:' + Math.max(3, Math.round(100 * (q.pts || 0) / mxP)) + '%"></div></div><span class="text-[10px] font-mono w-16 text-gray-400 ' + (right ? 'text-left' : 'text-right') + '">' + (q.g || 0) + ' b · ' + (q.pts || 0) + ' p</span></div>').join('');
+                        // v2.40 : présentation lisible — en-tête d'équipe, nom large, badge de forme détaché,
+                        // barre, puis « G b · A a · P p ». Mêmes lignes des deux côtés, plus de miroir illisible.
+                        const col3 = (t3, col, right, teamLabel) => {
+                            const head = '<div class="text-[11px] font-black uppercase tracking-wider mb-1" style="color:' + (right ? '#F87171' : '#60A5FA') + '">' + xmlEsc(teamLabel || '') + '</div>';
+                            if (!t3.length) return head + '<div class="text-xs text-gray-400 italic">Aucun déroulé archivé avec buts pour cette équipe, et import officiel manquant (Admin → Import FFHG → Top pointeurs ligue).</div>';
+                            return head + t3.map((q, i) => {
+                                const ftag = q.form5 == null ? '' : '<span class="text-[9px] font-bold shrink-0 w-9 ' + (q.form5 >= 5 ? 'text-orange-400' : (q.form5 <= 1 ? 'text-sky-300' : 'text-gray-500')) + '" title="Points sur les 5 derniers matchs">' + (q.form5 >= 5 ? '🔥' : (q.form5 <= 1 ? '❄️' : '')) + ' ' + q.form5 + '/5</span>';
+                                return '<div class="flex items-center gap-2 py-0.5">'
+                                    + '<span class="text-xs w-40 truncate shrink-0 ' + (i === 0 ? 'font-black text-white' : 'text-gray-300') + '" title="' + xmlEsc(String(q.name || '?')) + '">' + xmlEsc(String(q.name || '?')) + '</span>'
+                                    + ftag
+                                    + '<div class="flex-1 h-2.5 bg-white/10 rounded min-w-[40px]"><div class="h-full ' + col + ' rounded" style="width:' + Math.max(3, Math.round(100 * (q.pts || 0) / mxP)) + '%"></div></div>'
+                                    + '<span class="text-[10px] font-mono w-[92px] shrink-0 text-right text-gray-400">' + (q.g || 0) + ' b · ' + (q.a || 0) + ' a · ' + (q.pts || 0) + ' p</span>'
+                                    + '</div>';
+                            }).join('');
                         };
                         const duoOf = (pkg) => (pkg && pkg.duos && pkg.duos[0]) ? pkg.duos[0].label + ' (' + pkg.duos[0].n + 'x)' : null;
                         const duoA = duoOf(pkgA), duoB = duoOf(pkgB);
@@ -579,7 +590,7 @@ language: "javascript"
                         const best6 = [...t3A, ...t3B].sort((a, b) => (b.pts || 0) - (a.pts || 0))[0];
                         const srcTxt = (pkgA || pkgB) ? '<div class="text-[10px] text-center text-gray-500 mt-1">Source : déroulés archivés (buts + assists, ' + (pls ? pls.n : 0) + ' déroulé(s) cette saison) · 🔥/❄️ = points sur les 5 derniers matchs' + ((!pkgA || !pkgB) ? ' · une équipe sans déroulé retombe sur l’import officiel' : '') + '</div>' : '';
                         plyHtml = sec('🥇', 'Les 3 meilleurs joueurs — face-à-face, dépendance & forme',
-                            '<div class="grid grid-cols-2 gap-4">' + col3(t3A, 'bg-sky-400', false) + col3(t3B, 'bg-red-400', true) + '</div>'
+                            '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' + col3(t3A, 'bg-sky-400', false, tA) + col3(t3B, 'bg-red-400', true, tB) + '</div>'
                             + '<div class="grid grid-cols-2 gap-4 mt-3 text-center text-xs">'
                             + '<div class="bg-white/5 rounded-lg py-2">Dépendance au top 3 : <b class="text-sky-400">' + (dA != null ? dA + ' % des buts' : '—') + '</b></div>'
                             + '<div class="bg-white/5 rounded-lg py-2">Dépendance au top 3 : <b class="text-red-400">' + (dB != null ? dB + ' % des buts' : '—') + '</b></div></div>'
