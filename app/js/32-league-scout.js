@@ -9,12 +9,38 @@
         // Les briques du boot (liveFetchText, liveParse, liveSaveReport, liveScoutHarvest, liveResultId)
         // sont exposées via window dans 31-boot.js. Garde-fous : 2,5 s entre chaque match, pause de 15 s
         // toutes les 10 requêtes, bouton d'arrêt, reprise là où il s'est arrêté (jamais 2 fetch du même match).
+        // v2.26 : un match en échec est RESSAYÉ une fois dans la même passe (les relais CORS tournent),
+        // chaque échec est classé (flux / structure / sauvegarde / sans déroulé / non terminé) et le bilan
+        // final affiche les chiffres — fini le « ça a fait quelque chose on sait pas quoi ».
+        // Astuce : Maj+clic sur le bouton = oublier la garde locale et tout re-scanner (les matchs déjà en
+        // base sont reconnus par leur identité et ignorés, donc c'est sans doublon).
 
         let leagueScoutRunning = false, leagueScoutStop = false;
 
         function leagueScoutIsLynxName(s) { const n = normalize(s || ''); return n.includes('valence') || n.includes('lynx'); }
 
-        async function leagueScoutRun() {
+        // Un essai sur un match : renvoie 'ok' | 'deja' | 'flux' | 'deroule' | 'pasfini' | 'save' | 'stop'
+        async function leagueScoutTryMatch(r, have) {
+            if (leagueScoutStop) return 'stop';
+            const raw = await window.liveFetchText('https://www.hockeyfrance.com/competitions/wp-admin/admin-ajax.php?action=live_rencontre_maj&rencontre_id=' + encodeURIComponent(r.id));
+            let data = null; try { data = JSON.parse(raw); } catch (e) {}
+            if (!raw || !data || !Array.isArray(data.scores)) return 'flux';
+            const st = window.liveParse(data, raw);
+            if (!st) return 'deroule';
+            // La liste officielle fait foi sur la fin du match (même comportement que le rattrapage standard)
+            if (!st.finished && r.done) st.finished = true;
+            if (!st.finished) return 'pasfini';
+            st.dateRencontre = new Date(new Date(r.date).getTime()).toLocaleDateString('fr-FR');
+            const rid = window.liveResultId(st).id;
+            if (have.has(rid)) return 'deja';
+            const saved = await window.liveSaveReport(st);
+            if (!saved) return 'save'; // écriture refusée : le rapport sera retenté, rien n'est marqué
+            try { window.liveScoutHarvest(st); } catch (e) {}
+            have.add(rid);
+            return 'ok';
+        }
+
+        async function leagueScoutRun(ev) {
             if (leagueScoutRunning) { leagueScoutStop = true; return; } // 2e clic = demande d'arrêt
             if (!db || fbLoadFailed) { appAlert('Base de données injoignable : collecte impossible.'); return; }
             if (typeof window.liveFetchText !== 'function' || typeof window.liveParse !== 'function' || typeof window.ffhgSeasonRows !== 'function') {
@@ -32,6 +58,8 @@
                 }
                 const have = new Set((await dbFetchCol('live-reports')).map(d => d.id));
                 let doneMap = {}; try { doneMap = JSON.parse(localStorage.getItem('lynx_ffhg_retro_done') || '{}') || {}; } catch (e) { doneMap = {}; }
+                let guardReset = false;
+                if (ev && ev.shiftKey) { doneMap = {}; guardReset = true; try { localStorage.setItem('lynx_ffhg_retro_done', '{}'); } catch (e2) {} } // Maj+clic : on oublie la garde locale et on re-scanne tout (les doublons restent détectés en base)
                 const now = Date.now();
                 const cal = allMatches || [];
                 // Cibles : terminés selon la liste officielle, jamais archivés, jamais tentés — Les Lynx d'abord, puis du plus ancien au plus récent
@@ -46,41 +74,37 @@
                     })
                     .filter(x => isFinite(x.t) && x.t <= now && x.t > now - 400 * 864e5)
                     .sort((a, b) => (b.isLynx - a.isLynx) || (a.t - b.t));
-                if (!targets.length) { appAlert('✅ Rien à collecter : tous les matchs terminés de la saison ont déjà leur déroulé archivé.'); return; }
-                let n = 0, fails = 0, skipped = 0;
+                if (!targets.length) {
+                    const term = rows.filter(r => r && r.done && r.gh != null && r.id).length;
+                    appAlert('✅ Rien à collecter.\n\n📋 Détail du pré-vol : ' + rows.length + ' ligne(s) FFHG en cache · ' + term + ' match(s) terminé(s) selon la liste officielle · '
+                        + Object.keys(doneMap).length + ' déjà traité(s) sur cet appareil · ' + have.size + ' déroulé(s) déjà archivé(s) en base.'
+                        + (guardReset ? '\n\n(maj+clic : la garde locale avait été oubliée, ce scan est donc complet)' : '')
+                        + '\n\nSi « déjà traité » est élevé alors que la base te semble vide : fais Maj+clic sur le bouton pour oublier la garde locale et tout re-scanner (les matchs déjà en base sont reconnus et ignorés, sans doublon).');
+                    return;
+                }
+                let n = 0, deja = 0;
+                const diag = { flux: 0, deroule: 0, pasfini: 0, save: 0 };
+                const saveMap = () => { try { localStorage.setItem('lynx_ffhg_retro_done', JSON.stringify(doneMap)); } catch (e) {} };
                 const total = targets.length;
                 for (const { r } of targets) {
                     if (leagueScoutStop) break;
-                    const doneSoFar = n + fails + skipped;
-                    setTxt('<b>' + doneSoFar + ' / ' + total + '</b> — match n° ' + xmlEsc(String(r.id)) + (n ? ' · ' + n + ' récupéré(s)' : ''));
-                    try {
-                        const raw = await window.liveFetchText('https://www.hockeyfrance.com/competitions/wp-admin/admin-ajax.php?action=live_rencontre_maj&rencontre_id=' + encodeURIComponent(r.id));
-                        let data = null; try { data = JSON.parse(raw); } catch (e) {}
-                        if (!raw || !data || !Array.isArray(data.scores)) { fails++; /* PAS de marquage : le match sera retenté au prochain passage (flux parfois vide temporairement) */ }
-                        else {
-                            const st = window.liveParse(data, raw);
-                            if (!st) { skipped++; }
-                            else {
-                                // La liste officielle fait foi sur la fin du match (même comportement que le rattrapage standard)
-                                if (!st.finished && r.done) st.finished = true;
-                                if (!st.finished) { skipped++; }
-                                else {
-                                    st.dateRencontre = new Date(new Date(r.date).getTime()).toLocaleDateString('fr-FR');
-                                    const rid = window.liveResultId(st).id;
-                                    if (!have.has(rid)) {
-                                        await window.liveSaveReport(st);
-                                        try { window.liveScoutHarvest(st); } catch (e) {}
-                                        have.add(rid); n++;
-                                    } else { skipped++; }
-                                    doneMap[String(r.id)] = 1;
-                                    try { localStorage.setItem('lynx_ffhg_retro_done', JSON.stringify(doneMap)); } catch (e) {}
-                                }
-                            }
-                        }
-                    } catch (e) { fails++; }
+                    const doneSoFar = n + deja + diag.flux + diag.deroule + diag.pasfini + diag.save;
+                    setTxt('<b>' + doneSoFar + ' / ' + total + '</b> — match n° ' + xmlEsc(String(r.id)) + (n ? ' · ' + n + ' récupéré(s)' : '') + (diag.flux + diag.save ? ' · <span class="text-red-500">' + (diag.flux + diag.save) + ' échec(s)</span>' : ''));
+                    let o = null;
+                    try { o = await leagueScoutTryMatch(r, have); } catch (e) { o = 'flux'; }
+                    // 2e tentative sur flux vide : les relais CORS tournent, ça passe souvent au coup suivant
+                    if (o === 'flux' && !leagueScoutStop) {
+                        await new Promise(res => setTimeout(res, 4000));
+                        try { o = await leagueScoutTryMatch(r, have); } catch (e) { o = 'flux'; }
+                    }
+                    if (o === 'stop') break;
+                    if (o === 'ok') { n++; doneMap[String(r.id)] = 1; saveMap(); }
+                    else if (o === 'deja') { deja++; doneMap[String(r.id)] = 1; saveMap(); }
+                    else { diag[o] = (diag[o] || 0) + 1; }
                     // Anti-surcharge : 2,5 s entre chaque match, pause de 15 s toutes les 10 requêtes
                     if (!leagueScoutStop && doneSoFar + 1 < total) await new Promise(res => setTimeout(res, ((doneSoFar + 1) % 10 === 0) ? 15000 : 2500));
                 }
+                const fails = diag.flux + diag.save, skipped = deja + diag.deroule + diag.pasfini;
                 // Invalidation de tous les caches stats + rafraîchissement immédiat
                 try { _pstatsCache = { t: 0, v: null }; } catch (e) {}
                 try { _stCache = { t: 0, v: null }; } catch (e) {}
@@ -89,10 +113,13 @@
                 try { renderFreshness(true); } catch (e) {}
                 try { scheduleUI(); } catch (e) {}
                 let msg = leagueScoutStop
-                    ? '⏸ Collecteur interrompu : ' + n + ' déroulé(s) récupéré(s).\n\nRelance le bouton pour continuer là où il s\'est arrêté (les matchs déjà traités ne seront pas re-fetch).'
-                    : '✅ Collecteur ligue terminé : ' + n + ' déroulé(s) récupéré(s) pour toute la saison.';
-                if (fails) msg += '\n⚠️ ' + fails + ' match(s) illisible(s) (flux vide, n° invalide ou proxy saturé) — réessaie plus tard, ils seront retentés.';
-                if (skipped) msg += '\nℹ️ ' + skipped + ' ignoré(s) (déjà archivés ou flux sans déroulé).';
+                    ? '⏸ Collecteur interrompu : ' + n + ' nouveau(x) déroulé(s) récupéré(s). Relance le bouton pour continuer là où il s\'est arrêté (les matchs déjà traités ne seront pas re-fetch).'
+                    : '✅ Collecteur ligue terminé : ' + n + ' nouveau(x) déroulé(s) récupéré(s) pour toute la saison.';
+                msg += '\n\n📋 ' + total + ' match(s) à traiter : ' + n + ' récupéré(s) · ' + deja + ' déjà en base · ' + fails + ' échec(s) · ' + (diag.deroule + diag.pasfini) + ' ignoré(s).';
+                if (diag.flux) msg += '\n⚠️ ' + diag.flux + ' flux illisible(s) (relais CORS saturés ou site FFHG injoignable) — relance plus tard, ils seront retentés.';
+                if (diag.save) msg += '\n⚠️ ' + diag.save + ' rapport(s) NON écrit(s) en base (sauvegarde refusée) — vérifie la connexion Firebase puis relance.';
+                if (diag.deroule) msg += '\nℹ️ ' + diag.deroule + ' flux sans déroulé exploitable (aucun événement côté FFHG).';
+                if (diag.pasfini) msg += '\nℹ️ ' + diag.pasfini + ' match(s) pas marqués terminés côté FFHG.';
                 appAlert(msg);
             } catch (e) {
                 appAlert('❌ Collecteur ligue : ' + (e && e.message ? e.message : e));
@@ -117,7 +144,7 @@
             if (card && card.parentElement) card.parentElement.insertBefore(box, card.nextSibling);
             else if (host.parentElement) host.parentElement.insertAdjacentElement('afterend', box);
             const btn = box.querySelector('#btn-league-scout');
-            if (btn) btn.onclick = () => { try { leagueScoutRun(); } catch (e) { console.warn('leagueScout', e); } };
+            if (btn) { btn.title = 'Maj+clic = oublier la garde locale et tout re-scanner (sans doublon)'; btn.onclick = (e2) => { try { leagueScoutRun(e2); } catch (e) { console.warn('leagueScout', e); } }; }
         }
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ensureLeagueScoutUI);
         else setTimeout(ensureLeagueScoutUI, 800);
