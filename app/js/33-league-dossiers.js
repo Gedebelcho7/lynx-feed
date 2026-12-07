@@ -105,6 +105,7 @@
                 + gks
                 + (butsL ? '<div><div class="text-[11px] font-black uppercase text-gray-400 mb-1">🚨 Buts</div>' + butsL + '</div>' : '')
                 + (pensL ? '<details class="mt-1"><summary class="text-[11px] font-black uppercase text-gray-400 cursor-pointer">⏱️ Pénalités détaillées</summary><div class="mt-1">' + pensL + '</div></details>' : '')
+                + ldMicroTimeline(evs)
                 + '</div>' : '';
             return '<details class="bg-white dark:bg-dark-card rounded-xl shadow border border-gray-200 dark:border-gray-700 overflow-hidden">'
                 + '<summary class="cursor-pointer px-4 py-3 flex flex-wrap items-center gap-x-3 gap-y-1 hover:bg-gray-50 dark:hover:bg-gray-700/40">'
@@ -117,7 +118,7 @@
         // Agrégat par équipe (bilan + buts par tiers + buteurs) à partir des déroulés
         function ldTeamsAgg(docs) {
             const map = {};
-            const get = (k) => map[k] || (map[k] = { key: k, disp: ldCanonMap[k] || k, mj: 0, v: 0, vap: 0, d: 0, dap: 0, bp: 0, bc: 0, t: [[0, 0], [0, 0], [0, 0]], ot: [0, 0], form: [], scorers: {} });
+            const get = (k) => map[k] || (map[k] = { key: k, disp: ldCanonMap[k] || k, mj: 0, v: 0, vap: 0, d: 0, dap: 0, bp: 0, bc: 0, t: [[0, 0], [0, 0], [0, 0]], ot: [0, 0], form: [], scorers: {}, dnaF: new Array(12).fill(0), dnaA: new Array(12).fill(0), penB: new Array(12).fill(0), penN: 0, penMin: 0, pm: [] });
             for (const rep of docs) {
                 const hk = ldCanon(rep.homeTeam), ak = ldCanon(rep.awayTeam);
                 if (!hk || !ak || hk === ak) continue;
@@ -135,11 +136,27 @@
                     const gA = (i) => (perT[i] ? (side === 'H' ? perT[i][1] : perT[i][0]) : 0);
                     for (let i = 0; i < 3; i++) { t.t[i][0] += gF(i); t.t[i][1] += gA(i); }
                     t.ot[0] += side === 'H' ? otH : otA; t.ot[1] += side === 'H' ? otA : otH;
+                    // v2.35 : ADN offensif (buts par tranche de 5 min), discipline (minutes par tranche), tendance par match
+                    let penMinM = 0;
                     (rep.events || []).forEach(ev => {
-                        if (!String(ev.ty || '').toUpperCase().startsWith('BUT') || ev.side !== side) return;
-                        const who = ldScorer(ev); if (!who) return;
-                        t.scorers[who] = (t.scorers[who] || 0) + 1;
+                        if (!ev) return;
+                        const ty = String(ev.ty || '').toUpperCase();
+                        const tt = Number(ev.t) || 0;
+                        let s2 = ev.side === 'A' ? 'A' : (ev.side === 'H' ? 'H' : side);
+                        if (ty.startsWith('BUT')) {
+                            if (/\bcsc\b/i.test(String(ev.who || ''))) s2 = s2 === 'H' ? 'A' : 'H';
+                            const b = Math.min(11, Math.floor(tt / 300));
+                            if (s2 === side) { t.dnaF[b]++; const who = ldScorer(ev); if (who) t.scorers[who] = (t.scorers[who] || 0) + 1; }
+                            else t.dnaA[b]++;
+                        } else if (ty === 'SANCTION' || /PEN|PUN/.test(ty)) {
+                            if (s2 !== side) return;
+                            let d2 = Number(ev.dur); if (!isFinite(d2) || d2 <= 0) { const mm = String(ev.who || ev.time || '').match(/(\d+)\s*(?:min|x2|x5)/i); d2 = mm ? Number(mm[1]) : 2; }
+                            if (d2 > 15) d2 = d2 / 60;
+                            t.penN++; t.penMin += d2; penMinM += d2;
+                            t.penB[Math.min(11, Math.floor(tt / 300))] += d2;
+                        }
                     });
+                    t.pm.push({ gf, ga, pen: penMinM, d: rep.date || '' });
                 });
             }
             return Object.values(map).sort((x, y) => (y.v - x.v) || ((y.bp - y.bc) - (x.bp - x.bc)));
@@ -147,6 +164,46 @@
 
         function ldBar(pct, color) {
             return '<div class="h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden"><div class="h-full ' + color + ' rounded-full" style="width:' + Math.max(2, Math.min(100, pct)) + '%"></div></div>';
+        }
+
+        // v2.35 : graphiques buts & fautes (même esprit que l'ADN offensif des Lynx)
+        function ldDnaChart(dnaF, dnaA) {
+            const mx = Math.max(1, ...dnaF, ...dnaA);
+            const bar = (arr, onCol, faded) => arr.map((n, i) => '<div class="flex-1 flex flex-col justify-end items-center" title="' + (i * 5) + '-' + ((i + 1) * 5) + ' min : ' + n + ' but(s)"><div class="w-full rounded-t" style="height:' + Math.max(n ? 6 : 2, Math.round(n / mx * 48)) + 'px;background:' + (n ? onCol : 'rgba(128,128,128,.22)') + (faded ? ';opacity:.55' : '') + '"></div></div>').join('');
+            const lab = arr => arr.map((_, i) => '<div class="flex-1 text-center text-[8px] text-gray-400">' + (i % 2 === 0 ? (i * 5) + "'" : '') + '</div>').join('');
+            return '<div class="flex items-end gap-0.5 h-14">' + bar(dnaF, '#ef4444', false) + '</div><div class="flex items-end gap-0.5 h-10 mt-1">' + bar(dnaA, '#64748b', true) + '</div><div class="flex gap-0.5 mt-0.5">' + lab(dnaF) + '</div>';
+        }
+        function ldPenChart(penB) {
+            const mx = Math.max(1, ...penB);
+            return '<div class="flex items-end gap-0.5 h-10">' + penB.map((n, i) => '<div class="flex-1 flex flex-col justify-end items-center" title="' + (i * 5) + '-' + ((i + 1) * 5) + ' min : ' + Math.round(n * 10) / 10 + ' min de pénalités"><div class="w-full rounded-t" style="height:' + Math.max(n ? 5 : 2, Math.round(n / mx * 32)) + 'px;background:' + (n ? '#f59e0b' : 'rgba(128,128,128,.22)') + '"></div></div>').join('') + '</div>';
+        }
+        function ldTrendChart(pm) {
+            const seq = (pm || []).slice(-16);
+            if (!seq.length) return '<div class="text-xs text-gray-400">Pas encore de matchs archivés pour la tendance.</div>';
+            const mx = Math.max(1, ...seq.map(x => Math.max(x.gf, x.ga)));
+            const mxP = Math.max(1, ...seq.map(x => x.pen || 0));
+            const cols = seq.map((x, i) => '<div class="flex-1 flex flex-col items-center min-w-0" title="' + xmlEsc(String(x.d || '').slice(0, 10) + ' : ' + x.gf + '-' + x.ga + (x.pen ? ' · ' + Math.round(x.pen) + ' min' : '')) + '">'
+                + '<div class="w-full rounded-t" style="height:' + Math.max(x.gf ? 6 : 2, Math.round(x.gf / mx * 40)) + 'px;background:' + (x.gf ? '#ef4444' : 'rgba(128,128,128,.22)') + '"></div>'
+                + '<div class="w-full rounded-b mt-px" style="height:' + Math.max(x.ga ? 6 : 2, Math.round(x.ga / mx * 40)) + 'px;background:' + (x.ga ? '#3b82f6' : 'rgba(128,128,128,.18)') + '"></div>'
+                + '<div class="w-full rounded mt-0.5" style="height:' + (x.pen ? Math.max(3, Math.round(x.pen / mxP * 16)) : 2) + 'px;background:' + (x.pen ? '#f59e0b' : 'rgba(128,128,128,.15)') + '"></div>'
+                + '</div>').join('');
+            return '<div class="flex items-start gap-0.5">' + cols + '</div><div class="flex gap-3 text-[9px] text-gray-400 mt-1"><span>■ <b class="text-lynx-red">buts pour</b></span><span>■ <b class="text-blue-400">buts contre</b></span><span>■ <b class="text-amber-400">pénalités</b></span></div>';
+        }
+        function ldMicroTimeline(evs) {
+            const gH = new Array(12).fill(0), gA = new Array(12).fill(0), pM = new Array(12).fill(0);
+            (evs || []).forEach(ev => {
+                if (!ev) return;
+                const ty = String(ev.ty || '').toUpperCase();
+                const b = Math.min(11, Math.floor((Number(ev.t) || 0) / 300));
+                if (ty.startsWith('BUT')) { const s2 = /\bcsc\b/i.test(String(ev.who || '')) ? (ev.side === 'H' ? 'A' : 'H') : (ev.side === 'H' ? 'H' : 'A'); if (s2 === 'H') gH[b]++; else gA[b]++; }
+                else if (ty === 'SANCTION' || /PEN|PUN/.test(ty)) { let d2 = Number(ev.dur); if (!isFinite(d2) || d2 <= 0) { const mm = String(ev.who || ev.time || '').match(/(\d+)\s*(?:min|x2|x5)/i); d2 = mm ? Number(mm[1]) : 2; } if (d2 > 15) d2 = d2 / 60; pM[b] += d2; }
+            });
+            const anyG = gH.reduce((x, y) => x + y, 0) + gA.reduce((x, y) => x + y, 0), anyP = pM.reduce((x, y) => x + y, 0);
+            if (!anyG && !anyP) return '';
+            const row = (arr, colOn) => { const mx = Math.max(1, ...arr); return '<div class="flex items-end gap-px h-6">' + arr.map(n => '<div class="flex-1 rounded-sm" style="height:' + Math.max(n ? 4 : 1, Math.round(n / mx * 22)) + 'px;background:' + (n ? colOn : 'rgba(128,128,128,.2)') + '"></div>').join('') + '</div>'; };
+            return '<div class="mt-2 border-t border-gray-200 dark:border-gray-600 pt-2"><div class="text-[11px] font-black uppercase text-gray-400 mb-1">📊 Répartition dans le match (tranches de 5 min)</div>'
+                + row(gH, '#ef4444') + row(gA, '#3b82f6') + row(pM, '#f59e0b')
+                + '<div class="flex gap-3 text-[9px] text-gray-400"><span>■ buts domicile</span><span>■ buts visiteur</span><span>■ pénalités (min)</span></div></div>';
         }
 
         function ldRenderTeams(docs) {
@@ -187,6 +244,14 @@
                 + '<div class="text-sm text-gray-500 dark:text-gray-400 mb-3">' + t.mj + ' déroulé(s) archivé(s) · bilan <b class="text-green-600">' + t.v + '</b> V' + (t.vap ? ' (' + t.vap + ' a.p.)' : '') + ' / <b class="text-red-500">' + t.d + '</b> D' + (t.dap ? ' (' + t.dap + ' a.p.)' : '') + ' · <b>' + t.bp + '</b> buts pour, <b>' + t.bc + '</b> contre (' + (t.bp - t.bc >= 0 ? '+' : '') + (t.bp - t.bc) + ')</div>'
                 + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">⏱️ Qui marque quand (buts marqués / encaissés par tiers)</div>'
                 + '<div class="space-y-1 mb-4">' + timing('1er tiers', 0) + timing('2e tiers', 1) + timing('3e tiers', 2) + (t.ot[0] + t.ot[1] ? '<div class="flex items-center gap-2 text-xs"><span class="w-12 font-bold">PROL.</span><div class="flex-1">' + ldBar(100 * t.ot[0] / tot, 'bg-amber-500') + '</div><span class="w-16 text-right font-mono">' + t.ot[0] + ' / ' + t.ot[1] + '</span></div>' : '') + '</div>'
+                + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">🧬 ADN offensif — buts par tranche de 5 minutes (déroulés archivés)</div>'
+                + '<div class="mb-1">' + ldDnaChart(t.dnaF, t.dnaA) + '</div>'
+                + '<div class="flex gap-3 text-[9px] text-gray-400 mb-3"><span>■ <b class="text-lynx-red">buts marqués</b></span><span class="opacity-60">■ <b>butsencaissés</b></span></div>'
+                + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">⏱️ Discipline — minutes de pénalité par tranche de 5 minutes</div>'
+                + '<div class="mb-1">' + ldPenChart(t.penB) + '</div>'
+                + '<div class="text-[10px] text-gray-400 mb-3">' + (t.mj ? Math.round(t.penMin / t.mj * 10) / 10 : 0) + ' min de pénalités par match · ' + t.penN + ' faute(s) sifflée(s) dans les déroulés archivés</div>'
+                + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">📈 Buts & fautes, match par match (16 derniers)</div>'
+                + '<div class="mb-1">' + ldTrendChart(t.pm) + '</div>'
                 + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">🚨 Buteurs les plus fréquents (déroulés archivés)</div>'
                 + '<div class="flex flex-wrap gap-2 mb-1">' + top + '</div>'
                 + '</div>'
