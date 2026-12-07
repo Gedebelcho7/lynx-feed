@@ -221,7 +221,12 @@
                 if (!el || !m) return;
                 const played = allMatches.filter(x => x.season === activeSeason && (!x.type || x.type === 'Saison') && isMatchFinished(x));
                 if (played.length < 3) return;
-                const p = predictMatch(buildPoolModel(played), m.homeTeam, m.awayTeam, new Date(m.date).getTime());
+                // v2.33b : estimations AVANT-match uniquement (jamais de match postérieur à la rencontre dans
+                // le modèle) — même philosophie que le pronostic gelé du calendrier.
+                const t0M = new Date(m.date).getTime();
+                const inPouleM = seasonHasPoules(activeSeason) ? (x) => (x.poule || 'B').toUpperCase() === (m.poule || 'B').toUpperCase() : () => true;
+                const priorM = allMatches.filter(x => x.season === activeSeason && (!x.type || x.type === 'Saison') && isMatchFinished(x) && new Date(x.date).getTime() < t0M && inPouleM(x));
+                const p = predictMatch(buildPoolModel(priorM.length >= 3 ? priorM : played), m.homeTeam, m.awayTeam, t0M);
                 const lamT = (p.lamH || 0) + (p.lamA || 0);
                 if (!(lamT > 0.2)) return;
                 let cum = 0; for (let k = 0; k <= 5; k++) cum += poissonPmf(lamT, k);
