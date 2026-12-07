@@ -277,6 +277,66 @@
             return v;
         }
 
+        // ===== v2.39 : stats individuelles depuis les DÉROULÉS archivés (points, forme, duos) =====
+        // Aucun import nécessaire : chaque événement BUT d'un rapport donne le buteur et le premier
+        // assistant (parseScorer). Sortie : { teams: { [clé équipe]: { name, goals, repN, players: [...], duos: [...] } }, n }
+        // avec par joueur : buts, assists, points, matchs avec point (mjp), points sur les 5 derniers
+        // matchs (form5) vs les 5 d'avant (prev5). Utilisée par le comparateur (15) et le dossier
+        // avant-match (09). Cache 2 minutes sur _sstatsCache (partagé avec seasonLiveStats).
+        async function playerLiveStats() {
+            const key = 'ply|' + String(activeSeason);
+            if (_sstatsCache.pl && _sstatsCache.plKey === key && Date.now() - _sstatsCache.at < 120000) return _sstatsCache.pl;
+            const dedupEvs = (events) => {
+                const seen = new Set();
+                return (events || []).filter(e => {
+                    if (!e) return false;
+                    const k = (e.ty || '') + '|' + (e.time || '') + '|' + (e.who || '') + '|' + (e.side || '') + '|' + (e.t || '');
+                    if (seen.has(k)) return false;
+                    seen.add(k); return true;
+                });
+            };
+            const reps = dedupReports((await dbFetchCol('live-reports')).map(d => ({ ...(d.data || {}), _id: d.id }))
+                .filter(r => r && Array.isArray(r.events) && getReportSeason(r) === String(activeSeason))
+                .filter(r => (r.homeTeam || '').trim() !== 'Domicile' && (r.awayTeam || '').trim() !== 'Visiteur' && (r.homeTeam || '').trim() !== '' && (r.awayTeam || '').trim() !== ''))
+                .map(rep => ({ ...rep, events: dedupEvs(rep.events) }))
+                .filter(r => String(r.date || '').slice(0, 10))
+                .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+            const T = {};
+            const teamOf = (nm) => { const k = normalize(nm || '?'); if (!T[k]) T[k] = { key: k, name: nm || '?', goals: 0, repN: 0, players: {}, duos: {} }; return T[k]; };
+            reps.forEach(rep => {
+                const h = teamOf(rep.homeTeam), a = teamOf(rep.awayTeam);
+                h.repN++; a.repN++;
+                const dIso = String(rep.date || '').slice(0, 10);
+                (rep.events || []).forEach(e => {
+                    if (!e || String(e.ty || '').toUpperCase().indexOf('BUT') !== 0) return;
+                    let side = e.side === 'A' ? 'A' : 'H';
+                    if (/\bcsc\b/i.test(String(e.who || ''))) return; // but contre son camp : pas de buteur à créditer
+                    const team = side === 'H' ? h : a;
+                    team.goals++;
+                    const sc = parseScorer(e.who);
+                    const per = (nm) => { const k = normalize(nm); if (!k) return null; if (!team.players[k]) team.players[k] = { name: nm, g: 0, a: 0, pts: 0, seq: [] }; return team.players[k]; };
+                    const pg = per(sc.g);
+                    if (pg) { pg.g++; pg.pts++; pg.seq.push(dIso); }
+                    const pa = per(sc.a);
+                    if (pa) { pa.a++; pa.pts++; pa.seq.push(dIso); }
+                    if (sc.g && sc.a) { const dk = sc.g + ' → ' + sc.a; team.duos[dk] = (team.duos[dk] || 0) + 1; }
+                });
+            });
+            Object.values(T).forEach(t => {
+                t.players = Object.values(t.players).map(p => {
+                    const by = {};
+                    p.seq.forEach(d => { by[d] = (by[d] || 0) + 1; });
+                    const mseq = Object.keys(by).sort();
+                    const last = mseq.slice(-5), prev = mseq.slice(-10, -5);
+                    return { name: p.name, g: p.g, a: p.a, pts: p.pts, mjp: mseq.length, form5: last.reduce((s2, d) => s2 + by[d], 0), prev5: prev.reduce((s2, d) => s2 + by[d], 0) };
+                }).sort((a, b) => b.pts - a.pts);
+                t.duos = Object.entries(t.duos).map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n);
+            });
+            const v = { teams: T, n: reps.length, at: Date.now() };
+            _sstatsCache.pl = v; _sstatsCache.plKey = key;
+            return v;
+        }
+
         // --- Rendu accueil : bloc stats live + points mérités + fiche du prochain adversaire ---
         async function renderLiveSeasonStats() {
             const el = document.getElementById('home-live-stats');
