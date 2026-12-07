@@ -1,3 +1,10 @@
+---
+name: "lynx-dossier-avant-match-v234"
+title: "Lynx v2.36 - Module 09 : dossier AVANT-MATCH (radar, bilan, buts/fautes, top 3 et dependance, duel gardiens avec verdict, enjeux)"
+type: "code"
+language: "javascript"
+---
+
 // ===== CARTES PARTAGEABLES (PNG 1200×630, aucune image externe) =====
         // Carte résultat (makeResultCard) puis carte stats de saison (makeStatsCard, à la fin). Extrait d'origine ;
         // à l'origine, makeStatsCard se trouvait après le quiz/ADN : déplacé ici pour regrouper les deux cartes.
@@ -438,11 +445,26 @@
                     return { gf: Number(me ? m.scoreHome : m.scoreAway) || 0, ga: Number(me ? m.scoreAway : m.scoreHome) || 0, pen: pv ? (normalize(m.homeTeam) === normalize(t) ? pv.h : pv.a) : null, adv: me ? m.awayTeam : m.homeTeam, d: String(m.date || '').slice(5, 10) };
                 });
                 const seqH2 = seqOf2(hN), seqA2 = seqOf2(aN);
-                // ---- v2.36 : dépendance au top 3 (part des buts de l'équipe signée par ses 3 meilleurs pointeurs officiels) ----
+                // ---- v2.39 : joueurs depuis les DÉROULÉS archivés (buts + assists réels, zéro import), import officiel en secours ----
+                let plLive = null;
+                try { if (typeof playerLiveStats === 'function') plLive = await playerLiveStats(); } catch (eP) { plLive = null; }
+                const plPkg = (t) => (plLive && plLive.teams && plLive.teams[normalize(t)]) || null;
+                // ---- v2.36 : dépendance au top 3 (part des buts de l'équipe signée par ses 3 meilleurs pointeurs) ----
                 const lpsI = (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason));
-                const top3Of2 = (t) => lpsI.filter(q => normalize(q.team) === normalize(t)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).slice(0, 3);
+                const top3Of2 = (t) => {
+                    const pkg = plPkg(t);
+                    if (pkg && pkg.players.length) return pkg.players.slice(0, 3);
+                    return lpsI.filter(q => normalize(q.team) === normalize(t)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).slice(0, 3).map(q => ({ name: q.name, g: Number(q.goals) || 0, pts: Number(q.pts) || 0, form5: null }));
+                };
                 const teamGoalsOf2 = (t) => played.filter(m => normalize(m.homeTeam) === normalize(t) || normalize(m.awayTeam) === normalize(t)).reduce((s2, m) => s2 + (normalize(m.homeTeam) === normalize(t) ? (Number(m.scoreHome) || 0) : (Number(m.scoreAway) || 0)), 0);
-                const depOf2 = (t) => { const t3 = top3Of2(t); const tg = teamGoalsOf2(t); const g3 = t3.reduce((s2, q) => s2 + (Number(q.goals) || 0), 0); return (tg && g3) ? Math.round(100 * g3 / tg) : null; };
+                const depOf2 = (t) => {
+                    const t3 = top3Of2(t);
+                    const pkg = plPkg(t);
+                    const g3 = t3.reduce((s2, q) => s2 + (q.g || 0), 0);
+                    if (pkg && pkg.goals) return Math.round(100 * g3 / pkg.goals);
+                    const tg = teamGoalsOf2(t);
+                    return (tg && g3) ? Math.round(100 * g3 / tg) : null;
+                };
                 const depH2 = depOf2(hN), depA2 = depOf2(aN);
                 const cv = await vcRender(async (ctx) => {
                     let y = 0;
@@ -615,27 +637,47 @@
                         y += 128;
                     }
                     // ---- BUTEURS & POINTEURS ----
-                    y = vcSection(ctx, y, '🥇', 'BUTEURS & POINTEURS (saison en cours)');
-                    const but3 = (t) => plyOf(t).filter(q => Number(q.goals) > 0).sort((a, b) => (Number(b.goals) || 0) - (Number(a.goals) || 0)).slice(0, 3);
+                    y = vcSection(ctx, y, '🥇', 'BUTEURS & POINTEURS (saison en cours — déroulés archivés)');
+                    const but3 = (t) => {
+                        const pkg = plPkg(t);
+                        if (pkg && pkg.players.length) return pkg.players.filter(q => q.g > 0).sort((a, b) => b.g - a.g).slice(0, 3).map(q => ({ name: q.name, goals: q.g, pts: q.pts, form5: q.form5 }));
+                        return plyOf(t).filter(q => Number(q.goals) > 0).sort((a, b) => (Number(b.goals) || 0) - (Number(a.goals) || 0)).slice(0, 3);
+                    };
                     const bh = but3(hN), ba = but3(aN);
                     const hasTopL = topL && (normalize(topL.team) === normalize(hN) || normalize(topL.team) === normalize(aN));
                     // v2.34 : joueurs des deux équipes présents dans le top 10 pointeurs de la ligue
                     const top10 = (leaguePlayers || []).filter(q => q && String(q.season) === String(activeSeason)).sort((a, b) => (Number(b.pts) || 0) - (Number(a.pts) || 0)).slice(0, 10);
                     const in10 = (t) => top10.map((q, i) => ({ q, p: i + 1 })).filter(x => normalize(x.q.team) === normalize(t));
                     const t10H = in10(hN), t10A = in10(aN);
-                    vcPanel(ctx, y - 10, Math.max(bh.length, ba.length, 1) * 28 + (hasTopL ? 72 : 40) + ((t10H.length || t10A.length) ? 46 : 0));
+                    // v2.39 : ligne « forme + duo » sous le top 3 (déroulés archivés seulement)
+                    const hotTxt = (t) => {
+                        const pkg = plPkg(t);
+                        if (!pkg || !pkg.players.length) return '';
+                        const live = pkg.players.filter(q => q.form5 != null);
+                        const hot = live.length ? live.slice().sort((a, b) => (b.form5 - a.form5) || (b.pts - a.pts))[0] : null;
+                        const duo = (pkg.duos && pkg.duos[0]) || null;
+                        return (hot && hot.form5 >= 4 ? '🔥 ' + hot.name + ' (' + hot.form5 + ' pts/5 dern.)' : '') + (duo ? (hot && hot.form5 >= 4 ? ' · 🤝 ' : '🤝 ') + duo.label + ' (' + duo.n + 'x)' : '');
+                    };
+                    const liveInfo = !!((plPkg(hN) && plPkg(hN).players.length) || (plPkg(aN) && plPkg(aN).players.length));
+                    vcPanel(ctx, y - 10, Math.max(bh.length, ba.length, 1) * 28 + (hasTopL ? 72 : 40) + ((t10H.length || t10A.length) ? 46 : 0) + ((liveInfo && (hotTxt(hN) || hotTxt(aN))) ? 28 : 0));
                     let by = y + 16;
-                    if (!bh.length && !ba.length) vcTxt(ctx, 'Importez les pointeurs de la ligue (Admin → Import FFHG) pour alimenter cette section.', VC_W / 2, by, 13, '#9CA3AF', 600, 'center', VC_W - 160);
+                    if (!bh.length && !ba.length) vcTxt(ctx, 'Aucun but dans les déroulés archivés de ces équipes (collecte les manquants dans Admin), et import officiel absent.', VC_W / 2, by, 13, '#9CA3AF', 600, 'center', VC_W - 160);
                     const col3 = (arr, col, right) => {
                         if (!arr.length) return;
                         arr.forEach((q, i) => {
                             const yy = by + i * 28;
-                            if (right) { vcTxt(ctx, (Number(q.goals) || 0) + ' buts · ' + (q.pts || 0) + ' pts', VC_W - 240, yy, 13, '#9CA3AF', 600, 'right'); vcTxt(ctx, String(q.name || '?'), VC_W - 90, yy, 15, i === 0 ? col : '#E5E7EB', i === 0 ? 900 : 600, 'right', 310); }
-                            else { vcTxt(ctx, (i + 1) + '. ' + String(q.name || '?'), 90, yy, 15, i === 0 ? col : '#E5E7EB', i === 0 ? 900 : 600, 'left', 310); vcTxt(ctx, (Number(q.goals) || 0) + ' buts · ' + (q.pts || 0) + ' pts', 420, yy, 13, '#9CA3AF', 600, 'left'); }
+                            const ptsTxt = (Number(q.goals) || 0) + ' buts · ' + (q.pts || 0) + ' pts' + (q.form5 != null ? ' · dern. ' + q.form5 : '');
+                            if (right) { vcTxt(ctx, ptsTxt, VC_W - 240, yy, 13, '#9CA3AF', 600, 'right'); vcTxt(ctx, String(q.name || '?'), VC_W - 90, yy, 15, i === 0 ? col : '#E5E7EB', i === 0 ? 900 : 600, 'right', 310); }
+                            else { vcTxt(ctx, (i + 1) + '. ' + String(q.name || '?'), 90, yy, 15, i === 0 ? col : '#E5E7EB', i === 0 ? 900 : 600, 'left', 310); vcTxt(ctx, ptsTxt, 420, yy, 13, '#9CA3AF', 600, 'left'); }
                         });
                     };
                     col3(bh, '#60A5FA', false); col3(ba, '#F87171', true);
                     by += Math.max(bh.length, ba.length, 1) * 28 + 8;
+                    if (liveInfo && (hotTxt(hN) || hotTxt(aN))) {
+                        vcTxt(ctx, hotTxt(hN), 90, by + 2, 12, '#FDBA74', 700, 'left', 470);
+                        vcTxt(ctx, hotTxt(aN), VC_W - 90, by + 2, 12, '#FDBA74', 700, 'right', 470);
+                        by += 26;
+                    }
                     if (hasTopL) { vcTxt(ctx, '★ Meilleur pointeur de la ligue : ' + topL.name + ' (' + (topL.pts || 0) + ' pts) — ' + topL.team, VC_W / 2, by + 14, 14, '#FBBF24', 800, 'center', VC_W - 140); by += 40; }
                     if (t10H.length || t10A.length) {
                         vcTxt(ctx, 'TOP 10 POINTEURS DE LA LIGUE', VC_W / 2, by + 10, 10, '#6B7280', 800, 'center');
