@@ -62,21 +62,31 @@
                 return Array.isArray(arr) && arr.length ? arr : null;
             } catch (e) { return null; }
         }
-        async function ffhgSeasonRows() {
-            if (ffhgSeasonCache.rows.length && Date.now() - ffhgSeasonCache.at < 1800e3) return ffhgSeasonCache.rows;
-            const fromBase = await ffhgRowsFromBase();
+        async function ffhgSeasonRows(force) {
+            // v2.41 : force = on ignore les caches (mémoire + base) et on refetch TOUT. Une liste tronquée
+            // (relais CORS morts à mi-pagination) ne doit pas rester collée au cache 30 min / 6 h en faisant
+            // croire qu'un match « n'existe pas » — c'était la cause des « numéro introuvable » à tort.
+            if (!force && ffhgSeasonCache.rows.length && Date.now() - ffhgSeasonCache.at < 1800e3) return ffhgSeasonCache.rows;
+            const fromBase = !force ? await ffhgRowsFromBase() : null;
             if (fromBase) { ffhgSeasonCache = { at: Date.now(), rows: fromBase }; return fromBase; }
+            // taille de la liste déjà en base : on ne l'amincira JAMAIS (garde anti-liste-tronquée)
+            let prevLen = 0;
+            try {
+                const d0 = await getDoc(doc(db, `${basePath}/settings/ffhg-rows`));
+                if (d0 && d0.exists && d0.exists()) { const v0 = d0.data() || {}; if (v0.rows) prevLen = (JSON.parse(v0.rows) || []).length; }
+            } catch (e) {}
             const rows = [];
+            let fetchFail = false;
             for (const d of FFHG_DIVS) {
                 const before = rows.length;
                 for (let page = 1; page <= 8; page++) {
                     let txt = '';
                     try {
                         txt = await liveFetchText('https://www.hockeyfrance.com/competitions/wp-admin/admin-ajax.php?action=get_rencontres&page=' + page + '&equipe_id=&competition_id=' + d.comp + '&phase_id=' + d.phase + '&date_min=&date_max=&par_page=50&journee=&limite=0');
-                    } catch (e) { break; }
-                    if (!txt) break;
+                    } catch (e) { fetchFail = true; break; }
+                    if (!txt) { fetchFail = true; break; }
                     let j = null;
-                    try { j = JSON.parse(txt); } catch (e) { break; }
+                    try { j = JSON.parse(txt); } catch (e) { fetchFail = true; break; }
                     const arr = (j && j.data && Array.isArray(j.data.data)) ? j.data.data : [];
                     for (const r of arr) {
                         const rec = r.receveur, vis = r.visiteur;
@@ -101,7 +111,9 @@
                 ffhgSeasonCache = { at: Date.now(), rows };
                 // v2.22 : l'app alimente elle aussi le cache en base (1 écriture/h max) — le prochain chargement
                 // et les autres appareils liront la base au lieu de passer par les relais.
-                if (Date.now() - ffhgRowsWrittenAt > 3600e3) {
+                // v2.41 : sauf si la liste est TRONQUÉE (échec de fetch) et plus courte que celle déjà en base :
+                // on n'écrase jamais une liste complète par une liste amputée.
+                if (Date.now() - ffhgRowsWrittenAt > 3600e3 && (rows.length > prevLen || (rows.length >= prevLen && !fetchFail))) {
                     ffhgRowsWrittenAt = Date.now();
                     try { await setDoc(doc(db, `${basePath}/settings/ffhg-rows`), { rows: JSON.stringify(rows), at: Date.now() }, { merge: true }); } catch (e) {}
                 }
