@@ -659,20 +659,21 @@ language: "javascript"
                         return (hot && hot.form5 >= 4 ? '🔥 ' + hot.name + ' (' + hot.form5 + ' pts/5 dern.)' : '') + (duo ? (hot && hot.form5 >= 4 ? ' · 🤝 ' : '🤝 ') + duo.label + ' (' + duo.n + 'x)' : '');
                     };
                     const liveInfo = !!((plPkg(hN) && plPkg(hN).players.length) || (plPkg(aN) && plPkg(aN).players.length));
-                    vcPanel(ctx, y - 10, Math.max(bh.length, ba.length, 1) * 28 + (hasTopL ? 72 : 40) + ((t10H.length || t10A.length) ? 46 : 0) + ((liveInfo && (hotTxt(hN) || hotTxt(aN))) ? 28 : 0));
+                    vcPanel(ctx, y - 10, Math.max(bh.length, ba.length, 1) * 28 + (hasTopL ? 72 : 40) + ((t10H.length || t10A.length) ? 46 : 0) + ((liveInfo && (hotTxt(hN) || hotTxt(aN))) ? 28 : 0) + 18);
                     let by = y + 16;
                     if (!bh.length && !ba.length) vcTxt(ctx, 'Aucun but dans les déroulés archivés de ces équipes (collecte les manquants dans Admin), et import officiel absent.', VC_W / 2, by, 13, '#9CA3AF', 600, 'center', VC_W - 160);
-                    const col3 = (arr, col, right) => {
-                        if (!arr.length) return;
+                    // v2.40 : en-tête d'équipe au-dessus de chaque colonne — plus de doute sur qui est qui
+                    const col3 = (arr, col, right, lab) => {
+                        vcTxt(ctx, String(lab || '').toUpperCase(), right ? VC_W - 90 : 90, by + 2, 12, col, 900, right ? 'right' : 'left', 310);
                         arr.forEach((q, i) => {
-                            const yy = by + i * 28;
+                            const yy = by + 20 + i * 28;
                             const ptsTxt = (Number(q.goals) || 0) + ' buts · ' + (q.pts || 0) + ' pts' + (q.form5 != null ? ' · dern. ' + q.form5 : '');
                             if (right) { vcTxt(ctx, ptsTxt, VC_W - 240, yy, 13, '#9CA3AF', 600, 'right'); vcTxt(ctx, String(q.name || '?'), VC_W - 90, yy, 15, i === 0 ? col : '#E5E7EB', i === 0 ? 900 : 600, 'right', 310); }
                             else { vcTxt(ctx, (i + 1) + '. ' + String(q.name || '?'), 90, yy, 15, i === 0 ? col : '#E5E7EB', i === 0 ? 900 : 600, 'left', 310); vcTxt(ctx, ptsTxt, 420, yy, 13, '#9CA3AF', 600, 'left'); }
                         });
                     };
-                    col3(bh, '#60A5FA', false); col3(ba, '#F87171', true);
-                    by += Math.max(bh.length, ba.length, 1) * 28 + 8;
+                    col3(bh, '#60A5FA', false, hN); col3(ba, '#F87171', true, aN);
+                    by += Math.max(bh.length, ba.length, 1) * 28 + 26;
                     if (liveInfo && (hotTxt(hN) || hotTxt(aN))) {
                         vcTxt(ctx, hotTxt(hN), 90, by + 2, 12, '#FDBA74', 700, 'left', 470);
                         vcTxt(ctx, hotTxt(aN), VC_W - 90, by + 2, 12, '#FDBA74', 700, 'right', 470);
