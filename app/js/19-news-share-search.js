@@ -53,7 +53,9 @@
             try {
                 if (Date.now() - scorerPickTs < 10 * 60e3 && scorerPickCache !== null) return scorerPickCache;
                 scorerPickTs = Date.now();
-                const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && (!r.season || String(r.season) === String(season)));
+                // v2.33 : source = lvLiveReportsClean (module 22) — le buteur pressenti n'est plus gonflé par les doublons.
+                const reps = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => Object.assign({}, d.data, { _id: d.id })))
+                    .filter(r => r && Array.isArray(r.events) && (!r.season || String(r.season) === String(season)));
                 const goals = {}; let nb = 0;
                 reps.forEach(r => {
                     const isH = normalize(r.homeTeam || '').includes('valence'), isA = normalize(r.awayTeam || '').includes('valence');
