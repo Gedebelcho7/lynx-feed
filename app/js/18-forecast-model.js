@@ -320,7 +320,10 @@
             const el = document.getElementById('chart-goals-timing');
             if (!el) return;
             try {
-                const reps = (await dbFetchCol('live-reports')).map(d => d.data).filter(r => r && Array.isArray(r.events) && r.date && (!r.season || String(r.season) === String(activeSeason)));
+                // v2.33 : source = lvLiveReportsClean (module 22) — un rapport par match, événements dédoublonnés.
+                // Avant, les doublons gonflaient la heatmap (« 619 buts » au lieu de ~40).
+                const reps = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => Object.assign({}, d.data, { _id: d.id })))
+                    .filter(r => r && Array.isArray(r.events) && r.date && (!r.season || String(r.season) === String(activeSeason)));
                 const buckets = Array.from({ length: 7 }, () => ({ f: 0, c: 0 }));
                 const bIdx = (min) => Math.max(0, Math.min(6, Math.floor(min / 10)));
                 reps.forEach(r => {
