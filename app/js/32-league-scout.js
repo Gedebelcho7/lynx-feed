@@ -56,7 +56,7 @@
                     try {
                         const raw = await window.liveFetchText('https://www.hockeyfrance.com/competitions/wp-admin/admin-ajax.php?action=live_rencontre_maj&rencontre_id=' + encodeURIComponent(r.id));
                         let data = null; try { data = JSON.parse(raw); } catch (e) {}
-                        if (!raw || !data || !Array.isArray(data.scores)) { fails++; doneMap[String(r.id)] = 1; try { localStorage.setItem('lynx_ffhg_retro_done', JSON.stringify(doneMap)); } catch (e2) {} }
+                        if (!raw || !data || !Array.isArray(data.scores)) { fails++; /* PAS de marquage : le match sera retenté au prochain passage (flux parfois vide temporairement) */ }
                         else {
                             const st = window.liveParse(data, raw);
                             if (!st) { skipped++; }
