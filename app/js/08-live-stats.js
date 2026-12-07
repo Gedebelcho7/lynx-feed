@@ -443,7 +443,8 @@
             const played = cal.filter(m => isMatchFinished(m)).sort((a, b) => new Date(b.date) - new Date(a.date));
             const last = played[0];
             let reps = [];
-            try { reps = (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id })).filter(r => r && Array.isArray(r.events) && (!r.season || String(r.season) === String(activeSeason))); } catch (e) {}
+            // v2.33 : source = lvLiveReportsClean (module 22) — le diagnostic ne choisit plus un doublon.
+            try { reps = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => ({ ...d.data, _id: d.id }))).filter(r => r && Array.isArray(r.events) && (!r.season || String(r.season) === String(activeSeason))); } catch (e) {}
             const repById = {}; reps.forEach(r => { repById[r._id] = r; });
             // 1) score du dernier match
             if (!last) rows.push(row('warn', 'Dernier match', 'aucun match joué cette saison'));
