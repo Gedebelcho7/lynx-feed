@@ -698,7 +698,19 @@
                 + '</div>'
                 + (ms2.n === 0 ? '<p class="text-xs text-gray-400 mt-2">Aucun déroulé archivé ce mois-ci : les tirs et pénalités viendront avec la collecte des matchs manquants.</p>' : '')
                 + '</div>');
-            html += '</div>';
+
+            // v2.48 : la « météo de la forme » — synthèse par tiers de temps depuis les déroulés (module 35)
+            if (typeof thAggregate === 'function' && typeof thStory === 'function' && typeof thLeague === 'function') {
+                try {
+                    const aggT = thAggregate(reps, lynxKey);
+                    const stT = thStory(aggT, thLeague(reps));
+                    html += '<div class="mt-4">' + srCard('🌡️', 'La météo de la forme — par tiers de temps, toute la saison',
+                        '<div class="mb-3">' + stT.badge + '</div>'
+                        + '<ul class="text-sm space-y-2">' + stT.phrases.slice(0, 4).map(p => '<li>' + p + '</li>').join('') + '</ul>'
+                        + (typeof thSwitch === 'function' ? '<button onclick="thSwitch()" class="mt-3 bg-lynx-red hover:bg-red-700 text-white text-xs font-bold px-3 py-2 rounded-lg transition">⏱️ Ouvrir la heat map complète (tirs, pénalités, mois par mois)</button>' : '')
+                        + '</div>');
+                } catch (e) {}
+            }
 
             html += '<div class="mt-4">' + srCard('🔮', 'Prévisions du modèle — ' + srMonthLbl(effKey) + ' ' + (done.length ? '(validées : ' + okN + '/' + done.length + ' bon vainqueur' + (exN ? ' · ' + exN + ' score exact 🎯' : '') + ')' : ''),
                 preds.length ? '<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-[10px] uppercase text-gray-400 border-b-2 border-gray-200 dark:border-gray-600"><th class="px-2 py-1 text-left">Date</th><th class="px-2 py-1 text-left">Match</th><th class="px-2 py-1">Score réel</th><th class="px-2 py-1">Prono</th><th class="px-2 py-1">—</th></tr></thead><tbody>' + predRows + '</tbody></table></div>'
