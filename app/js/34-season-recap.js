@@ -270,6 +270,22 @@
         }
         const srDayFr = (k) => (k || '').slice(8, 10) + '/' + (k || '').slice(5, 7);
 
+        // v2.47 : bilan d'une équipe sur UN mois (V-N-D, points, buts)
+        function srMonthBilan(played, team, key) {
+            const k = normalize(team);
+            const ms = (played || []).filter(m => srMKey(new Date(srTsOf(m))) === key && (normalize(m.homeTeam) === k || normalize(m.awayTeam) === k));
+            const o = { m: ms.length, pts: 0, v: 0, vp: 0, n: 0, dp: 0, d: 0, gf: 0, ga: 0 };
+            ms.forEach(m => {
+                const home = normalize(m.homeTeam) === k;
+                const gf = home ? Number(m.scoreHome) || 0 : Number(m.scoreAway) || 0;
+                const ga = home ? Number(m.scoreAway) || 0 : Number(m.scoreHome) || 0;
+                const p = matchPoints(gf, ga, m.isProl);
+                o.pts += p; o.gf += gf; o.ga += ga;
+                if (p === 3) o.v++; else if (p === 2) o.vp++; else if (p === 0) o.d++; else if (m.isProl) o.dp++; else o.n++;
+            });
+            return o;
+        }
+
         // ============================ RENDU HTML ============================
         const srBadge = (res) => {
             const c = { V: 'bg-green-600', Vp: 'bg-green-500', N: 'bg-gray-500', Dp: 'bg-amber-500', D: 'bg-red-600' }[res] || 'bg-gray-500';
@@ -428,14 +444,29 @@
 
             const chipLbl = C.view === 'now' ? 'à l’instant T' : srMonthLbl(effKey);
             let html = '';
-            html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">'
+            html += '<h3 class="text-xs font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">🏁 La saison ' + activeSeason + ' — tout cumulé depuis le début</h3>';
+            html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">'
                 + srBig(pct + ' %', 'saison jouée · ' + played.length + '/' + totalM + ' matchs')
                 + srBig(totalM - played.length, 'matchs restants', 'text-gray-800 dark:text-gray-100')
                 + srBig(curPos != null ? curPos : '—', 'place des Lynx' + (prevPos && curPos && prevPos !== curPos ? (curPos < prevPos ? ' (▲' + (prevPos - curPos) + ')' : ' (▼' + (curPos - prevPos) + ')') : ''))
                 + srBig(cur ? cur.pts : '—', 'points des Lynx' + (cur ? ' en ' + cur.mj + ' mj' : ''));
             html += '</div>';
-            html += '<div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-4 mb-4"><div class="flex justify-between text-xs font-bold text-gray-500 mb-1"><span>Début de saison</span><span>' + pct + ' %</span><span>Fin de saison régulière</span></div>'
+            html += '<div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-4 mb-3"><div class="flex justify-between text-xs font-bold text-gray-500 mb-1"><span>Début de saison</span><span>' + pct + ' %</span><span>Fin de saison régulière</span></div>'
                 + '<div class="h-4 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden"><div class="h-full bg-lynx-red rounded-full" style="width:' + pct + '%"></div></div></div>';
+            // v2.47 : bandeau « le mois » bien séparé du cumul saison
+            const curM = srMonthRankSummary(played, effKey);
+            const lxM = curM.rows.find(r => srIsLynx(r.team)) || null;
+            const prevKeyM = idx > 0 ? months[idx - 1] : null;
+            const lxPrevM = prevKeyM ? (srMonthRankSummary(played, prevKeyM).rows.find(r => srIsLynx(r.team)) || null) : null;
+            const dm = (lxM && lxPrevM) ? lxM.pts - lxPrevM.pts : null;
+            const hotM = ms2.players[0] || null;
+            html += '<h3 class="text-xs font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">📅 ' + (effKey === srMKey(new Date()) ? 'Le mois en cours —' : 'Le mois de') + ' ' + srMonthLbl(effKey) + '</h3>';
+            html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">'
+                + srBig(lxM ? lxM.pts : '—', 'points des Lynx ce mois' + (lxM ? ' en ' + lxM.mj + ' match' + (lxM.mj > 1 ? 's' : '') : ''), dm != null && dm > 0 ? 'text-green-600' : dm != null && dm < 0 ? 'text-red-600' : 'text-lynx-red')
+                + srBig(curM.ms.length, 'matchs de ligue ce mois', 'text-gray-800 dark:text-gray-100')
+                + srBig(best ? best.pts + ' pts' : '—', 'équipe du mois' + (best ? ' : ' + best.team : ''), 'text-gray-800 dark:text-gray-100')
+                + srBig(hotM ? hotM.g + ' b · ' + hotM.pts + ' pts' : '—', 'joueur du mois' + (hotM ? ' : ' + hotM.name : ''), 'text-gray-800 dark:text-gray-100');
+            html += '</div>';
 
             html += '<div class="grid lg:grid-cols-2 gap-4">';
             html += srCard('🏆', 'Classement — cumulé ' + chipLbl + ' <span class="normal-case font-normal">(Év. = évolution vs ' + (prevSnap ? srMonthLbl(prevSnap.key) : '—') + ')</span>', srRankTable(snap.rows, delta, lynxKey));
@@ -586,12 +617,31 @@
             const avgVals = [axisAvg(normArr[0]), axisAvg((k2) => nrmDef('def')(axisRaw(k2, (s) => s.def))), axisAvg(normArr[2]), axisAvg(normArr[3]), axisAvg(normArr[4]), axisAvg(normArr[5])];
             
 
+            // v2.47 : deux bandeaux bien séparés — LE MOIS choisi, puis LA SAISON
+            const isCurM = effKey === srMKey(new Date());
+            const curM = srMonthRankSummary(played, effKey);
+            const lxM = curM.rows.find(r => srIsLynx(r.team)) || null;
+            const prevKeyM = idx > 0 ? months[idx - 1] : null;
+            const lxPrevM = prevKeyM ? (srMonthRankSummary(played, prevKeyM).rows.find(r => srIsLynx(r.team)) || null) : null;
+            const dm = (lxM && lxPrevM) ? lxM.pts - lxPrevM.pts : null;
+            const bl = lxM ? srMonthBilan(played, lxM.team, effKey) : null;
+            const pSaison = Math.round(lynx.mj / expG * 100);
+
             let html = '';
+            html += '<h3 class="text-xs font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">📅 ' + (isCurM ? 'Le mois en cours —' : 'Le mois de') + ' ' + srMonthLbl(effKey)
+                + (dm != null ? ' · ' + (dm > 0 ? '↗ mieux que ' : dm < 0 ? '↘ moins bien que ' : '= comme ') + srMonthShort(prevKeyM) : '') + '</h3>';
+            html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">'
+                + srBig(lxM ? lxM.pts : '—', 'points pris ce mois' + (lxM ? ' en ' + lxM.mj + ' match' + (lxM.mj > 1 ? 's' : '') : ''), dm != null && dm > 0 ? 'text-green-600' : dm != null && dm < 0 ? 'text-red-600' : 'text-lynx-red')
+                + srBig(bl ? (bl.v + bl.vp) + 'V · ' + bl.n + 'N · ' + (bl.d + bl.dp) + 'D' : '—', 'bilan du mois')
+                + srBig(bl ? bl.gf + ' – ' + bl.ga : '—', 'buts du mois (pour – contre)')
+                + srBig(lxPrevM ? lxPrevM.pts + ' pts' : '—', 'le mois d’avant' + (prevKeyM ? ' (' + srMonthShort(prevKeyM) + ')' : ''));
+            html += '</div>';
+            html += '<h3 class="text-xs font-black uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">🏁 La saison ' + activeSeason + ' — tout cumulé depuis le début</h3>';
             html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">'
                 + srBig(lynx.pts, 'points en ' + lynx.mj + ' matchs')
                 + srBig(curPos != null ? curPos + (projPos && projPos !== curPos ? ' <span class="text-base text-gray-400">→ ' + projPos + 'ᵉ proj.</span>' : '') : '', 'place actuelle')
-                + srBig(streak ? streak.r + ' ' + (streak.c === 'V' ? '🟢' : streak.c === 'D' ? '🔴' : '⚪') : '—', 'série en cours')
-                + srBig(form.length ? form.reduce((s2, x) => s2 + matchPoints(x.gf, x.ga, x.res === 'Vp' || x.res === 'Dp'), 0) + ' pts' : '—', 'sur les 5 derniers');
+                + srBig(rem, 'matchs restants (sur ' + expG + ') · ' + pSaison + ' % joué', 'text-gray-800 dark:text-gray-100')
+                + srBig(streak ? streak.r + ' ' + (streak.c === 'V' ? '🟢' : streak.c === 'D' ? '🔴' : '⚪') : '—', 'série en cours');
             html += '</div>';
 
             html += '<div class="grid lg:grid-cols-2 gap-4">';
@@ -627,7 +677,7 @@
             html += '</div>';
 
             html += '<div class="grid lg:grid-cols-2 gap-4 mt-4">';
-            const plL = plLynx.length ? '<ol class="text-sm space-y-1">' + plLynx.map((p, i) => '<li class="flex justify-between gap-2"><span>' + (i + 1) + '. <b>' + srEsc(p.name) + '</b></span><span class="whitespace-nowrap font-bold">' + p.g + ' b · ' + p.a + ' a · ' + p.pts + ' pts <span class="' + (p.form5 > p.prev5 ? 'text-green-500' : p.form5 < p.prev5 ? 'text-red-500' : 'text-gray-400') + '">🔥' + p.form5 + '</span></span></li>').join('') + '</ol>'
+            let plL = plLynx.length ? '<ol class="text-sm space-y-1">' + plLynx.map((p, i) => '<li class="flex justify-between gap-2"><span>' + (i + 1) + '. <b>' + srEsc(p.name) + '</b></span><span class="whitespace-nowrap font-bold">' + p.g + ' b · ' + p.a + ' a · ' + p.pts + ' pts <span class="' + (p.form5 > p.prev5 ? 'text-green-500' : p.form5 < p.prev5 ? 'text-red-500' : 'text-gray-400') + '">🔥' + p.form5 + '</span></span></li>').join('') + '</ol>'
                 + '<p class="text-[11px] text-gray-400 mt-2">🔥 = points sur les 5 derniers matchs archivés.</p>'
                 : '<p class="text-sm text-gray-500">Statistiques joueurs dispo dès que des déroulés des Lynx sont archivés (collecteur).</p>';
             const hotL = srHotPlayers(ms2, 1)[0];
@@ -719,7 +769,7 @@
                 y += 14;
                 // Lynx : bilan
                 y = vcSection(ctx, y, '🦊', 'LES LYNX — ' + (curPos ? curPos + 'ᵉ PLACE' : '—') + (prevPos && curPos && prevPos !== curPos ? '  (' + (curPos < prevPos ? '▲ +' : '▼ -') + Math.abs(prevPos - curPos) + ' vs ' + srMonthShort(prevSnap ? prevSnap.key : '') + ')' : ''));
-                vcPanel(ctx, y - 10, 158);
+                vcPanel(ctx, y - 10, 184);
                 y += 10;
                 vcBar(ctx, 90, y, 640, 30, lynx.mj / expG, '#D90429', 'Saison parcourue', lynx.mj + '/' + expG + ' matchs');
                 vcBar(ctx, 90, y + 40, 640, 30, snap.rows.length ? lynx.pts / (snap.rows[0].pts || 1) : 0, '#F59E0B', 'Points (relatif au 1er)', lynx.pts + ' pts');
@@ -727,7 +777,8 @@
                 const mnP = mnPO != null && mnPO > 0 ? mnPO + ' pts des playoffs (≈ ' + Math.ceil(mnPO / 3) + ' V)' : 'Playoffs assuré ✅';
                 vcTxt(ctx, '🎯 ' + mnT, 90, y + 106, 15, '#E5E7EB', 800, 'left', 540);
                 vcTxt(ctx, '🏒 ' + mnP, 90, y + 132, 15, '#E5E7EB', 800, 'left', 540);
-                y += 158;
+                vcTxt(ctx, '🗓️ Reste ' + rem + ' match' + (rem > 1 ? 's' : '') + ' à jouer sur ' + expG + ' · saison parcourue à ' + Math.round(lynx.mj / expG * 100) + ' %', 90, y + 158, 15, '#FCA5A5', 800, 'left', 540);
+                y += 184;
                 // Forme + série + dom/ext
                 y = vcSection(ctx, y, '📈', 'FORME · SÉRIE · DOM/EXT');
                 vcPanel(ctx, y - 10, 108);
