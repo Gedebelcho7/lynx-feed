@@ -106,6 +106,16 @@
             return { pHomeWin, pAwayWin, pT, pH, pA, otHc, expScore: best.s, expDraw, expWinner, ePts: [eH, eA], conf, absN: adjH.n + adjA.n, lamH: lamHF, lamA: lamAF };
         }
 
+        // v2.43 : score AFFICHÉ — jamais d'égalité. Si le score le plus probable est un nul, il vaut pour la
+        // fin du temps réglementaire : le vainqueur prédit (expWinner, probas + forme en prolongation) reçoit
+        // le but de la victoire. « 2–2 ap » devient « 3–2 ap ». Les statistiques (backtest, exact) continuent
+        // d'utiliser l'expScore brut : seul l'affichage change.
+        function displayScore(p) {
+            const s = (p && p.expScore) ? [p.expScore[0], p.expScore[1]] : [0, 0];
+            if (p && p.expDraw && s[0] === s[1]) { if (p.expWinner === 'A') s[1] += 1; else s[0] += 1; }
+            return s;
+        }
+
         function backtestModel(season, poules) {
             // Rejoue chaque match déjà joué avec SEULEMENT les données antérieures → mesure la fiabilité réelle
             const done = allMatches.filter(m => m.season === season && isMatchFinished(m) && (!m.type || m.type === 'Saison')).sort((a, b) => new Date(a.date) - new Date(b.date));
@@ -502,12 +512,14 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                             const pw = Math.round(p.pHomeWin * 100);
                             const isLynx = normalize(p.match.homeTeam).includes('valence') || normalize(p.match.awayTeam).includes('valence');
                             const fiab = Math.round((acc || 0.5) * p.conf * 100);
+                            const ds = displayScore(p);
+                            const apWin = p.expDraw ? (p.expWinner === 'A' ? p.match.awayTeam : p.match.homeTeam) : null;
                             return `<div class="flex flex-wrap items-center gap-2 p-2 rounded-lg ${isLynx ? 'bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-900/40' : 'bg-gray-50 dark:bg-gray-800/50'} text-sm">
                                 <span class="text-[10px] text-gray-400 font-bold w-16 hidden md:inline">${new Date(p.match.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}</span>
                                 <span class="flex-1 min-w-[90px] text-right truncate font-bold">${p.match.homeTeam}</span>
                                 <span class="text-xs text-gray-400 font-black">vs</span>
                                 <span class="flex-1 min-w-[90px] truncate font-bold">${p.match.awayTeam}</span>
-                                <span class="font-mono text-xs bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded font-bold" title="Score le plus probable${p.expDraw ? ' (après prolongation)' : ''}">${p.expScore[0]}–${p.expScore[1]}${p.expDraw ? ' <span class="text-[9px] text-gray-400 font-bold">ap</span>' : ''}</span>
+                                <span class="font-mono text-xs bg-gray-100 dark:bg-gray-700 px-2 py-1 rounded font-bold" title="Score le plus probable${p.expDraw ? ' — égalité au temps réglementaire, victoire de ' + apWin + ' en prolongation' : ''}">${ds[0]}–${ds[1]}${p.expDraw ? ' <span class="text-[9px] text-gray-400 font-bold">ap</span>' : ''}</span>
                                 <div class="w-20 md:w-28 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden flex"><div class="h-full bg-blue-500" style="width:${pw}%"></div><div class="h-full bg-red-500" style="width:${100 - pw}%"></div></div>
                                 <span class="text-[10px] font-bold w-16 text-right">${pw}% / ${100 - pw}%</span>
                                 <span class="text-[9px] w-16 text-right ${fiab >= 55 ? 'text-green-600 font-bold' : 'text-gray-400'}" title="Fiabilité = justesse du modèle (backtest) × volume de données des équipes">Fiab. ${fiab}%</span>
