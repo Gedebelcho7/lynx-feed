@@ -181,14 +181,15 @@
                 return Math.round(d);
             };
             ms.forEach(rep => {
+                const dIso = String(rep.date || '').slice(0, 10);
                 const isHL = srIsLynx(rep.homeTeam), isAL = srIsLynx(rep.awayTeam);
                 if (!isHL && !isAL) {
                     (rep.events || []).forEach(e => {
                         if (!e || String(e.ty || '').toUpperCase().indexOf('BUT') !== 0 || /\bcsc\b/i.test(String(e.who || ''))) return;
                         const t = teamOf(e.side === 'A' ? rep.awayTeam : rep.homeTeam);
                         const sc = parseSc(e.who);
-                        const per = (nm) => { const k2 = normalize(nm); if (!k2) return null; if (!t.players[k2]) t.players[k2] = { name: nm, g: 0, a: 0, pts: 0 }; return t.players[k2]; };
-                        const p1 = per(sc.g); if (p1) { p1.g++; p1.pts++; }
+                        const per = (nm) => { const k2 = normalize(nm); if (!k2) return null; if (!t.players[k2]) t.players[k2] = { name: nm, g: 0, a: 0, pts: 0, seq: [] }; return t.players[k2]; };
+                        const p1 = per(sc.g); if (p1) { p1.g++; p1.pts++; p1.seq.push(dIso); }
                         (sc.as || []).forEach(nm2 => {
                             if (!nm2 || normalize(nm2) === normalize(sc.g)) return;
                             const p2 = per(nm2); if (p2) { p2.a++; p2.pts++; }
@@ -211,8 +212,8 @@
                         if (csc) return;
                         const t = teamOf(forLynx ? (isHL ? rep.homeTeam : rep.awayTeam) : (isHL ? rep.awayTeam : rep.homeTeam));
                         const sc = parseSc(e.who);
-                        const per = (nm) => { const k2 = normalize(nm); if (!k2) return null; if (!t.players[k2]) t.players[k2] = { name: nm, g: 0, a: 0, pts: 0 }; return t.players[k2]; };
-                        const p1 = per(sc.g); if (p1) { p1.g++; p1.pts++; }
+                        const per = (nm) => { const k2 = normalize(nm); if (!k2) return null; if (!t.players[k2]) t.players[k2] = { name: nm, g: 0, a: 0, pts: 0, seq: [] }; return t.players[k2]; };
+                        const p1 = per(sc.g); if (p1) { p1.g++; p1.pts++; p1.seq.push(dIso); }
                         (sc.as || []).forEach(nm2 => { if (!nm2 || normalize(nm2) === normalize(sc.g)) return; const p2 = per(nm2); if (p2) { p2.a++; p2.pts++; } });
                         if (sc.g && sc.a) t.duos[sc.g + ' → ' + sc.a] = (t.duos[sc.g + ' → ' + sc.a] || 0) + 1;
                     } else if (ty.indexOf('SANCTION') === 0 || ty === 'PEN' || ty === 'PUN') {
@@ -238,6 +239,36 @@
             const rows = srTable(ms).map(r => ({ ...r })).sort((a, b) => b.pts - a.pts || (b.bp - b.bc) - (a.bp - a.bc));
             return { ms, rows };
         }
+
+        // v2.45 : « buteur en feu » — qui finit le mois le plus fort (buts sur les 7 derniers jours du mois)
+        function srHotPlayers(ms2, n) {
+            let last = '';
+            ((ms2 && ms2.players) || []).forEach(p => (p.seq || []).forEach(d => { if (d > last) last = d; }));
+            if (!last) return [];
+            const cut = new Date(+last.slice(0, 4), +last.slice(5, 7) - 1, +last.slice(8, 10) - 6);
+            const cutK = cut.getFullYear() + '-' + String(cut.getMonth() + 1).padStart(2, '0') + '-' + String(cut.getDate()).padStart(2, '0');
+            return (ms2.players || []).map(p => ({ name: p.name, team: p.team, g: p.g || 0, last7: (p.seq || []).filter(d => d >= cutK).length }))
+                .sort((a, b) => b.last7 - a.last7 || b.g - a.g).slice(0, n);
+        }
+
+        // v2.45 : « équipe de la semaine » — l'équipe qui prend le plus de points semaine par semaine (lundi → dimanche)
+        function srWeekTeams(played, key) {
+            const ms = (played || []).filter(m => srMKey(new Date(srTsOf(m))) === key);
+            const wk = {};
+            ms.forEach(m => {
+                const d = new Date(srTsOf(m));
+                const mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+                const k = mon.getFullYear() + '-' + String(mon.getMonth() + 1).padStart(2, '0') + '-' + String(mon.getDate()).padStart(2, '0');
+                (wk[k] = wk[k] || []).push(m);
+            });
+            return Object.keys(wk).sort().map(k => {
+                const rows = srTable(wk[k]).map(r => ({ ...r })).sort((a, b) => b.pts - a.pts || (b.bp - b.bc) - (a.bp - a.bc) || b.bp - a.bp);
+                const endD = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10) + 6);
+                return { start: k, end: endD.getFullYear() + '-' + String(endD.getMonth() + 1).padStart(2, '0') + '-' + String(endD.getDate()).padStart(2, '0'),
+                    team: rows[0] ? rows[0].team : null, pts: rows[0] ? rows[0].pts : 0, mj: wk[k].length };
+            });
+        }
+        const srDayFr = (k) => (k || '').slice(8, 10) + '/' + (k || '').slice(5, 7);
 
         // ============================ RENDU HTML ============================
         const srBadge = (res) => {
@@ -434,6 +465,26 @@
             html += srCard('🧤', 'Top 5 gardiens (saison — import Admin)', gkHtml);
             html += '</div>';
 
+            // v2.45 : équipe de la semaine + buteur en feu du mois
+            const hot = srHotPlayers(ms2, 3);
+            const hotHtml = hot.length ? hot.map((p, i) => '<p class="text-sm' + (i === 0 ? ' text-base' : '') + '">'
+                + (i === 0 ? '🔥 ' : '<span class="text-gray-400">' + (i + 1) + '.</span> ')
+                + '<b>' + srEsc(p.name) + '</b> <span class="text-gray-400">(' + srEsc(p.team) + ')</span> — '
+                + p.g + ' but' + (p.g > 1 ? 's' : '') + ' ce mois, dont <b class="text-lynx-red">' + p.last7 + '</b> sur les 7 derniers jours</p>').join('')
+                : '<p class="text-sm text-gray-500">Aucun but archivé ce mois-ci — le collecteur de déroulés remplira cette carte.</p>';
+            const wks = srWeekTeams(played, effKey);
+            const wkHtml = wks.length ? wks.map((w, i) => {
+                const isL = srIsLynx(w.team || '');
+                const lastW = i === wks.length - 1;
+                return '<p class="text-sm' + (isL ? ' font-bold' : '') + '"><span class="text-gray-500">Semaine du ' + srDayFr(w.start) + ' au ' + srDayFr(w.end) + ' :</span> '
+                    + (isL ? '🦊 ' : '') + '<b>' + srEsc(w.team || '—') + '</b> <span class="text-gray-500">(' + w.mj + ' match' + (w.mj > 1 ? 's' : '') + ', ' + w.pts + ' pts)</span>'
+                    + (lastW ? ' <span class="text-[10px] uppercase font-black text-lynx-red">← en cours</span>' : '') + '</p>';
+            }).join('') : '<p class="text-sm text-gray-500">Aucun match au calendrier ce mois-ci.</p>';
+            html += '<div class="grid lg:grid-cols-2 gap-4 mt-4">';
+            html += srCard('📅', 'Équipe de la semaine — ' + chipLbl, wkHtml);
+            html += srCard('🔥', 'Buteur en feu du mois — ' + chipLbl, hotHtml);
+            html += '</div>';
+
             html += '<div class="mt-4">' + srCard('🗓️', 'Récap du mois précédent — et évolution vs celui d’avant', recapHtml) + '</div>';
             return html;
         }
@@ -579,6 +630,8 @@
             const plL = plLynx.length ? '<ol class="text-sm space-y-1">' + plLynx.map((p, i) => '<li class="flex justify-between gap-2"><span>' + (i + 1) + '. <b>' + srEsc(p.name) + '</b></span><span class="whitespace-nowrap font-bold">' + p.g + ' b · ' + p.a + ' a · ' + p.pts + ' pts <span class="' + (p.form5 > p.prev5 ? 'text-green-500' : p.form5 < p.prev5 ? 'text-red-500' : 'text-gray-400') + '">🔥' + p.form5 + '</span></span></li>').join('') + '</ol>'
                 + '<p class="text-[11px] text-gray-400 mt-2">🔥 = points sur les 5 derniers matchs archivés.</p>'
                 : '<p class="text-sm text-gray-500">Statistiques joueurs dispo dès que des déroulés des Lynx sont archivés (collecteur).</p>';
+            const hotL = srHotPlayers(ms2, 1)[0];
+            if (hotL && normalize(hotL.team) === lynxKey) plL += '<p class="text-sm mt-2 pt-2 border-t border-gray-100 dark:border-gray-700">🔥 <b>Buteur en feu :</b> ' + srEsc(hotL.name) + ' — ' + hotL.g + ' but' + (hotL.g > 1 ? 's' : '') + ' ce mois, dont ' + hotL.last7 + ' sur les 7 derniers jours</p>';
             html += srCard('⭐', 'Top 4 joueurs Lynx (déroulés archivés)', plL);
             const gkL = gks.length ? gks.map(g => '<p class="text-sm">🧤 <b>' + srEsc(g.name) + '</b> · ' + (g.pct != null ? Number(g.pct).toFixed(1).replace('.', ',') + ' % arrêts' : '') + (g.moy != null ? ' · ' + Number(g.moy).toFixed(2).replace('.', ',') + ' but/match' : '') + (g.blan != null ? ' · ' + g.blan + ' blanchissages' : '') + '</p>').join('')
                 : (gkTop.length ? '<p class="text-sm text-gray-500 mb-1">Gardiens Lynx non importés — top 3 de la ligue :</p>' + gkTop.map(g => '<p class="text-sm">🧤 <b>' + srEsc(g.name) + '</b> (' + srEsc(g.team || '?') + ') · ' + (g.pct != null ? Number(g.pct).toFixed(1).replace('.', ',') + ' %' : '') + '</p>').join('') : '<p class="text-sm text-gray-500">Gardiens non importés (Admin → Import FFHG).</p>');
@@ -694,7 +747,7 @@
                 y += 122;
                 // Titres du mois
                 y = vcSection(ctx, y, '🏅', 'LE MOIS — TITRES ET JOUEURS');
-                vcPanel(ctx, y - 10, 176);
+                vcPanel(ctx, y - 10, 220);
                 y += 12;
                 vcTxt(ctx, '🔥 Équipe du mois : ' + (best ? String(best.team).slice(0, 24) + ' (' + best.pts + ' pts en ' + best.mj + ' matchs)' : '—'), 100, y, 15, '#F9FAFB', 800, 'left', 500);
                 vcTxt(ctx, '🎯 Meilleure attaque : ' + (att ? String(att.team).slice(0, 18) + ' (' + att.bp + ' b)' : '—'), 640, y, 15, '#F9FAFB', 800, 'left', 480);
@@ -707,6 +760,14 @@
                 y += 24;
                 if (tp.length) tp.forEach((p, i) => { vcTxt(ctx, (i + 1) + '. ' + String(p.name).slice(0, 20) + ' (' + String(p.team).slice(0, 12) + ')', 120, y, 13, '#E5E7EB', i === 0 ? 900 : 600, 'left', 330); vcTxt(ctx, p.g + ' b · ' + p.a + ' a · ' + p.pts + ' pts', 450, y, 13, '#F9FAFB', 800, 'right'); if (i < 2) y += 22; });
                 else vcTxt(ctx, 'Déroulés insuffisants ce mois-ci', 120, y, 13, '#6B7280', 600, 'left', 500);
+                y += 20;
+                // v2.45 : buteur en feu + équipe de la semaine
+                const hot2 = srHotPlayers(ms2, 1)[0];
+                if (hot2) vcTxt(ctx, '🔥 Buteur en feu : ' + String(hot2.name).slice(0, 22) + ' (' + String(hot2.team).slice(0, 14) + ') — ' + hot2.g + ' buts ce mois, ' + hot2.last7 + ' sur les 7 derniers jours', 100, y, 13, '#FCA5A5', 800, 'left', 640);
+                y += 24;
+                const wks2 = srWeekTeams(played, effKey);
+                const lw2 = wks2[wks2.length - 1];
+                if (lw2 && lw2.team) vcTxt(ctx, '📅 Équipe de la semaine (du ' + srDayFr(lw2.start) + ' au ' + srDayFr(lw2.end) + ') : ' + String(lw2.team).slice(0, 22) + ' — ' + lw2.pts + ' pts en ' + lw2.mj + ' match' + (lw2.mj > 1 ? 's' : ''), 100, y, 13, '#FCA5A5', 800, 'left', 640);
                 y += 20;
                 // Évolution vs mois précédent
                 if (prevMr) {
