@@ -452,7 +452,7 @@
                 + (big ? '<li>💥 <b>Plus large victoire :</b> ' + srEsc(big.m.homeTeam) + ' ' + big.m.scoreHome + ' – ' + big.m.scoreAway + ' ' + srEsc(big.m.awayTeam) + ' (' + big.d + ' buts d’écart, le ' + srEsc(big.m.date) + ')</li>' : '')
                 + '</ul>');
             html += srCard('🥊', 'La série en cours — cumulé ' + chipLbl,
-                snap.rows.map(r => { const st = srStreak(played, r.team); return st && st.r >= 3 ? '<p class="text-sm">' + (st.c === 'V' ? '🟢' : st.c === 'D' ? '🔴' : '⚪') + ' <b>' + srEsc(r.team) + '</b> : ' + st.r + ' ' + (st.c === 'V' ? 'victoires' : st.c === 'D' ? 'défaites' : 'sans défaite') + ' de suite</p>'; }).filter(Boolean).join('') || '<p class="text-sm text-gray-500">Aucune série de 3 ou plus en cours.</p>');
+                snap.rows.map(r => { const st = srStreak(played, r.team); return st && st.r >= 3 ? '<p class="text-sm">' + (st.c === 'V' ? '🟢' : st.c === 'D' ? '🔴' : '⚪') + ' <b>' + srEsc(r.team) + '</b> : ' + st.r + ' ' + (st.c === 'V' ? 'victoires' : st.c === 'D' ? 'défaites' : 'sans défaite') + ' de suite</p>' : ''; }).filter(Boolean).join('') || '<p class="text-sm text-gray-500">Aucune série de 3 ou plus en cours.</p>');
             html += '</div>';
 
             html += '<div class="grid lg:grid-cols-2 gap-4 mt-4">';
@@ -589,7 +589,7 @@
             let html = '';
             html += '<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">'
                 + srBig(lynx.pts, 'points en ' + lynx.mj + ' matchs')
-                + srBig(curPos != null ? curPos + (projPos && projPos !== curPos ? ' <span class="text-base text-gray-400">→ ' + projPos + 'ᵉ proj.</span>' : ''), 'place actuelle')
+                + srBig(curPos != null ? curPos + (projPos && projPos !== curPos ? ' <span class="text-base text-gray-400">→ ' + projPos + 'ᵉ proj.</span>' : '') : '', 'place actuelle')
                 + srBig(streak ? streak.r + ' ' + (streak.c === 'V' ? '🟢' : streak.c === 'D' ? '🔴' : '⚪') : '—', 'série en cours')
                 + srBig(form.length ? form.reduce((s2, x) => s2 + matchPoints(x.gf, x.ga, x.res === 'Vp' || x.res === 'Dp'), 0) + ' pts' : '—', 'sur les 5 derniers');
             html += '</div>';
