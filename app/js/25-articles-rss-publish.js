@@ -135,7 +135,9 @@
                     const prev = newsList.find(n => n.kind === 'preview' && n.matchId === matchId);
                     if (prev && prev.pred && prev.pred.pWin != null) {
                         const pWin = Number(prev.pred.pWin);
-                        const sc = prev.pred.expScore ? ' (score probable ' + prev.pred.expScore + ')' : '';
+                        // v2.43 : jamais de nul affiché — le vainqueur prédit reçoit le but de la victoire (a.p.)
+                        const dsp25 = (prev.pred && prev.pred.expScore) ? (function (p) { const s = [p.expScore[0], p.expScore[1]]; if (p.expDraw && s[0] === s[1]) { if (p.expWinner === 'A') s[1]++; else s[0]++; } return s.join('-') + (p.expDraw ? ' ap' : ''); })(prev.pred) : null;
+                        const sc = dsp25 ? ' (score probable ' + dsp25 + ')' : '';
                         pronTxt += (pWin >= 50) === win
                             ? '✅ **Pronostic réussi** — la veille, le site donnait **' + pWin + ' %** de chances de victoire aux Lynx' + sc + '. Résultat : ' + lSc + '-' + oSc + '.\n\n'
                             : '❌ **Pronostic raté** — la veille, le site donnait **' + pWin + ' %** de chances de victoire aux Lynx' + sc + '. Résultat : ' + lSc + '-' + oSc + '. Le modèle devra en tirer les leçons.\n\n';
@@ -286,7 +288,13 @@
                 let statsTxt;
                 if (pred) {
                     const pWin = Math.round((isHome ? pred.pHomeWin : 1 - pred.pHomeWin) * 100);
-                    const sc = isHome ? pred.expScore[0] + '-' + pred.expScore[1] : pred.expScore[1] + '-' + pred.expScore[0];
+                    // v2.43 : jamais de nul affiché — le vainqueur prédit reçoit le but de la victoire (a.p.)
+                    const scRaw25 = isHome ? [pred.expScore[0], pred.expScore[1]] : [pred.expScore[1], pred.expScore[0]];
+                    if (pred.expDraw && scRaw25[0] === scRaw25[1]) {
+                        const lynxWins25 = (isHome && pred.expWinner === 'H') || (!isHome && pred.expWinner === 'A');
+                        if (lynxWins25) scRaw25[0]++; else scRaw25[1]++;
+                    }
+                    const sc = scRaw25[0] + '-' + scRaw25[1];
                     const [sg, so] = sc.split('-');
                     const otTxt = pred.expDraw ? ' **après prolongation** (vainqueur désigné : ' + (pred.pHomeWin >= pred.pAwayWin ? (isHome ? 'les Lynx' : opp) : (isHome ? opp : 'les Lynx')) + ')' : '';
                     statsTxt = `Le modèle statistique du site (Poisson + forme + dom/ext) donne **${pWin} %** de chances de victoire aux Lynx, avec un score probable de **${sc}**${otTxt} (${sg} but(s) pour les Lynx - ${so} but(s) pour ${opp})${pred.pT != null ? ` et **${Math.round(pred.pT * 100)} %** de risque de filer en prolongation` : ''}.`;
