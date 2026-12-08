@@ -316,14 +316,14 @@ language: "javascript"
                 const p = played.length >= 3 ? predictMatch(buildPoolModel(played), hN, aN, new Date(m.date).getTime()) : null;
                 // v2.34 : « Score le plus probable » = celui du prono GELÉ du calendrier (même source que le badge 🔮),
                 // plus aucune divergence entre la carte et le calendrier. Repli : modèle avant-match, puis buts attendus.
-                let expS = null;
+                let expS = null, expDr = false, expWn = null;
                 try {
                     const gkF = seasonHasPoules(activeSeason) ? (m.poule || 'B').toUpperCase() : '';
                     const fcF = getForecast(activeSeason);
                     const grpF = fcF && fcF.groups ? fcF.groups[gkF] : null;
                     const pF = grpF && grpF.preds ? grpF.preds.find(x => x.match && (x.match.id === m.id || (x.match.date === m.date && normalize(x.match.homeTeam) === normalize(hN) && normalize(x.match.awayTeam) === normalize(aN)))) : null;
-                    if (pF && pF.expScore) expS = pF.expScore;
-                    else if (played.length >= 3) expS = predictMatch(buildPoolModel(played), hN, aN, new Date(m.date).getTime()).expScore;
+                    if (pF && pF.expScore) { expS = pF.expScore; expDr = !!pF.expDraw; expWn = pF.expWinner || null; }
+                    else if (played.length >= 3) { const pm9 = predictMatch(buildPoolModel(played), hN, aN, new Date(m.date).getTime()); expS = pm9.expScore; expDr = !!pm9.expDraw; expWn = pm9.expWinner; }
                 } catch (e) { expS = null; }
                 const fc = getForecast(activeSeason);
                 const rel = (fc && fc.reliability != null) ? Math.round(fc.reliability * 100) : null;
@@ -496,7 +496,11 @@ language: "javascript"
                         const pH = Math.round((p.pHomeWin || 0) * 100), pAw = Math.round((p.pAwayWin || 0) * 100), pN = Math.max(0, 100 - pH - pAw);
                         const seg = (w, c, lab, bold) => { if (w < 1) return; ctx.beginPath(); rr(ctx, 110, y + 4, 980 * (w / 100), 38, 10); ctx.fillStyle = c; ctx.fill(); if (w >= 12) vcTxt(ctx, lab + ' ' + w + '%', 110 + 980 * (w / 100) / 2, y + 29, 14, '#fff', bold ? 900 : 700, 'center'); };
                         seg(pH, '#3B82F6', String(hN).slice(0, 10).toUpperCase(), pH >= pAw); seg(pN, '#4B5563', '', false); seg(pAw, '#EF4444', String(aN).slice(0, 10).toUpperCase(), pAw > pH);
-                        vcTxt(ctx, 'Score le plus probable ' + (expS ? expS[0] + ' – ' + expS[1] : Math.round(p.lamH || 0) + ' – ' + Math.round(p.lamA || 0)) + '   ·   Buts attendus ' + fmt1((p.lamH || 0) + (p.lamA || 0)) + (rel != null ? '   ·   Fiabilité ' + rel + ' %' : ''), VC_W / 2, y + 78, 16, '#E5E7EB', 700, 'center', VC_W - 160);
+                        // v2.43 : jamais de score à égalité — le vainqueur prédit reçoit le but de la victoire (a.p.)
+                        const tie9 = !!(expS && expDr && expS[0] === expS[1]);
+                        const ds9 = tie9 ? (expWn === 'A' ? [expS[0], expS[1] + 1] : [expS[0] + 1, expS[1]]) : expS;
+                        const apWin9 = tie9 ? '   ·   Vainqueur a.p. : ' + String(expWn === 'A' ? aN : hN).toUpperCase().slice(0, 16) : '';
+                        vcTxt(ctx, 'Score le plus probable ' + (ds9 ? ds9[0] + ' – ' + ds9[1] + (expDr ? ' ap' : '') : Math.round(p.lamH || 0) + ' – ' + Math.round(p.lamA || 0)) + apWin9 + '   ·   Buts attendus ' + fmt1((p.lamH || 0) + (p.lamA || 0)) + (rel != null ? '   ·   Fiabilité ' + rel + ' %' : ''), VC_W / 2, y + 78, 15, '#E5E7EB', 700, 'center', VC_W - 120);
                     } else vcTxt(ctx, 'Pas encore assez de matchs joués pour chiffrer un pronostic.', VC_W / 2, y + 24, 15, '#9CA3AF', 600, 'center');
                     y += 136;
                     // ---- RADAR COMPARATIF (v2.34 : relatif à la ligue, repli calendrier pour toutes les équipes) ----
