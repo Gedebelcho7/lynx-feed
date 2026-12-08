@@ -665,9 +665,11 @@ language: "javascript"
                             // v2.33d : « Score le + probable » aligné sur le calendrier. On prend l'expScore du prono
                             // GELÉ (même source que le badge 🔮), sinon celui des replis avant-match, sinon on retombe
                             // sur les buts attendus arrondis (l'ancien affichage, qui divergeait du calendrier).
-                            let expSv = null;
-                            if (pFv && pFv.expScore) expSv = pFv.expScore;
-                            else try { expSv = predictMatch(buildPoolModel(played), target.homeTeam, target.awayTeam, new Date(target.date).getTime()).expScore; } catch (e2) {}
+                            let expSv = null, expDrV = false, expWnV = null;
+                            if (pFv && pFv.expScore) { expSv = pFv.expScore; expDrV = !!pFv.expDraw; expWnV = pFv.expWinner || null; }
+                            else try { const pv2 = predictMatch(buildPoolModel(played), target.homeTeam, target.awayTeam, new Date(target.date).getTime()); expSv = pv2.expScore; expDrV = !!pv2.expDraw; expWnV = pv2.expWinner; } catch (e2) {}
+                            // v2.43 : jamais de score à égalité — le vainqueur prédit reçoit le but de la victoire (a.p.)
+                            if (expSv && expDrV && expSv[0] === expSv[1]) { if (expWnV === 'A') expSv = [expSv[0], expSv[1] + 1]; else expSv = [expSv[0] + 1, expSv[1]]; }
                             const fc = getForecast(activeSeason);
                             const rel = (fc && fc.reliability != null) ? Math.round(fc.reliability * 100) : null;
                             const pH = Math.round((p.pHomeWin || 0) * 100), pAw = Math.round((p.pAwayWin || 0) * 100);
@@ -689,7 +691,7 @@ language: "javascript"
                                 </div>
                                 <div class="grid grid-cols-2 md:grid-cols-4 gap-2 text-center text-xs">
                                     <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Vainqueur le + probable</div><div class="font-black ${fav ? 'text-emerald-400' : 'text-red-300'} truncate">${xmlEsc(fav ? (target.homeTeam || '') : (target.awayTeam || ''))} ${Math.max(pH, pAw)} %</div></div>
-                                    <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Score le + probable</div><div class="font-black tabular-nums">${(expSv && expSv[0] != null) ? `${expSv[0]}–${expSv[1]}` : `${Math.round(p.lamH || 0)}–${Math.round(p.lamA || 0)}`}</div></div>
+                                    <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Score le + probable</div><div class="font-black tabular-nums">${(expSv && expSv[0] != null) ? `${expSv[0]}–${expSv[1]}${expDrV ? ' <span class="text-[9px] text-gray-400 font-bold">ap</span>' : ''}` : `${Math.round(p.lamH || 0)}–${Math.round(p.lamA || 0)}`}</div></div>
                                     <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Buts attendus</div><div class="font-black tabular-nums">${lamT.toFixed(1).replace('.', ',')}</div></div>
                                     <div class="bg-white/5 rounded-lg py-2"><div class="text-[9px] text-gray-400 uppercase">Fiabilité (backtest)</div><div class="font-black">${rel != null ? rel + ' %' : '—'}</div></div>
                                 </div>
