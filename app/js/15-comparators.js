@@ -703,6 +703,9 @@
                         const wA9 = (aggA9.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(aggA9, lg9) : null;
                         const wB9 = (aggB9.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(aggB9, lg9) : null;
                         const clash9 = (aggA9.n >= 2 && aggB9.n >= 2 && typeof thClash === 'function') ? thClash(aggA9, aggB9, tA, tB, lg9) : null;
+                        const typA9 = (aggA9.n >= 2 && typeof thTypical === 'function') ? thTypical(aggA9, reps9, _vsNm(tA)) : null;
+                        const typB9 = (aggB9.n >= 2 && typeof thTypical === 'function') ? thTypical(aggB9, reps9, _vsNm(tB)) : null;
+                        const tlDots9 = (typ) => typ ? typ.evs.map(e9 => { const l9 = Math.min(99.2, Math.max(0, e9.t / 3600 * 100)); return e9.ty === 'BUT' ? '<div class="absolute w-2.5 h-2.5 rounded-full" style="left:' + l9 + '%;top:calc(50% - 5px);background:' + (e9.side === 'H' ? '#34d399' : '#fca5a5') + '"></div>' : '<div class="absolute w-2 h-2 rotate-45" style="left:' + l9 + '%;top:calc(50% - 4px);background:#f59e0b"></div>'; }).join('') : '';
                         const lgRow = (lg9 && lg9.tot) ? lg9.per.map(v => Math.round(v / lg9.tot * 100)) : null;
                         const cell9 = (v, i) => { const hot = lgRow && i < 3 && v != null && v >= lgRow[i] + 6; return '<td class="px-1 py-0.5 text-center font-black ' + (hot ? 'text-amber-400' : 'text-gray-200') + '">' + (v == null ? '—' : v + ' %') + '</td>'; };
                         const tbl9 = [];
@@ -720,6 +723,17 @@
                                 ? '<table class="w-full text-xs mb-2"><thead><tr><th class="text-left text-[10px] uppercase text-gray-400 px-1">Buts</th><th class="text-[10px] uppercase text-gray-400">T1</th><th class="text-[10px] uppercase text-gray-400">T2</th><th class="text-[10px] uppercase text-gray-400">T3</th><th class="text-[10px] uppercase text-gray-400">Prol.</th></tr></thead><tbody>' + tbl9.join('') + '</tbody></table>'
                                 : '<div class="text-xs text-gray-400 italic mb-2">Pas encore assez de déroulés archivés pour ces équipes.</div>')
                             + (clash9 ? clash9.lines.map(s9 => '<div class="text-xs text-gray-200 mb-1">• ' + xmlEsc(s9) + '</div>').join('') : '')
+                            + ((typA9 || typB9) ? '<div class="mt-3 pt-3 border-t border-white/10">'
+                                + '<div class="text-[10px] uppercase font-black tracking-widest text-gray-400 mb-2">🎭 Le match type (HYPOTHÉTIQUE — ce match n’a pas eu lieu)</div>'
+                                + '<div class="flex items-center gap-3 mb-2"><span class="text-xl font-black tabular-nums">' + (typA9 ? typA9.scoreF : 0) + ' – ' + (typB9 ? typB9.scoreF : 0) + '</span>'
+                                + '<span class="text-[10px] text-gray-400">' + xmlEsc(tA) + ' vs ' + xmlEsc(tB) + ' · moyennes des déroulés archivés</span></div>'
+                                + '<div class="relative h-6 bg-white/5 rounded-lg mb-1">'
+                                + '<div class="absolute left-[25%] top-0 bottom-0 border-l border-dashed border-white/10"></div><div class="absolute left-[50%] top-0 bottom-0 border-l border-dashed border-white/10"></div><div class="absolute left-[75%] top-0 bottom-0 border-l border-dashed border-white/10"></div>'
+                                + (typA9 ? tlDots9(typA9) : '') + (typB9 ? tlDots9(typB9) : '') + '</div>'
+                                + '<div class="flex justify-between text-[9px] text-gray-500 mb-1"><span>0’</span><span>20’</span><span>40’</span><span>60’</span></div>'
+                                + '<p class="text-[10px] text-gray-500">🟢 buts ' + xmlEsc(tA) + ' · 🔴 buts ' + xmlEsc(tB) + ' · ◆ pénalités'
+                                + (typA9 && typA9.scorer ? ' · ' + xmlEsc(tA) + ' : <b>' + xmlEsc(typA9.scorer) + '</b>' : '')
+                                + (typB9 && typB9.scorer ? ' · ' + xmlEsc(tB) + ' : <b>' + xmlEsc(typB9.scorer) + '</b>' : '') + '</p></div>' : '')
                             + '<div class="text-[10px] text-gray-500 mt-1">Indicateur de lecture (déroulés archivés) — ça ne change pas le calcul du modèle.</div>');
                     }
                 } catch (e) { tempoHtml = ''; }
