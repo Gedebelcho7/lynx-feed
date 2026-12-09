@@ -22,6 +22,18 @@
             };
             box.innerHTML = '<div class="text-[10px] uppercase font-bold text-gray-400 mb-1 text-center">Qui suis-tu en direct ? Un clic sur une équipe (par défaut : les Lynx de Valence)</div><div class="flex gap-2">' + btn(homeTeam) + btn(awayTeam) + '</div>';
             box.style.display = '';
+            // v2.53 : match pas commencé → génération de l'image d'avant-match possible pour N'IMPORTE quelle équipe
+            const m0 = (allMatches || []).find(x => String(x.ffhgId || '') === String(liveJumpNum));
+            if (m0 && typeof makePreviewCard === 'function' && typeof isMatchFinished === 'function' && !isMatchFinished(m0)) {
+                let rowB = document.getElementById('live-preview-btn');
+                if (!rowB) { rowB = document.createElement('div'); rowB.id = 'live-preview-btn'; rowB.className = 'mt-2 flex justify-center'; box.appendChild(rowB); }
+                rowB.innerHTML = '<button id="live-preview-go" class="w-full py-2 bg-gradient-to-r from-purple-700 to-purple-900 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition">📸 Image avant-match</button>';
+                const gb = document.getElementById('live-preview-go');
+                if (gb) gb.onclick = () => {
+                    gb.disabled = true; gb.innerHTML = '⏳ Génération…';
+                    Promise.resolve(makePreviewCard(m0)).catch(() => {}).finally(() => { gb.disabled = false; gb.innerHTML = '📸 Image avant-match'; });
+                };
+            } else { const rb = document.getElementById('live-preview-btn'); if (rb) rb.remove(); }
             box.querySelectorAll('.live-team-pick-btn').forEach(b => b.onclick = () => {
                 const team = b.dataset.team || '';
                 liveFollowTeam = /valence/i.test(normalize(team)) ? '' : team; // Valence = réglage par défaut (champ vide)
