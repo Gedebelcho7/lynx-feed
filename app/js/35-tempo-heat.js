@@ -102,10 +102,10 @@
             const gfUp = gfA.tot ? Math.round((gfB.tot - gfA.tot) / Math.max(1, gfA.tot) * 100) : 0;
             const gaUp = gaA.tot ? Math.round((gaB.tot - gaA.tot) / Math.max(1, gaA.tot) * 100) : 0;
             if (n >= 6) {
-                if (gfUp >= 10 && gaUp <= 5) return { emoji: '☀️', label: 'montante — ça monte des deux côtés de la glace', col: '#34D399' };
-                if (trend3 >= 20 || (gaUp >= 15 && gfUp < 0)) return { emoji: '🌡️', label: 'sous pression en fin de match — possible fatigue', col: '#F87171' };
+                if (gfUp >= 10 && gaUp <= 5) return { emoji: '☀️', label: 'montante — la forme grimpe, ça marque de plus en plus', col: '#34D399' };
+                if (trend3 >= 20 || (gaUp >= 15 && gfUp < 0)) return { emoji: '🌡️', label: 'sous pression en fin de match — fatigue possible en 3ᵉ tiers', col: '#F87171' };
                 if (gfUp <= -10 && gaUp >= 10) return { emoji: '🌧️', label: 'baisse de régime — la 2ᵉ moitié est plus difficile', col: '#FB923C' };
-                return { emoji: '🌤️', label: 'stable — l’équipe tient son niveau', col: '#60A5FA' };
+                return { emoji: '🌤️', label: 'stable — l’équipe tient son niveau d’un bout à l’autre', col: '#60A5FA' };
             }
             return { emoji: '⏳', label: 'en cours de mesure (' + n + ' déroulés, ça se précise à 6)', col: '#9CA3AF' };
         }
@@ -127,7 +127,10 @@
             if (tA9 >= 0) lines.push('Le but de ' + nameA + ' devrait arriver dans le ' + tl[tA9] + ' tiers : elle marque ' + Math.round(mA[tA9]) + ' % de ses buts là, et ' + nameB + ' encaisse ' + Math.round(cB[tA9]) + ' % des siens sur ce tiers.');
             if (tB9 >= 0) lines.push('Côté ' + nameB + ' : danger dans le ' + tl[tB9] + ' tiers (' + Math.round(mB[tB9]) + ' % de ses buts là, ' + nameA + ' encaisse ' + Math.round(cA[tB9]) + ' %).');
             lines.push('Le tiers le plus chaud du match : le ' + tl[hotT] + ' — c’est là que les deux tempes se croisent le plus.');
-            return { lines, hotT };
+            // v2.51 : parts de buts attendus par tiers (somme = 1) pour le chrono graphique de l’image avant-match
+            const sumA9 = heatA[0] + heatA[1] + heatA[2] + heatA[3] || 1;
+            const sumB9 = heatB[0] + heatB[1] + heatB[2] + heatB[3] || 1;
+            return { lines, hotT, shareA: heatA.map(v => v / sumA9), shareB: heatB.map(v => v / sumB9) };
         }
         // ============ RENDU ============
         const thCard = (icon, title, inner, cls, tip) => '<div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-4 md:p-5 ' + (cls || '') + '">'
@@ -192,7 +195,7 @@
             const gfUp = gfA.tot ? Math.round((gfB.tot - gfA.tot) / Math.max(1, gfA.tot) * 100) : 0;
             const gaUp = gaA.tot ? Math.round((gaB.tot - gaA.tot) / Math.max(1, gaA.tot) * 100) : 0;
             if (n >= 6) {
-                if (gfUp >= 10 && gaUp <= 5) badge = '<span class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-black bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300">☀️ Météo : montante — ça monte des deux côtés de la glace</span>';
+                if (gfUp >= 10 && gaUp <= 5) badge = '<span class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-black bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300">☀️ Météo : montante — la forme grimpe, ça marque de plus en plus</span>';
                 else if (trend3 >= 20 || (gaUp >= 15 && gfUp < 0)) badge = '<span class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-black bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300">🌡️ Météo : sous pression en fin de match — possible fatigue à surveiller</span>';
                 else if (gfUp <= -10 && gaUp >= 10) badge = '<span class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-black bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300">🌧️ Météo : baisse de régime — la 2ᵉ moitié est plus difficile</span>';
                 else badge = '<span class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-black bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-300">🌤️ Météo : stable — l’équipe tient son niveau</span>';
