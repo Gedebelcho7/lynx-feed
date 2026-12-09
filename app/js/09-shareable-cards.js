@@ -146,10 +146,10 @@
             ctx.fillStyle = '#D90429'; ctx.fillRect(0, 0, VC_W, 10); ctx.fillRect(0, H - 10, VC_W, 10);
         };
         const vcRender = async (build) => {
-            const tmp = document.createElement('canvas'); tmp.width = VC_W; tmp.height = 4200;
+            const tmp = document.createElement('canvas'); tmp.width = VC_W; tmp.height = 6400; // v2.55 : 4200 → 6400, l'image avait grandi (essentiel + rencontre type + buteurs) et était coupée en silence
             const ctx = tmp.getContext('2d');
             const yEnd = await build(ctx);
-            const H = Math.max(1000, Math.min(4200, Math.round(yEnd + 60)));
+            const H = Math.max(1000, Math.min(6400, Math.round(yEnd + 60)));
             const cv = document.createElement('canvas'); cv.width = VC_W; cv.height = H;
             const ctx2 = cv.getContext('2d');
             vcBg(ctx2, H);
@@ -918,7 +918,7 @@
                         }
                     }
                     // ---- LA RENCONTRE TYPE (v2.53) : hypothétique et COHÉRENTE avec la prédiction affichée ----
-                    {
+                    try {
                         const clash9 = (typeof thClash === 'function') ? thClash(thP.h, thP.a, hN, aN, thP.lg) : null;
                         const hasP9 = !!(expS && expS[0] != null);
                         const regH9 = hasP9 ? Number(expS[0]) : (p ? Math.round(p.lamH || 0) : 0);
@@ -992,9 +992,9 @@
                             if (leg9.length) vcTxt(ctx, 'Buteurs les plus probables : ' + leg9.join(' · '), 90, y + 216, 11, '#E5E7EB', 700, 'left', VC_W - 180);
                             y += 236;
                         }
-                    }
+                    } catch (eRt9) {} // v2.55 : jamais la mort de toute l'image pour une section
                     // ---- BUTEURS PRESSENTIS & PASSÉS (v2.54) : déroulés archivés + MVP ----
-                    {
+                    try {
                         const scP = (typeof thScorersPack === 'function') ? await thScorersPack(hN, aN) : null;
                         if (scP && (scP.A.press.length || scP.B.press.length)) {
                             y = vcSection(ctx, y, '🎯', 'BUTEURS PRESSENTIS — ET DÉJÀ VUS EN FACE-À-FACE');
@@ -1011,7 +1011,7 @@
                             vcTxt(ctx, 'Buts crédités depuis les déroulés archivés de la saison (csc exclus) · ⭐ = élu joueur du match · indicatif.', 90, y + 122, 10, '#6B7280', 600, 'left', VC_W - 180);
                             y += 150;
                         }
-                    }
+                    } catch (eBp9) {} // v2.55 : idem, section facultative
                     vcTxt(ctx, 'Généré par Lynx Data Hub · modèle Poisson du site · classement et stats de la base · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 34, 13, '#6B7280', 600, 'center');
                     return y + 50;
                 });
