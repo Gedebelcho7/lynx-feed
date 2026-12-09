@@ -266,6 +266,15 @@
                         const hot = await hotLynxPlayers(3);
                         if (hot.length) lines.push('**Joueurs Lynx en forme** (points sur les 3 derniers matchs suivis en direct) : ' + hot.map(p => `${p.name} (${p.pts} pt(s) : ${p.g} but(s), ${p.a} assist(s))`).join(' · ') + '.');
                     } catch (e) {}
+                    // v2.54 : buteurs pressentis des deux équipes (déroulés archivés + étoiles MVP) nourrissent l'article
+                    try {
+                        const spk25 = (typeof thScorersPack === 'function') ? await thScorersPack('Lynx de Valence', opp) : null;
+                        if (spk25) {
+                            const lnm25 = (arr) => arr.map(p => `${p.name} (${p.goals} but(s)${p.mvp ? ', ' + p.mvp + ' fois joueur du match' : ''})`).join(' · ');
+                            if (spk25.A.press.length) lines.push('**Buteurs pressentis des Lynx** (buts crédités dans les déroulés archivés du site, csc exclus) : ' + lnm25(spk25.A.press) + '.');
+                            if (spk25.B.press.length) lines.push(`**Buteurs pressentis de ${opp}** : ` + lnm25(spk25.B.press) + '.');
+                        }
+                    } catch (e) {}
                     try {
                         const iLx = sorted.findIndex(t2 => normalize(t2.team).includes('valence'));
                         const rivals = iLx >= 0 ? sorted.filter((t2, i2) => i2 !== iLx && Math.abs(i2 - iLx) <= 2) : [];
