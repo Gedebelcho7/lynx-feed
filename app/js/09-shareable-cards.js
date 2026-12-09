@@ -1,10 +1,3 @@
----
-name: "lynx-dossier-avant-match-v234"
-title: "Lynx v2.36 - Module 09 : dossier AVANT-MATCH (radar, bilan, buts/fautes, top 3 et dependance, duel gardiens avec verdict, enjeux)"
-type: "code"
-language: "javascript"
----
-
 // ===== CARTES PARTAGEABLES (PNG 1200×630, aucune image externe) =====
         // Carte résultat (makeResultCard) puis carte stats de saison (makeStatsCard, à la fin). Extrait d'origine ;
         // à l'origine, makeStatsCard se trouvait après le quiz/ADN : déplacé ici pour regrouper les deux cartes.
@@ -299,6 +292,38 @@ language: "javascript"
             vcTxt(ctx, vA, 634, y, 15, hotA ? '#FCA5A5' : '#64748B', hotA ? 800 : 600, 'left', 440);
             return y + 32;
         };
+        // v2.49 : lecture des tempes (module « Tempes ») — indicateur de lecture, PAS dans le modèle Poisson
+        const thPctOf = (ag, field) => {
+            const s = thSum(ag.matches, 0, ag.n, field);
+            return s.tot ? s.per.map(v => Math.round(v / s.tot * 100)) : null;
+        };
+        const thLgPct = (lg) => (lg && lg.tot) ? lg.per.map(v => Math.round(v / lg.tot * 100)) : null;
+        const thReadLine = (aggH, aggA, hN, aN, lg) => {
+            if (typeof thSum !== 'function') return '';
+            const lp = thLgPct(lg) || [25, 25, 27, 12];
+            const bits = [];
+            const scan = (ag, name, field, verb) => {
+                if (!ag || ag.n < 2) return;
+                const p9 = thPctOf(ag, field);
+                if (!p9) return;
+                let bi = -1, bd = 5;
+                for (let i = 0; i < 3; i++) { const dv = p9[i] - lp[i]; if (dv > bd) { bd = dv; bi = i; } }
+                if (bi >= 0) bits.push(name + ' ' + verb + ' surtout dans le ' + ['1ᵉʳ', '2ᵉ', '3ᵉ'][bi] + ' tiers');
+            };
+            scan(aggH, hN, 'gf', 'marque'); scan(aggA, aN, 'gf', 'marque');
+            scan(aggH, hN, 'ga', 'prend'); scan(aggA, aN, 'ga', 'prend');
+            if (!bits.length) return '';
+            return 'D’après les déroulés archivés : ' + bits.join(' · ') + '.';
+        };
+        const thLoadPair = async (hN, aN) => {
+            const out = { h: null, a: null, lg: null };
+            try {
+                if (typeof thLoad !== 'function') return out;
+                const reps9 = await thLoad();
+                if (reps9 && reps9.length) { out.h = thAggregate(reps9, normalize(hN)); out.a = thAggregate(reps9, normalize(aN)); out.lg = thLeague(reps9); }
+            } catch (e) { out.h = null; out.a = null; out.lg = null; }
+            return out;
+        };
         async function makePreviewCard() {
             const btn = document.getElementById('btn-vs-preview');
             if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Génération…'; }
@@ -325,6 +350,7 @@ language: "javascript"
                     if (pF && pF.expScore) { expS = pF.expScore; expDr = !!pF.expDraw; expWn = pF.expWinner || null; }
                     else if (played.length >= 3) { const pm9 = predictMatch(buildPoolModel(played), hN, aN, new Date(m.date).getTime()); expS = pm9.expScore; expDr = !!pm9.expDraw; expWn = pm9.expWinner; }
                 } catch (e) { expS = null; }
+                const thP = await thLoadPair(hN, aN); // v2.49 : tempes des deux équipes (indicatif)
                 const fc = getForecast(activeSeason);
                 const rel = (fc && fc.reliability != null) ? Math.round(fc.reliability * 100) : null;
                 const stOf = (t) => (S.teams || []).find(x => normalize(x.name) === normalize(t)) || null;
@@ -489,6 +515,43 @@ language: "javascript"
                     const gap = (iH >= 0 && iA >= 0) ? Math.abs((rank[iH].pts || 0) - (rank[iA].pts || 0)) : null;
                     vcTxt(ctx, '⚔️ ' + posOf(hN) + ' reçoit ' + posOf(aN) + (gap != null ? ' · écart de ' + gap + ' pt' + (gap > 1 ? 's' : '') : ''), VC_W / 2, y, 15, '#E5E7EB', 800, 'center', VC_W - 140);
                     y += 42;
+                    // ---- L'ESSENTIEL (v2.49) : le match raconté simplement, pour tout le monde ----
+                    {
+                        const ess = [];
+                        const iH9 = idxOf(hN), iA9 = idxOf(aN);
+                        if (iH9 >= 0 && iA9 >= 0) {
+                            const gp9 = (rank[iH9].pts || 0) - (rank[iA9].pts || 0);
+                            ess.push(gp9 === 0
+                                ? 'Au classement, les deux équipes sont au coude à coude (' + (rank[iH9].pts || 0) + ' pts).'
+                                : 'Au classement, ' + (gp9 > 0 ? hN : aN) + ' compte ' + Math.abs(gp9) + ' point' + (Math.abs(gp9) > 1 ? 's' : '') + ' de plus que son adversaire du soir.');
+                        }
+                        if (p) {
+                            const pH9 = Math.round((p.pHomeWin || 0) * 100), pA9 = Math.round((p.pAwayWin || 0) * 100);
+                            const tieA9 = !!(expS && expDr && expS[0] === expS[1]);
+                            const scA9 = tieA9 ? (expWn === 'A' ? [expS[0], expS[1] + 1] : [expS[0] + 1, expS[1]]) : expS;
+                            ess.push('Le modèle voit ' + (pH9 >= pA9 ? hN : aN) + ' favori (' + Math.max(pH9, pA9) + ' % de chances de gagner)'
+                                + (scA9 ? ', score le plus probable ' + scA9[0] + ' à ' + scA9[1] + (expDr ? ' après prolongation' : '') + '.' : '.'));
+                        }
+                        const form9 = (t) => {
+                            const k9 = normalize(t);
+                            const ms9 = played.filter(x => normalize(x.homeTeam) === k9 || normalize(x.awayTeam) === k9).slice(-5);
+                            if (!ms9.length) return 'pas de match archivé';
+                            let v9 = 0, n9 = 0, d9 = 0;
+                            ms9.forEach(x => {
+                                const home = normalize(x.homeTeam) === k9;
+                                const pt9 = matchPoints(home ? Number(x.scoreHome) : Number(x.scoreAway), home ? Number(x.scoreAway) : Number(x.scoreHome), x.isProl);
+                                if (pt9 === 3) v9++; else if (pt9 === 0) d9++; else n9++;
+                            });
+                            return v9 + 'V ' + n9 + 'N ' + d9 + 'D sur les ' + ms9.length + ' derniers';
+                        };
+                        ess.push('La forme : ' + hN + ' (' + form9(hN) + ') — ' + aN + ' (' + form9(aN) + ').');
+                        const rlE = thReadLine(thP.h, thP.a, hN, aN, thP.lg);
+                        if (rlE) ess.push(rlE);
+                        y = vcSection(ctx, y, '📌', 'L’ESSENTIEL — LE MATCH EN QUELQUES LIGNES, POUR TOUT COMPRENDRE');
+                        vcPanel(ctx, y - 10, ess.length * 30 + 26);
+                        ess.forEach((s9, i9) => vcTxt(ctx, '• ' + s9, 90, y + 18 + i9 * 30, 14, '#E5E7EB', 600, 'left', VC_W - 180));
+                        y += ess.length * 30 + 32;
+                    }
                     // ---- VERDICT ----
                     y = vcSection(ctx, y, '🔮', 'LE VERDICT DU MODÈLE (Poisson : attaque, défense, forme, dom/ext)');
                     vcPanel(ctx, y - 10, 128);
@@ -742,6 +805,32 @@ language: "javascript"
                         vcTxt(ctx, segTxt(scenInfo(nrm(aN), nrm(hN), 0, 3)), 660, y + 92, 13, '#FCA5A5', 700, 'right', 460);
                         y += 120;
                     }
+                    // ---- TEMPES (v2.49) : où le but risque de tomber, comparé à la ligue ----
+                    if ((thP.h && thP.h.n >= 2) || (thP.a && thP.a.n >= 2)) {
+                        y = vcSection(ctx, y, '⏱️', 'LES TEMPES — OÙ LE BUT RISQUE DE TOMBER (déroulés archivés)');
+                        vcPanel(ctx, y - 10, 256);
+                        const colX = [470, 610, 750, 890];
+                        let ry = y + 20;
+                        vcTxt(ctx, 'Part des buts par tiers', 90, ry, 11, '#6B7280', 800, 'left', 320);
+                        ['T1 (0-20 min)', 'T2 (20-40)', 'T3 (40-60)', 'Prol.'].forEach((t9, i) => vcTxt(ctx, t9, colX[i], ry, 11, '#6B7280', 800, 'center'));
+                        ry += 24;
+                        const lgP = thLgPct(thP.lg);
+                        const thRow = (lab, arr, col) => {
+                            vcTxt(ctx, lab, 90, ry, 13, col, 800, 'left', 360);
+                            arr.forEach((v, i) => {
+                                const hot = lgP && i < 3 && v >= lgP[i] + 6;
+                                vcTxt(ctx, v + ' %', colX[i], ry, 13, hot ? '#FBBF24' : '#E5E7EB', hot ? 900 : 700, 'center');
+                            });
+                            ry += 26;
+                        };
+                        if (thP.h && thP.h.n >= 2) { thRow(hN + ' marque', thPctOf(thP.h, 'gf') || [0, 0, 0, 0], '#93C5FD'); thRow(hN + ' encaisse', thPctOf(thP.h, 'ga') || [0, 0, 0, 0], '#FCA5A5'); }
+                        if (thP.a && thP.a.n >= 2) { thRow(aN + ' marque', thPctOf(thP.a, 'gf') || [0, 0, 0, 0], '#93C5FD'); thRow(aN + ' encaisse', thPctOf(thP.a, 'ga') || [0, 0, 0, 0], '#FCA5A5'); }
+                        if (lgP) thRow('Ligue entière', lgP, '#9CA3AF');
+                        const rlT = thReadLine(thP.h, thP.a, hN, aN, thP.lg);
+                        if (rlT) vcTxt(ctx, 'Lecture : ' + rlT.replace('D’après les déroulés archivés : ', '').replace(/\.\s*$/, '') + '. Plus un % dépasse la ligne ligue, plus le tiers est chaud.', VC_W / 2, ry + 8, 13, '#FBBF24', 800, 'center', VC_W - 160);
+                        else vcTxt(ctx, 'Répartitions proches de la moyenne de la ligue : pas de tiers à risque identifié.', VC_W / 2, ry + 8, 12, '#9CA3AF', 600, 'center', VC_W - 160);
+                        y += 256;
+                    }
                     vcTxt(ctx, 'Généré par Lynx Data Hub · modèle Poisson du site · classement et stats de la base · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 34, 13, '#6B7280', 600, 'center');
                     return y + 50;
                 });
@@ -910,6 +999,31 @@ language: "javascript"
                     line('⭐', 'Joueur du match : ' + (mvp || '—') + (lynxPos >= 0 ? '   ·   Lynx ' + (lynxPos + 1) + 'ᵉ avec ' + (rank[lynxPos].pts || 0) + ' pts' : ''), '#F9FAFB');
                     if (magicTxt) line('🎯', magicTxt, magicCol); // v2.31
                     y = yb + 14;
+                    // ---- LE MATCH PAR TIERS (v2.49) ----
+                    if (goals.length || shots.length) {
+                        y = vcSection(ctx, y, '⏱️', 'LE MATCH PAR TIERS — QUAND IL A FAIT MAL');
+                        vcPanel(ctx, y - 10, 156);
+                        const tierOf9 = (t) => { const s = Number(t) || 0; if (s <= 0) return -1; if (s >= 3600) return 3; if (s >= 2400) return 2; if (s >= 1200) return 1; return 0; };
+                        const csc9 = (e) => /\bcsc\b/i.test(String(e.who || ''));
+                        const gBy = [0, 0, 0, 0], gAg = [0, 0, 0, 0];
+                        goals.forEach(e => { const p9 = tierOf9(e.t); if (p9 < 0) return; if (sideIsHome(e) !== csc9(e)) gBy[p9]++; else gAg[p9]++; });
+                        const mxT9 = Math.max(1, ...gBy, ...gAg);
+                        ['T1 (0-20’)', 'T2 (20-40’)', 'T3 (40-60’)', 'Prol.'].forEach((t9, i) => vcTxt(ctx, t9, 380 + i * 220, y + 16, 11, '#6B7280', 800, 'center'));
+                        y += 26;
+                        vcTxt(ctx, hN, 90, y + 15, 13, '#60A5FA', 800, 'left', 180);
+                        gBy.forEach((v, i) => vcBar(ctx, 280 + i * 220, y, 200, 20, v / mxT9, '#60A5FA', '', String(v)));
+                        y += 30;
+                        vcTxt(ctx, aN, 90, y + 15, 13, '#F87171', 800, 'left', 180);
+                        gAg.forEach((v, i) => vcBar(ctx, 280 + i * 220, y, 200, 20, v / mxT9, '#F87171', '', String(v)));
+                        y += 32;
+                        const totB9 = gBy.reduce((a, b) => a + b, 0) + gAg.reduce((a, b) => a + b, 0);
+                        if (totB9) {
+                            const bestT9 = [0, 1, 2, 3].reduce((b, i) => (gBy[i] + gAg[i] > gBy[b] + gAg[b] ? i : b), 0);
+                            const labT9 = bestT9 === 3 ? 'en prolongation' : ['au 1ᵉʳ', 'au 2ᵉ', 'au 3ᵉ'][bestT9] + ' tiers';
+                            vcTxt(ctx, 'Moment fort du match : le plus de buts est tombé ' + labT9 + ' (' + (gBy[bestT9] + gAg[bestT9]) + ').', 90, y, 13, '#FBBF24', 800, 'left', VC_W - 180);
+                            y += 26;
+                        }
+                    }
                     vcTxt(ctx, 'Généré par Lynx Data Hub · classement, déroulé et stats de la base · modèle Poisson du site · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 30, 13, '#6B7280', 600, 'center');
                     return y + 46;
                 });
