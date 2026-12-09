@@ -1,10 +1,3 @@
----
-name: "lynx-boot-v232"
-title: "Lynx v2.33 - Module 31 : identifiant de rapport STABLE (plus de doublons crees) + liste Revivre propre"
-type: "code"
-language: "javascript"
----
-
 const bootApp = async () => {
             // v2.14 : ouverture directe du fichier (file://) → le navigateur bloque l'auth Firebase et les notifications : bandeau d'explication
             if (location.protocol === 'file:') {
@@ -1052,7 +1045,7 @@ const bootApp = async () => {
             let liveClockHistory = []; // v2.25 : historique des relevés pour détection anomalies
             let liveFirstPoll = true, livePrev = null, liveFilter = 'all', liveErrCount = 0, liveTitleTimer = null, livePunchBusy = false, liveDetectTried = false;
             let liveSeen = { goals: new Set(), events: new Set(), started: false, wasPaused: null, finished: false, maxTemps: 0, perEnded: new Set() };
-            let liveFfhgDone = false, liveFfhgCheckedAt = 0, liveFfhgVp = ''; // v2.22 : la liste officielle FFHG (etat = T) fait foi sur la fin d'un match jamais clôturé dans le flux ; vp = victoire_par (PRL/TAB) pour les vraies prolongations
+            let liveFfhgDone = false, liveFfhgCheckedAt = 0, liveFfhgVp = ''; try { window.liveFfhgCheckedAt = 0; } catch (e9) {} // v2.55 : miroir global (le module 08 lit l'âge du cache) // v2.22 : la liste officielle FFHG (etat = T) fait foi sur la fin d'un match jamais clôturé dans le flux ; vp = victoire_par (PRL/TAB) pour les vraies prolongations
             let liveFastUntil = 0; // v2.18 : poll rapide (5 s) jusqu'à cette échéance quand une action vient d'être détectée
             let liveLastPoll = 0, liveChecking = false; // v2.18 : anti-chevauchement de relevés + rythme adaptatif
             const livePunchlines = [];
@@ -2094,7 +2087,7 @@ if (!st.finished && !st.paused) {
                     // v2.22 : match non clôturé par la FFHG — à partir de 60 min de chrono, re-vérification
                     // de la liste officielle toutes les 5 min (etat = T = terminé, même si le flux ne le dit pas)
                     if (!st.finished && (st.ms || 0) >= 3600000 && Date.now() - liveFfhgCheckedAt > 300e3) {
-                        liveFfhgCheckedAt = Date.now();
+                        liveFfhgCheckedAt = Date.now(); try { window.liveFfhgCheckedAt = liveFfhgCheckedAt; } catch (e9) {}
                         ffhgSeasonRows().then(rows => {
                             const row1 = rows.find(x => String(x.id) === String(id));
                             if (row1 && row1.done && livePrev && !livePrev.finished) {
