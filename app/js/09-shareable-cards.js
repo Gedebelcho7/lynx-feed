@@ -515,70 +515,65 @@
                     const gap = (iH >= 0 && iA >= 0) ? Math.abs((rank[iH].pts || 0) - (rank[iA].pts || 0)) : null;
                     vcTxt(ctx, '⚔️ ' + posOf(hN) + ' reçoit ' + posOf(aN) + (gap != null ? ' · écart de ' + gap + ' pt' + (gap > 1 ? 's' : '') : ''), VC_W / 2, y, 15, '#E5E7EB', 800, 'center', VC_W - 140);
                     y += 42;
-                    // ---- L'ESSENTIEL (v2.49) : le match raconté simplement, pour tout le monde ----
+                    // ---- L'ESSENTIEL (v2.51) : analyse rapide de TOUTES les données + verdict en une ligne ----
                     {
                         const ess = [];
+                        let advH = 0, advA = 0, ties9 = 0;
+                        const advPush = (lab, side, detail) => {
+                            if (side === 'H') advH++; else if (side === 'A') advA++; else ties9++;
+                            ess.push('• ' + lab + ' : ' + (side === 'H' ? 'avantage ' + hN : (side === 'A' ? 'avantage ' + aN : 'équilibré')) + (detail ? ' — ' + detail : ''));
+                        };
                         const iH9 = idxOf(hN), iA9 = idxOf(aN);
                         if (iH9 >= 0 && iA9 >= 0) {
-                            const gp9 = (rank[iH9].pts || 0) - (rank[iA9].pts || 0);
-                            ess.push(gp9 === 0
-                                ? 'Au classement, les deux équipes sont au coude à coude (' + (rank[iH9].pts || 0) + ' pts).'
-                                : 'Au classement, ' + (gp9 > 0 ? hN : aN) + ' compte ' + Math.abs(gp9) + ' point' + (Math.abs(gp9) > 1 ? 's' : '') + ' de plus que son adversaire du soir.');
+                            const pm9 = (r) => (r.mj ? (r.pts || 0) / r.mj : 0);
+                            const d9 = pm9(rank[iH9]) - pm9(rank[iA9]);
+                            advPush('Classement', d9 > 0.02 ? 'H' : (d9 < -0.02 ? 'A' : null), posOf(hN) + ' vs ' + posOf(aN));
                         }
-                        if (p) {
-                            const pH9 = Math.round((p.pHomeWin || 0) * 100), pA9 = Math.round((p.pAwayWin || 0) * 100);
-                            const tieA9 = !!(expS && expDr && expS[0] === expS[1]);
-                            const scA9 = tieA9 ? (expWn === 'A' ? [expS[0], expS[1] + 1] : [expS[0] + 1, expS[1]]) : expS;
-                            ess.push('Le modèle voit ' + (pH9 >= pA9 ? hN : aN) + ' favori (' + Math.max(pH9, pA9) + ' % de chances de gagner)'
-                                + (scA9 ? ', score le plus probable ' + scA9[0] + ' à ' + scA9[1] + (expDr ? ' après prolongation' : '') + '.' : '.'));
+                        const attH9 = avgOf(hN, (a) => a || 0), attA9 = avgOf(aN, (a) => a || 0), defH9 = avgOf(hN, (a, b) => b || 0), defA9 = avgOf(aN, (a, b) => b || 0);
+                        if (attH9 != null && attA9 != null) advPush('Attaque', attH9 > attA9 + 0.05 ? 'H' : (attA9 > attH9 + 0.05 ? 'A' : null), fmt1(attH9) + ' vs ' + fmt1(attA9) + ' buts/match');
+                        if (defH9 != null && defA9 != null) advPush('Défense', defH9 < defA9 - 0.05 ? 'H' : (defA9 < defH9 + 0.05 ? 'A' : null), fmt1(defH9) + ' vs ' + fmt1(defA9) + ' buts encaissés/match');
+                        const fH9 = form5Pts(hN), fA9 = form5Pts(aN);
+                        if (fH9.n && fA9.n) advPush('Forme (5 derniers)', fH9.p > fA9.p ? 'H' : (fA9.p > fH9.p ? 'A' : null), fH9.p + ' pts vs ' + fA9.p + ' pts');
+                        const ppH9 = axisRaw.pp(hN), ppA9 = axisRaw.pp(aN), pkH9 = axisRaw.pk(hN), pkA9 = axisRaw.pk(aN);
+                        if (ppH9 != null && ppA9 != null) advPush('Supériorité numérique', ppH9 > ppA9 + 1 ? 'H' : (ppA9 > ppH9 + 1 ? 'A' : null), fmtPct(ppH9) + ' vs ' + fmtPct(ppA9) + ' de réussite');
+                        if (pkH9 != null && pkA9 != null) advPush('Infériorité numérique', pkH9 > pkA9 + 1 ? 'H' : (pkA9 > pkH9 + 1 ? 'A' : null), fmtPct(pkH9) + ' vs ' + fmtPct(pkA9) + ' de pénalités tuées');
+                        const dcH9 = axisRaw.disc(hN), dcA9 = axisRaw.disc(aN);
+                        if (dcH9 != null && dcA9 != null) advPush('Discipline (fautes)', dcH9 < dcA9 - 0.2 ? 'H' : (dcA9 < dcH9 + 0.2 ? 'A' : null), fmt1(dcH9) + ' vs ' + fmt1(dcA9) + ' min de pénalité/match');
+                        const g1 = gkOf(hN), g2 = gkOf(aN);
+                        if (g1 && g2 && num(g1.pct) != null && num(g2.pct) != null && Math.abs(num(g1.pct) - num(g2.pct)) > 0.3) advPush('Gardiens', num(g1.pct) > num(g2.pct) ? 'H' : 'A', (g1.name || '?') + ' ' + num(g1.pct).toFixed(1).replace('.', ',') + ' % vs ' + (g2.name || '?') + ' ' + num(g2.pct).toFixed(1).replace('.', ',') + ' % d’arrêts');
+                        else if (g1 && g2 && num(g1.moy) != null && num(g2.moy) != null && Math.abs(num(g1.moy) - num(g2.moy)) > 0.1) advPush('Gardiens', num(g1.moy) < num(g2.moy) ? 'H' : 'A', (g1.name || '?') + ' ' + fmt1(g1.moy) + ' vs ' + (g2.name || '?') + ' ' + fmt1(g2.moy) + ' but/match');
+                        else if (g1 && g2) { ties9++; ess.push('• Gardiens : duel équilibré entre les poteaux.'); }
+                        const sOf9 = (t) => { const t3 = top3Of2(t); return t3 && t3.length ? t3.slice().sort((a, b) => (b.pts || b.g || 0) - (a.pts || a.g || 0))[0] : null; };
+                        const sH9 = sOf9(hN), sA9 = sOf9(aN);
+                        if (sH9 || sA9) {
+                            ess.push('👀 Joueurs à surveiller : ' + (sH9 ? sH9.name + ' (' + hN + (sH9.pts ? ', ' + sH9.pts + ' pts' : '') + (sH9.g ? ', ' + sH9.g + ' buts' : '') + ')' : '?') + (sH9 && sA9 ? '  face à  ' : '') + (sA9 ? sA9.name + ' (' + aN + (sA9.pts ? ', ' + sA9.pts + ' pts' : '') + (sA9.g ? ', ' + sA9.g + ' buts' : '') + ')' : '?'));
                         }
-                        const form9 = (t) => {
-                            const k9 = normalize(t);
-                            const ms9 = played.filter(x => normalize(x.homeTeam) === k9 || normalize(x.awayTeam) === k9).slice(-5);
-                            if (!ms9.length) return 'pas de match archivé';
-                            let v9 = 0, n9 = 0, d9 = 0;
-                            ms9.forEach(x => {
-                                const home = normalize(x.homeTeam) === k9;
-                                const pt9 = matchPoints(home ? Number(x.scoreHome) : Number(x.scoreAway), home ? Number(x.scoreAway) : Number(x.scoreHome), x.isProl);
-                                if (pt9 === 3) v9++; else if (pt9 === 0) d9++; else n9++;
-                            });
-                            return v9 + 'V ' + n9 + 'N ' + d9 + 'D sur les ' + ms9.length + ' derniers';
-                        };
-                        ess.push('La forme : ' + hN + ' (' + form9(hN) + ') — ' + aN + ' (' + form9(aN) + ').');
+                        if (depH2 != null && depA2 != null) advPush('Dépendance au top 3', depH2 < depA2 - 4 ? 'H' : (depA2 < depH2 + 4 ? 'A' : null), depH2 + ' % vs ' + depA2 + ' % des buts signés par 3 joueurs — moins dépendant = marque à plusieurs');
                         if (h2h.length) {
-                            let vH9 = 0, vA9 = 0, gH9 = 0, gA9 = 0;
+                            let vH9 = 0, vA9 = 0;
                             h2h.forEach(x => {
                                 const h9 = normalize(x.homeTeam) === normalize(hN);
                                 const f9 = h9 ? Number(x.scoreHome) : Number(x.scoreAway), a9 = h9 ? Number(x.scoreAway) : Number(x.scoreHome);
-                                gH9 += f9; gA9 += a9;
                                 if (matchPoints(f9, a9, x.isProl) === 3) vH9++; else if (matchPoints(a9, f9, x.isProl) === 3) vA9++;
                             });
-                            ess.push('Face-à-face cette saison : ' + vH9 + ' victoire' + (vH9 > 1 ? 's' : '') + ' pour ' + hN + ', ' + vA9 + ' pour ' + aN + ' en ' + h2h.length + ' confrontation' + (h2h.length > 1 ? 's' : '') + ' (buts cumulés ' + gH9 + ' à ' + gA9 + ').');
-                        } else ess.push('Première confrontation entre ces deux équipes cette saison : aucun point de comparaison direct.');
-                        const de9 = (t) => {
-                            const k9 = normalize(t); const r9 = { h: [0, 0, 0], a: [0, 0, 0] };
-                            played.forEach(x => {
-                                let f9, a9, hme;
-                                if (normalize(x.homeTeam) === k9) { hme = 1; f9 = Number(x.scoreHome); a9 = Number(x.scoreAway); }
-                                else if (normalize(x.awayTeam) === k9) { hme = 0; f9 = Number(x.scoreAway); a9 = Number(x.scoreHome); }
-                                else return;
-                                const p9 = matchPoints(f9, a9, x.isProl), b9 = r9[hme ? 'h' : 'a'];
-                                if (p9 === 3) b9[0]++; else if (p9 === 0) b9[2]++; else b9[1]++;
-                            });
-                            return r9.h[0] + '-' + r9.h[1] + '-' + r9.h[2] + ' à domicile, ' + r9.a[0] + '-' + r9.a[1] + '-' + r9.a[2] + ' à l’extérieur';
-                        };
-                        ess.push('Où ils gagnent (V-N-D) — ' + hN + ' : ' + de9(hN) + '.');
-                        ess.push('— ' + aN + ' : ' + de9(aN) + '.');
-                        const attH9 = avgOf(hN, (a) => a), attA9 = avgOf(aN, (a) => a), defH9 = avgOf(hN, (a, b) => b), defA9 = avgOf(aN, (a, b) => b);
-                        if (attH9 != null && attA9 != null && defH9 != null && defA9 != null) {
-                            const btAtt = attH9 >= attA9 ? hN : aN, btDef = defH9 <= defA9 ? hN : aN;
-                            ess.push('Les forces : ' + btAtt + ' pique plus souvent (' + fmt1(Math.max(attH9, attA9)) + ' buts/match) ; ' + btDef + ' tient mieux derrière (' + fmt1(Math.min(defH9, defA9)) + ' buts encaissés/match).');
+                            if (vH9 !== vA9) advPush('Face-à-face', vH9 > vA9 ? 'H' : 'A', vH9 + ' victoire' + (vH9 > 1 ? 's' : '') + ' vs ' + vA9 + ' en ' + h2h.length + ' confrontation' + (h2h.length > 1 ? 's' : '') + ' cette saison');
+                            else { ties9++; ess.push('• Face-à-face : ' + vH9 + ' victoire' + (vH9 > 1 ? 's' : '') + ' partout en ' + h2h.length + ' confrontation' + (h2h.length > 1 ? 's' : '') + ' cette saison.'); }
+                        } else ess.push('• Face-à-face : première confrontation de la saison, aucun repère direct.');
+                        const hw9 = bilH.hv + bilH.hn + bilH.hd, aw9 = bilA.av + bilA.an + bilA.ad;
+                        if (hw9 && aw9) {
+                            const hr9 = bilH.hv / hw9, ar9 = bilA.av / aw9;
+                            advPush('Le terrain', hr9 > ar9 + 0.08 ? 'H' : (ar9 > hr9 + 0.08 ? 'A' : null), hN + ' ' + bilH.hv + '-' + bilH.hn + '-' + bilH.hd + ' à domicile · ' + aN + ' ' + bilA.av + '-' + bilA.an + '-' + bilA.ad + ' à l’extérieur');
                         }
                         const rlE = thReadLine(thP.h, thP.a, hN, aN, thP.lg);
-                        if (rlE) ess.push(rlE);
-                        y = vcSection(ctx, y, '📌', 'L’ESSENTIEL — TOUT CE QU’IL FAUT SAVOIR, EN SIMPLE');
+                        if (rlE) ess.push('⏱️ ' + rlE.replace('D’après les déroulés archivés : ', 'Tempes : '));
+                        const tot9 = advH + advA + ties9;
+                        ess.push('🏆 CONCLUSION : sur ' + tot9 + ' faces comparées, ' + hN + ' en remporte ' + advH + ', ' + aN + ' en remporte ' + advA + (ties9 ? ', ' + ties9 + ' équilibrée' + (ties9 > 1 ? 's' : '') : '') + ' — l’avantage global penche pour ' + (advH > advA + 1 ? hN : (advA > advH + 1 ? aN : 'aucune des deux : match très ouvert')) + '.');
+                        y = vcSection(ctx, y, '📌', 'L’ESSENTIEL — L’ANALYSE COMPLÈTE DU MATCH, EN SIMPLE');
                         vcPanel(ctx, y - 10, ess.length * 30 + 26);
-                        ess.forEach((s9, i9) => vcTxt(ctx, '• ' + s9, 90, y + 18 + i9 * 30, 14, '#E5E7EB', 600, 'left', VC_W - 180));
+                        ess.forEach((s9, i9) => {
+                            const last9 = i9 === ess.length - 1;
+                            vcTxt(ctx, s9, 90, y + 18 + i9 * 30, last9 ? 15 : 14, last9 ? '#FBBF24' : '#E5E7EB', last9 ? 900 : 600, 'left', VC_W - 180);
+                        });
                         y += ess.length * 30 + 32;
                     }
                     // ---- VERDICT ----
@@ -869,14 +864,35 @@
                         const wtH = (thP.h && thP.h.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(thP.h, thP.lg) : null;
                         const wtA = (thP.a && thP.a.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(thP.a, thP.lg) : null;
                         const clash = (typeof thClash === 'function') ? thClash(thP.h, thP.a, hN, aN, thP.lg) : null;
+                        const lamH9 = p ? (p.lamH || 0) : 0, lamA9 = p ? (p.lamA || 0) : 0;
+                        const hasChart = !!(clash && clash.shareA && lamH9 + lamA9 > 0.1);
                         if (wtH || wtA || clash) {
                             y = vcSection(ctx, y, '🎬', 'COMMENT LE MATCH PEUT SE DÉROULER — NOTRE PRONOSTIC DE SCÉNARIO (indicateur, pas le modèle)');
-                            const rows9 = (wtH ? 1 : 0) + (wtA ? 1 : 0) + (clash ? clash.lines.length : 0) + 1;
-                            vcPanel(ctx, y - 10, rows9 * 28 + 28);
+                            const panelH = (wtH ? 28 : 0) + (wtA ? 28 : 0) + (clash ? clash.lines.length * 28 : 0) + (hasChart ? 150 : 0) + 30;
+                            vcPanel(ctx, y - 10, panelH + 28);
                             let cy = y + 18;
                             if (wtH) { vcTxt(ctx, hN + ' : ' + wtH.emoji + ' ' + wtH.label, 90, cy, 13, wtH.col, 800, 'left', VC_W - 180); cy += 28; }
                             if (wtA) { vcTxt(ctx, aN + ' : ' + wtA.emoji + ' ' + wtA.label, 90, cy, 13, wtA.col, 800, 'left', VC_W - 180); cy += 28; }
                             if (clash) clash.lines.forEach(s9 => { vcTxt(ctx, '• ' + s9, 90, cy, 14, '#E5E7EB', 600, 'left', VC_W - 180); cy += 28; });
+                            if (hasChart) {
+                                vcTxt(ctx, 'Chrono prévu des buts (estimation indicative)', 90, cy, 11, '#6B7280', 800, 'left', 500);
+                                cy += 10;
+                                const gw = (VC_W - 560) / 4, bx = 290, base = cy + 88, maxH = 74;
+                                const egH9 = [0, 1, 2, 3].map(i => lamH9 * clash.shareA[i]);
+                                const egA9 = [0, 1, 2, 3].map(i => lamA9 * clash.shareB[i]);
+                                const mx9 = Math.max(0.4, ...egH9, ...egA9);
+                                ['T1', 'T2', 'T3', 'Prol.'].forEach((t9, i) => {
+                                    const gx = bx + i * gw;
+                                    const h1 = egH9[i] / mx9 * maxH, h2 = egA9[i] / mx9 * maxH;
+                                    ctx.fillStyle = 'rgba(96,165,250,0.85)'; ctx.fillRect(gx + 12, base - h1, 44, Math.max(2, h1));
+                                    ctx.fillStyle = 'rgba(248,113,113,0.85)'; ctx.fillRect(gx + 62, base - h2, 44, Math.max(2, h2));
+                                    vcTxt(ctx, egH9[i] >= 0.05 ? fmt1(egH9[i]) : '·', gx + 34, base + 16, 11, '#93C5FD', 800, 'center');
+                                    vcTxt(ctx, egA9[i] >= 0.05 ? fmt1(egA9[i]) : '·', gx + 84, base + 16, 11, '#FCA5A5', 800, 'center');
+                                    vcTxt(ctx, t9, gx + 59, base + 34, 11, '#6B7280', 800, 'center');
+                                });
+                                vcTxt(ctx, 'Buts attendus par tiers · ' + hN + ' (bleu) vs ' + aN + ' (rouge)', 90, base + 16, 11, '#9CA3AF', 700, 'left', 190);
+                                cy = base + 54;
+                            }
                             vcTxt(ctx, 'Basé sur les déroulés archivés : ça se précise au fil des matchs, et ça ne change pas le calcul du modèle.', 90, cy + 2, 10, '#6B7280', 600, 'left', VC_W - 180);
                             y = cy + 40;
                         }
