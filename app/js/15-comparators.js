@@ -1,10 +1,3 @@
----
-name: "lynx-comparateur-v226"
-title: "Lynx v2.36 - Module 15 : VS (top 3 joueurs + dependance, duel des gardiens avec verdict, buts/fautes, adversaires communs)"
-type: "code"
-language: "javascript"
----
-
 // ===== COMPARATEURS : évolution des équipes, radar duel, duel de joueurs =====
         let evoTracked = null; // v2.18 : équipes suivies dans le graphique d'évolution (mémo entre rendus)
         function renderEvolutionChart(matches, teams, forecast) {
@@ -699,6 +692,37 @@ language: "javascript"
                         }
                     }
                 } catch (e) { verdictHtml = ''; }
+                // ---- v2.50 : Tempes — météo de forme + « qui marque quand » (indicateur de lecture) ----
+                let tempoHtml = '';
+                try {
+                    if (typeof thAggregate === 'function' && typeof thLoad === 'function') {
+                        const reps9 = await thLoad();
+                        const aggA9 = thAggregate(reps9, _vsNm(tA)), aggB9 = thAggregate(reps9, _vsNm(tB));
+                        const lg9 = (typeof thLeague === 'function') ? thLeague(reps9) : null;
+                        const pctRow = (ag, f) => { const s = thSum(ag.matches, 0, ag.n, f); return s.tot ? s.per.map(v => Math.round(v / s.tot * 100)) : null; };
+                        const wA9 = (aggA9.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(aggA9, lg9) : null;
+                        const wB9 = (aggB9.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(aggB9, lg9) : null;
+                        const clash9 = (aggA9.n >= 2 && aggB9.n >= 2 && typeof thClash === 'function') ? thClash(aggA9, aggB9, tA, tB, lg9) : null;
+                        const lgRow = (lg9 && lg9.tot) ? lg9.per.map(v => Math.round(v / lg9.tot * 100)) : null;
+                        const cell9 = (v, i) => { const hot = lgRow && i < 3 && v != null && v >= lgRow[i] + 6; return '<td class="px-1 py-0.5 text-center font-black ' + (hot ? 'text-amber-400' : 'text-gray-200') + '">' + (v == null ? '—' : v + ' %') + '</td>'; };
+                        const tbl9 = [];
+                        [['Marque', pctRow(aggA9, 'gf'), pctRow(aggB9, 'gf')], ['Encaisse', pctRow(aggA9, 'ga'), pctRow(aggB9, 'ga')]].forEach(rr9 => {
+                            tbl9.push('<tr><td class="text-left px-1 text-[11px] text-gray-300">' + rr9[0] + ' — ' + xmlEsc(tA) + '</td>' + [0, 1, 2, 3].map(i => cell9(rr9[1] ? rr9[1][i] : null, i)).join('') + '</tr>');
+                            tbl9.push('<tr><td class="text-left px-1 text-[11px] text-gray-300">' + rr9[0] + ' — ' + xmlEsc(tB) + '</td>' + [0, 1, 2, 3].map(i => cell9(rr9[2] ? rr9[2][i] : null, i)).join('') + '</tr>');
+                        });
+                        if (lgRow) tbl9.push('<tr><td class="text-left px-1 text-[11px] text-gray-400">Ligue entière</td>' + lgRow.map(v => '<td class="px-1 py-0.5 text-center text-gray-400">' + v + ' %</td>').join('') + '</tr>');
+                        tempoHtml = sec('⏱️', 'Tempes — météo de forme et « qui marque quand »',
+                            (wA9 || wB9 ? '<div class="flex flex-wrap gap-2 mb-3 text-xs font-bold">'
+                                + (wA9 ? '<span class="bg-white/5 rounded-lg px-2 py-1">' + wA9.emoji + ' ' + xmlEsc(tA) + ' : ' + wA9.label + '</span>' : '')
+                                + (wB9 ? '<span class="bg-white/5 rounded-lg px-2 py-1">' + wB9.emoji + ' ' + xmlEsc(tB) + ' : ' + wB9.label + '</span>' : '')
+                                + '</div>' : '')
+                            + ((aggA9.n >= 2 || aggB9.n >= 2)
+                                ? '<table class="w-full text-xs mb-2"><thead><tr><th class="text-left text-[10px] uppercase text-gray-400 px-1">Buts</th><th class="text-[10px] uppercase text-gray-400">T1</th><th class="text-[10px] uppercase text-gray-400">T2</th><th class="text-[10px] uppercase text-gray-400">T3</th><th class="text-[10px] uppercase text-gray-400">Prol.</th></tr></thead><tbody>' + tbl9.join('') + '</tbody></table>'
+                                : '<div class="text-xs text-gray-400 italic mb-2">Pas encore assez de déroulés archivés pour ces équipes.</div>')
+                            + (clash9 ? clash9.lines.map(s9 => '<div class="text-xs text-gray-200 mb-1">• ' + xmlEsc(s9) + '</div>').join('') : '')
+                            + '<div class="text-[10px] text-gray-500 mt-1">Indicateur de lecture (déroulés archivés) — ça ne change pas le calcul du modèle.</div>');
+                    }
+                } catch (e) { tempoHtml = ''; }
                 // ---- Assemblage ----
                 box.innerHTML = `
                     <div class="flex items-center justify-between mb-4 flex-wrap gap-1">
@@ -708,6 +732,7 @@ language: "javascript"
                     <div class="space-y-4">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${h2hHtml}${sec('🎯', 'Tirs & buts par tier', tiersHtml)}</div>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${formeCard(tA, fA)}${formeCard(tB, fB)}</div>
+                        ${tempoHtml}
                         ${pmHtml}
                         ${verdictHtml}
                         ${oppHtml}
