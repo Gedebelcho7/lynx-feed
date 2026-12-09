@@ -993,6 +993,25 @@
                             y += 236;
                         }
                     }
+                    // ---- BUTEURS PRESSENTIS & PASSÉS (v2.54) : déroulés archivés + MVP ----
+                    {
+                        const scP = (typeof thScorersPack === 'function') ? await thScorersPack(hN, aN) : null;
+                        if (scP && (scP.A.press.length || scP.B.press.length)) {
+                            y = vcSection(ctx, y, '🎯', 'BUTEURS PRESSENTIS — ET DÉJÀ VUS EN FACE-À-FACE');
+                            vcPanel(ctx, y - 10, 128);
+                            const col9 = (x9, tNm, d9, colr) => {
+                                vcTxt(ctx, tNm, x9, y + 16, 13, colr, 900, 'left', 480);
+                                let yy9 = y + 38;
+                                d9.press.forEach(p9 => { vcTxt(ctx, '• ' + p9.name + ' — ' + p9.goals + ' but' + (p9.goals > 1 ? 's' : '') + (p9.mvp ? '  ⭐ ' + p9.mvp + ' joueur du match' : ''), x9 + 14, yy9, 12, '#E5E7EB', 700, 'left', 460); yy9 += 22; });
+                                if (d9.past.length) vcTxt(ctx, 'Déjà buteurs en face-à-face : ' + d9.past.map(p9 => p9.name + ' (' + p9.goals + ')').join(', '), x9 + 14, yy9 + 2, 10, '#9CA3AF', 600, 'left', 460);
+                                if (d9.mvps.length && !d9.press.some(p9 => p9.mvp)) vcTxt(ctx, '⭐ Joueurs du match : ' + d9.mvps.map(p9 => p9.name + ' (' + p9.n + ')').join(', '), x9 + 14, yy9 + (d9.past.length ? 18 : 2), 10, '#FBBF24', 600, 'left', 460);
+                            };
+                            col9(90, hN, scP.A, '#60A5FA');
+                            col9(VC_W / 2 + 20, aN, scP.B, '#F87171');
+                            vcTxt(ctx, 'Buts crédités depuis les déroulés archivés de la saison (csc exclus) · ⭐ = élu joueur du match · indicatif.', 90, y + 122, 10, '#6B7280', 600, 'left', VC_W - 180);
+                            y += 150;
+                        }
+                    }
                     vcTxt(ctx, 'Généré par Lynx Data Hub · modèle Poisson du site · classement et stats de la base · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 34, 13, '#6B7280', 600, 'center');
                     return y + 50;
                 });
