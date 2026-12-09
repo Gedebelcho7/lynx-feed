@@ -707,6 +707,7 @@
                         const clash9 = (aggA9.n >= 2 && aggB9.n >= 2 && typeof thClash === 'function') ? thClash(aggA9, aggB9, tA, tB, lg9) : null;
                         const typA9 = (aggA9.n >= 2 && typeof thTypical === 'function') ? thTypical(aggA9, reps9, _vsNm(tA)) : null;
                         const typB9 = (aggB9.n >= 2 && typeof thTypical === 'function') ? thTypical(aggB9, reps9, _vsNm(tB)) : null;
+                        const spk9 = (typeof thScorersPack === 'function') ? await thScorersPack(tA, tB) : null; // v2.54
                         const tlDots9 = (typ) => typ ? typ.evs.map(e9 => { const l9 = Math.min(99.2, Math.max(0, e9.t / 3600 * 100)); return e9.ty === 'BUT' ? '<div class="absolute w-2.5 h-2.5 rounded-full" style="left:' + l9 + '%;top:calc(50% - 5px);background:' + (e9.side === 'H' ? '#34d399' : '#fca5a5') + '"></div>' : '<div class="absolute w-2 h-2 rotate-45" style="left:' + l9 + '%;top:calc(50% - 4px);background:#f59e0b"></div>'; }).join('') : '';
                         const lgRow = (lg9 && lg9.tot) ? lg9.per.map(v => Math.round(v / lg9.tot * 100)) : null;
                         const cell9 = (v, i) => { const hot = lgRow && i < 3 && v != null && v >= lgRow[i] + 6; return '<td class="px-1 py-0.5 text-center font-black ' + (hot ? 'text-amber-400' : 'text-gray-200') + '">' + (v == null ? '—' : v + ' %') + '</td>'; };
@@ -788,6 +789,18 @@
                                     + (scH15 && scH15.scorer ? ' · ' + xmlEsc(hNm) + ' : <b>' + xmlEsc(scH15.scorer) + '</b>' : '')
                                     + (scO15 && scO15.scorer ? ' · ' + xmlEsc(aNm) + ' : <b>' + xmlEsc(scO15.scorer) + '</b>' : '') + '</p></div>';
                             })()
+                            + (spk9 && (spk9.A.press.length || spk9.B.press.length) ? '<div class="mt-3 pt-3 border-t border-white/10">'
+                                + '<div class="text-[10px] uppercase font-black tracking-widest text-gray-400 mb-2">🎯 Buteurs pressentis — et déjà vus en face-à-face</div>'
+                                + '<div class="grid grid-cols-1 md:grid-cols-2 gap-2">'
+                                + '<div class="bg-white/5 rounded-lg p-2"><div class="font-black text-sky-300 text-[11px] mb-1 truncate">' + xmlEsc(tA) + '</div>'
+                                + (spk9.A.press.map(p9 => '<div class="text-[11px] text-gray-200">• ' + xmlEsc(p9.name) + ' — ' + p9.goals + ' but' + (p9.goals > 1 ? 's' : '') + (p9.mvp ? ' <span class="text-amber-300">⭐ ' + p9.mvp + ' joueur du match</span>' : '') + '</div>').join(''))
+                                + (spk9.A.past.length ? '<div class="text-[10px] text-gray-500 mt-1">Face-à-face : ' + spk9.A.past.map(p9 => xmlEsc(p9.name) + ' (' + p9.goals + ')').join(', ') + '</div>' : '')
+                                + '</div>'
+                                + '<div class="bg-white/5 rounded-lg p-2"><div class="font-black text-red-300 text-[11px] mb-1 truncate">' + xmlEsc(tB) + '</div>'
+                                + (spk9.B.press.map(p9 => '<div class="text-[11px] text-gray-200">• ' + xmlEsc(p9.name) + ' — ' + p9.goals + ' but' + (p9.goals > 1 ? 's' : '') + (p9.mvp ? ' <span class="text-amber-300">⭐ ' + p9.mvp + ' joueur du match</span>' : '') + '</div>').join(''))
+                                + (spk9.B.past.length ? '<div class="text-[10px] text-gray-500 mt-1">Face-à-face : ' + spk9.B.past.map(p9 => xmlEsc(p9.name) + ' (' + p9.goals + ')').join(', ') + '</div>' : '')
+                                + '</div></div>'
+                                + '<div class="text-[10px] text-gray-500 mt-1">Buts crédités depuis les déroulés archivés de la saison (csc exclus) · ⭐ = élu joueur du match · indicatif.</div>' : '')
                             + '<div class="text-[10px] text-gray-500 mt-1">Indicateur de lecture (déroulés archivés) — ça ne change pas le calcul du modèle.</div>');
                     }
                 } catch (e) { tempoHtml = ''; }
