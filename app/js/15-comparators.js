@@ -625,6 +625,7 @@
                 } catch (e5) { gkDuelHtml = ''; }
                 // ---- 4) Verdict du modèle pour la prochaine confrontation ----
                 let verdictHtml = '';
+                let vExpS = null, vExpDr = false, vTarget = null; // v2.53 : partagé avec la rencontre type
                 try {
                     const played = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m));
                     if (played.length >= 3) {
@@ -663,6 +664,7 @@
                             else try { const pv2 = predictMatch(buildPoolModel(played), target.homeTeam, target.awayTeam, new Date(target.date).getTime()); expSv = pv2.expScore; expDrV = !!pv2.expDraw; expWnV = pv2.expWinner; } catch (e2) {}
                             // v2.43 : jamais de score à égalité — le vainqueur prédit reçoit le but de la victoire (a.p.)
                             if (expSv && expDrV && expSv[0] === expSv[1]) { if (expWnV === 'A') expSv = [expSv[0], expSv[1] + 1]; else expSv = [expSv[0] + 1, expSv[1]]; }
+                            vExpS = expSv; vExpDr = expDrV; vTarget = target; // v2.53 : la rencontre type reste cohérente avec ce verdict
                             const fc = getForecast(activeSeason);
                             const rel = (fc && fc.reliability != null) ? Math.round(fc.reliability * 100) : null;
                             const pH = Math.round((p.pHomeWin || 0) * 100), pAw = Math.round((p.pAwayWin || 0) * 100);
@@ -723,17 +725,69 @@
                                 ? '<table class="w-full text-xs mb-2"><thead><tr><th class="text-left text-[10px] uppercase text-gray-400 px-1">Buts</th><th class="text-[10px] uppercase text-gray-400">T1</th><th class="text-[10px] uppercase text-gray-400">T2</th><th class="text-[10px] uppercase text-gray-400">T3</th><th class="text-[10px] uppercase text-gray-400">Prol.</th></tr></thead><tbody>' + tbl9.join('') + '</tbody></table>'
                                 : '<div class="text-xs text-gray-400 italic mb-2">Pas encore assez de déroulés archivés pour ces équipes.</div>')
                             + (clash9 ? clash9.lines.map(s9 => '<div class="text-xs text-gray-200 mb-1">• ' + xmlEsc(s9) + '</div>').join('') : '')
-                            + ((typA9 || typB9) ? '<div class="mt-3 pt-3 border-t border-white/10">'
-                                + '<div class="text-[10px] uppercase font-black tracking-widest text-gray-400 mb-2">🎭 Le match type (HYPOTHÉTIQUE — ce match n’a pas eu lieu)</div>'
-                                + '<div class="flex items-center gap-3 mb-2"><span class="text-xl font-black tabular-nums">' + (typA9 ? typA9.scoreF : 0) + ' – ' + (typB9 ? typB9.scoreF : 0) + '</span>'
-                                + '<span class="text-[10px] text-gray-400">' + xmlEsc(tA) + ' vs ' + xmlEsc(tB) + ' · moyennes des déroulés archivés</span></div>'
-                                + '<div class="relative h-6 bg-white/5 rounded-lg mb-1">'
-                                + '<div class="absolute left-[25%] top-0 bottom-0 border-l border-dashed border-white/10"></div><div class="absolute left-[50%] top-0 bottom-0 border-l border-dashed border-white/10"></div><div class="absolute left-[75%] top-0 bottom-0 border-l border-dashed border-white/10"></div>'
-                                + (typA9 ? tlDots9(typA9) : '') + (typB9 ? tlDots9(typB9) : '') + '</div>'
-                                + '<div class="flex justify-between text-[9px] text-gray-500 mb-1"><span>0’</span><span>20’</span><span>40’</span><span>60’</span></div>'
-                                + '<p class="text-[10px] text-gray-500">🟢 buts ' + xmlEsc(tA) + ' · 🔴 buts ' + xmlEsc(tB) + ' · ◆ pénalités'
-                                + (typA9 && typA9.scorer ? ' · ' + xmlEsc(tA) + ' : <b>' + xmlEsc(typA9.scorer) + '</b>' : '')
-                                + (typB9 && typB9.scorer ? ' · ' + xmlEsc(tB) + ' : <b>' + xmlEsc(typB9.scorer) + '</b>' : '') + '</p></div>' : '')
+                            + (() => { // v2.53 : LA RENCONTRE TYPE croisée, cohérente avec le verdict du modèle
+                                const useV = !!(vTarget && vExpS);
+                                if (!useV && !(aggA9.n >= 2 && aggB9.n >= 2)) return '';
+                                const hNm = useV ? vTarget.homeTeam : tA, aNm = useV ? vTarget.awayTeam : tB;
+                                const tAisH = normalize(hNm) === normalize(tA);
+                                const shareH = clash9 ? (tAisH ? clash9.shareA : clash9.shareB) : null;
+                                const shareO = clash9 ? (tAisH ? clash9.shareB : clash9.shareA) : null;
+                                const gfA9 = aggA9.n ? thSum(aggA9.matches, 0, aggA9.n, 'gf').tot / aggA9.n : 0;
+                                const gaA9 = aggA9.n ? thSum(aggA9.matches, 0, aggA9.n, 'ga').tot / aggA9.n : 0;
+                                const gfB9 = aggB9.n ? thSum(aggB9.matches, 0, aggB9.n, 'gf').tot / aggB9.n : 0;
+                                const gaB9 = aggB9.n ? thSum(aggB9.matches, 0, aggB9.n, 'ga').tot / aggB9.n : 0;
+                                const eH9 = useV ? vExpS[0] : Math.round((gfA9 + gaB9) / 2); // attaque de l'un contre défense de l'autre
+                                const eO9 = useV ? vExpS[1] : Math.round((gfB9 + gaA9) / 2);
+                                if (eH9 + eO9 <= 0) return '';
+                                const dist9 = (tot, sh) => {
+                                    if (!sh || !sh.length) { const b9 = Math.floor(tot / 3), r9 = tot - 3 * b9; return [b9 + (r9 > 0 ? 1 : 0), b9 + (r9 > 1 ? 1 : 0), b9, 0]; }
+                                    const raw9 = [0, 1, 2, 3].map(i => tot * (Number(sh[i]) || 0));
+                                    const fl9 = raw9.map(Math.floor);
+                                    const rest9 = tot - fl9.reduce((a, b) => a + b, 0);
+                                    [0, 1, 2, 3].sort((a, b) => (raw9[b] - fl9[b]) - (raw9[a] - fl9[a])).slice(0, Math.max(0, Math.min(4, rest9))).forEach(i => fl9[i]++);
+                                    return fl9;
+                                };
+                                const isAp15 = useV && vExpDr;
+                                const winH15 = isAp15 && eH9 > eO9, winO15 = isAp15 && eO9 > eH9;
+                                let pH15, pO15;
+                                if (isAp15) { // nul prédit : le but de la victoire a.p. tombe en prolongation
+                                    pH15 = dist9(eH9 - (winH15 ? 1 : 0), shareH); pO15 = dist9(eO9 - (winO15 ? 1 : 0), shareO);
+                                    if (winH15) pH15[3] = 1; else pO15[3] = 1;
+                                } else { pH15 = dist9(eH9, shareH); pO15 = dist9(eO9, shareO); }
+                                const scH15 = (tAisH ? typA9 : typB9), scO15 = (tAisH ? typB9 : typA9);
+                                const penAvg15 = (ag) => { const o9 = [0, 0, 0, 0]; if (ag && ag.matches && ag.n) { ag.matches.forEach(r9 => { (r9.pm || []).forEach((v9, i9) => { o9[i9] += Number(v9) || 0; }); }); for (let i9 = 0; i9 < 4; i9++) o9[i9] /= ag.n; } return o9; };
+                                const paH15 = penAvg15(tAisH ? aggA9 : aggB9), paO15 = penAvg15(tAisH ? aggB9 : aggA9);
+                                const ev15 = [];
+                                let cH15 = 0, cO15 = 0;
+                                for (let p9 = 0; p9 < 4; p9++) {
+                                    for (let i9 = 0; i9 < pH15[p9]; i9++) { const t9 = Math.min(p9 === 3 ? 3850 : p9 * 1200 + 1195, p9 * 1200 + Math.round((i9 + 1) * 1200 / (pH15[p9] + 1))); ev15.push({ t: t9, home: true, who: cH15++ === 0 && scH15 && scH15.scorer ? scH15.scorer : '' }); }
+                                    for (let i9 = 0; i9 < pO15[p9]; i9++) { const t9 = Math.min(p9 === 3 ? 3870 : p9 * 1200 + 1197, p9 * 1200 + Math.round((i9 + 1) * 1200 / (pO15[p9] + 1)) + 40); ev15.push({ t: t9, home: false, who: cO15++ === 0 && scO15 && scO15.scorer ? scO15.scorer : '' }); }
+                                }
+                                for (let p9 = 0; p9 < 4; p9++) {
+                                    for (let i9 = 0; i9 < Math.min(3, Math.round(paH15[p9])); i9++) ev15.push({ t: p9 === 3 ? 3660 + i9 * 60 : p9 * 1200 + 600 + i9 * 120, pen: true });
+                                    for (let i9 = 0; i9 < Math.min(3, Math.round(paO15[p9])); i9++) ev15.push({ t: p9 === 3 ? 3690 + i9 * 60 : p9 * 1200 + 660 + i9 * 120, pen: true });
+                                }
+                                ev15.sort((a, b) => a.t - b.t);
+                                for (let i9 = 1; i9 < ev15.length; i9++) if (ev15[i9].t - ev15[i9 - 1].t < 40) ev15[i9].t = Math.min(3880, ev15[i9 - 1].t + 40);
+                                const dots15 = ev15.map(e9 => {
+                                    const l9 = Math.min(99.2, Math.max(0, e9.t / 3840 * 100));
+                                    if (e9.pen) return '<div class="absolute w-2 h-2 rotate-45" style="left:' + l9 + '%;top:calc(50% - 4px);background:#f59e0b" title="Pénalité — minute ' + Math.floor(e9.t / 60) + '"></div>';
+                                    return '<div class="absolute w-2.5 h-2.5 rounded-full" style="left:' + l9 + '%;top:' + (e9.home ? 'calc(22% - 5px)' : 'calc(78% - 5px)') + ';background:' + (e9.home ? '#34d399' : '#fca5a5') + '" title="' + xmlEsc((e9.home ? 'But ' + hNm : 'But ' + aNm) + ' — minute ' + Math.floor(e9.t / 60) + (e9.who ? ' · ' + e9.who : '')) + '"></div>';
+                                }).join('');
+                                return '<div class="mt-3 pt-3 border-t border-white/10">'
+                                    + '<div class="text-[10px] uppercase font-black tracking-widest text-gray-400 mb-2">🎭 La rencontre type — HYPOTHÉTIQUE ' + (useV ? '(cohérente avec le verdict)' : '(moyennes croisées)') + '</div>'
+                                    + '<div class="flex items-center gap-3 mb-2"><span class="text-xl font-black tabular-nums">' + eH9 + ' – ' + eO9 + (isAp15 ? ' ap' : '') + '</span>'
+                                    + '<span class="text-[10px] text-gray-400">' + xmlEsc(hNm) + ' vs ' + xmlEsc(aNm) + (useV ? ' · score identique à la prédiction du modèle' : ' · attaque de l\'un contre défense de l\'autre') + '</span></div>'
+                                    + '<div class="relative h-14 bg-white/5 rounded-lg mb-1">'
+                                    + '<div class="absolute left-[23%] top-0 bottom-0 border-l border-dashed border-white/10"></div><div class="absolute left-[45%] top-0 bottom-0 border-l border-dashed border-white/10"></div><div class="absolute left-[67%] top-0 bottom-0 border-l border-dashed border-white/10"></div><div class="absolute left-[80%] top-0 bottom-0 border-l border-dashed border-white/10"></div>'
+                                    + '<div class="absolute top-[22%] left-0 right-0 border-t border-white/10"></div><div class="absolute top-[78%] left-0 right-0 border-t border-white/10"></div>'
+                                    + dots15 + '</div>'
+                                    + '<div class="flex justify-between text-[9px] text-gray-500 mb-1"><span>0’</span><span>20’</span><span>40’</span><span>60’</span><span>ap</span></div>'
+                                    + '<p class="text-[10px] text-gray-500">🟢 buts ' + xmlEsc(hNm) + ' (couloir du haut) · 🔴 buts ' + xmlEsc(aNm) + ' (couloir du bas) · ◆ pénalités (au centre)'
+                                    + (scH15 && scH15.shots ? ' · ≈ ' + scH15.shots + ' tirs cadrés (' + xmlEsc(hNm) + ') / ' + scO15.shots + ' (' + xmlEsc(aNm) + ')' : '')
+                                    + (scH15 && scH15.scorer ? ' · ' + xmlEsc(hNm) + ' : <b>' + xmlEsc(scH15.scorer) + '</b>' : '')
+                                    + (scO15 && scO15.scorer ? ' · ' + xmlEsc(aNm) + ' : <b>' + xmlEsc(scO15.scorer) + '</b>' : '') + '</p></div>';
+                            })()
                             + '<div class="text-[10px] text-gray-500 mt-1">Indicateur de lecture (déroulés archivés) — ça ne change pas le calcul du modèle.</div>');
                     }
                 } catch (e) { tempoHtml = ''; }
