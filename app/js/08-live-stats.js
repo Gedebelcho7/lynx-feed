@@ -581,7 +581,9 @@
             let baseAt = 0;
             try { const d = await getDoc(doc(db, basePath + '/settings/ffhg-rows')); if (d && d.exists && d.exists()) baseAt = Number((d.data() || {}).at) || 0; } catch (e) {}
             const agoTxt = (ms) => { if (!ms) return 'jamais'; const mn = Math.round(ms / 60000); return mn < 90 ? mn + ' min' : Math.round(mn / 60) + ' h'; };
-            const sessAge = liveFfhgCheckedAt ? Date.now() - liveFfhgCheckedAt : 0;
+            // v2.55 : liveFfhgCheckedAt vit dans le module 31 (emballé) — ReferenceError ici cassait tout le panneau fraîcheur
+            const sessAt9 = ((typeof liveFfhgCheckedAt !== 'undefined' && liveFfhgCheckedAt) || (typeof window !== 'undefined' && window.liveFfhgCheckedAt) || 0);
+            const sessAge = sessAt9 ? Date.now() - sessAt9 : 0;
             const baseAge = baseAt ? Date.now() - baseAt : 0;
             const cacheOk = (baseAt && baseAge < 6 * 3600e3) || (sessAge && sessAge < 30 * 60000);
             rows.push(row(cacheOk ? 'ok' : 'warn', 'Cache données FFHG', 'base : ' + agoTxt(baseAge) + ' — session : ' + agoTxt(sessAge)));
