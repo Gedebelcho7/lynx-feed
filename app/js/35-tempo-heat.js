@@ -207,6 +207,50 @@
             };
         }
         // ============ RENDU ============
+        // v2.54 : buteurs pressentis (déroulés archivés de la saison + étoiles MVP) et passés (face-à-face) —
+        // fonction GLOBALE, utilisée par l'image avant-match (09), le dossier VS (15) et l'article preview (25).
+        async function thScorersPack(tA, tB) {
+            const reps = (typeof thLoad === 'function') ? await thLoad() : [];
+            const oA = { press: {}, past: {}, mvp: {} }, oB = { press: {}, past: {}, mvp: {} };
+            const keyOf = (t) => { const n = normalize(t || ''); if (!n) return null; if (n === normalize(tA) || normalize(tA).includes(n) || n.includes(normalize(tA))) return 'A'; if (n === normalize(tB) || normalize(tB).includes(n) || n.includes(normalize(tB))) return 'B'; return null; };
+            (reps || []).forEach(rep => {
+                if (!rep || !Array.isArray(rep.events)) return;
+                const kH = keyOf(rep.homeTeam), kA2 = keyOf(rep.awayTeam);
+                if (!kH && !kA2) return;
+                const isH2H = !!(kH && kA2);
+                (rep.events || []).forEach(ev => {
+                    if (!ev || String(ev.ty || '').toUpperCase().indexOf('BUT') !== 0) return;
+                    const kOwn = (ev.side === 'H') ? kH : kA2;
+                    if (!kOwn) return;
+                    const csc = /\bcsc\b/i.test(String(ev.who || ''));
+                    const kSc = csc ? ((ev.side === 'H') ? kA2 : kH) : kOwn; // but contre son camp : crédit inversé
+                    if (!kSc) return;
+                    const nm = String(ev.who || '').replace(/\(assist[^)]*\)/gi, '').replace(/\s*\(.*\)\s*/, '').replace(/\s+/g, ' ').trim();
+                    if (!nm || /csc/i.test(nm)) return;
+                    oSc(kSc).press[nm] = (oSc(kSc).press[nm] || 0) + 1;
+                    if (isH2H) oSc(kSc).past[nm] = (oSc(kSc).past[nm] || 0) + 1;
+                });
+                (Array.isArray(rep.mvps) ? rep.mvps : []).forEach(mv => {
+                    const par = String(mv || '').match(/\(([^)]*)\)/);
+                    const nm = String(mv || '').split('(')[0].replace(/\s+/g, ' ').trim();
+                    if (!nm) return;
+                    const tIn = par ? par[1] : '';
+                    let k = null;
+                    if (tIn) k = keyOf(tIn); // l'équipe du MVP est notée entre parenthèses
+                    else if (kH && !kA2) k = 'A' === kH ? 'A' : (kH === 'B' ? 'B' : null);
+                    else if (kA2 && !kH) k = kA2;
+                    if (k) oSc(k).mvp[nm] = (oSc(k).mvp[nm] || 0) + 1;
+                });
+            });
+            function oSc(k) { return k === 'A' ? oA : oB; }
+            const top = (m, n) => Object.entries(m).sort((x, y) => y[1] - x[1]).slice(0, n).map(e => e[0]);
+            const build = (o) => ({
+                press: top(o.press, 3).map(nm => ({ name: nm, goals: o.press[nm], mvp: o.mvp[nm] || 0 })),
+                past: top(o.past, 3).map(nm => ({ name: nm, goals: o.past[nm] })),
+                mvps: top(o.mvp, 2).map(nm => ({ name: nm, n: o.mvp[nm] }))
+            });
+            return { A: build(oA), B: build(oB) };
+        }
         const thCard = (icon, title, inner, cls, tip) => '<div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-4 md:p-5 ' + (cls || '') + '">'
             + '<h3 class="text-sm font-black uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-3"' + (tip ? ' title="' + thEsc(tip) + '"' : '') + '>' + icon + ' ' + title + '</h3>' + inner + '</div>';
 
