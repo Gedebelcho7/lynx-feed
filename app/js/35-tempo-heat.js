@@ -132,6 +132,79 @@
             const sumB9 = heatB[0] + heatB[1] + heatB[2] + heatB[3] || 1;
             return { lines, hotT, shareA: heatA.map(v => v / sumA9), shareB: heatB.map(v => v / sumB9) };
         }
+        // v2.52 : profil de style d’une équipe, déduit des distributions par tiers (lecture, pas calcul)
+        function thProfile(agg, league) {
+            if (!agg || agg.n < 2) return [];
+            const pct = (f) => { const s = thSum(agg.matches, 0, agg.n, f); return s.tot ? s.per.map(v => v / s.tot * 100) : null; };
+            const gf = pct('gf'), ga = pct('ga'), pe = pct('pen');
+            if (!gf || !ga) return [];
+            const out = [];
+            const lp = (league && league.tot) ? league.per.map(v => v / league.tot * 100) : [25, 25, 27, 12];
+            let bi = 0; [1, 2].forEach(i => { if (gf[i] > gf[bi]) bi = i; });
+            if (gf[bi] >= lp[bi] + 5) out.push('machine du ' + ['1ᵉʳ', '2ᵉ', '3ᵉ'][bi] + ' tiers en attaque');
+            let wi = 0; [1, 2].forEach(i => { if (ga[i] > ga[wi]) wi = i; });
+            if (ga[wi] >= lp[wi] + 8) out.push('fragile en ' + ['début de match', 'cours de 2ᵉ tiers', 'fin de match'][wi]);
+            const h9 = Math.floor(agg.n / 2);
+            const gfB = thSum(agg.matches, h9, agg.n, 'gf'), gfA = thSum(agg.matches, 0, h9, 'gf');
+            const gaB = thSum(agg.matches, h9, agg.n, 'ga'), gaA = thSum(agg.matches, 0, h9, 'ga');
+            const upGf = gfA.tot ? Math.round((gfB.tot - gfA.tot) / Math.max(1, gfA.tot) * 100) : 0;
+            const upGa = gaA.tot ? Math.round((gaB.tot - gaA.tot) / Math.max(1, gaA.tot) * 100) : 0;
+            if (agg.n >= 6 && upGa >= 15 && upGf <= 0) out.push('décroche dans la 2ᵉ moitié des matchs');
+            if (pe && pe[2] >= Math.max(40, lp[2] + 10)) out.push('tend sous pression en fin de match');
+            else if (pe && pe[0] <= 20) out.push('disciplinée en début de match');
+            if (!out.length) out.push('profil équilibré, sans temps fort marqué');
+            return out;
+        }
+        // v2.52 : « match type » HYPOTHÉTIQUE d’une équipe — moyennes des déroulés archivés, pas un vrai match
+        function thTypical(agg, reps, teamKey) {
+            if (!agg || agg.n < 2) return null;
+            const avg = (f) => { const s = thSum(agg.matches, 0, agg.n, f); return s.per.map(v => v / agg.n); };
+            const gf = avg('gf'), ga = avg('ga'), pe = avg('pen'), sf = avg('sf');
+            const cnt = {};
+            (reps || []).forEach(rep => {
+                const isH = normalize(rep.homeTeam) === teamKey, isA = normalize(rep.awayTeam) === teamKey;
+                if (!isH && !isA) return;
+                (rep.events || []).forEach(ev => {
+                    if (!ev || String(ev.ty || '').toUpperCase().indexOf('BUT') !== 0) return;
+                    const p = thPeriod(ev.t); if (p < 0 || p > 2) return;
+                    const csc = /\bcsc\b/i.test(String(ev.who || ''));
+                    if (!(((ev.side === 'H') === isH) !== csc)) return; // but crédité à l’équipe seulement
+                    const nm = String(ev.who || '').replace(/\s*\(.*\)\s*/, '').trim();
+                    if (nm && !/csc/i.test(nm)) cnt[nm] = (cnt[nm] || 0) + 1;
+                });
+            });
+            const scorer = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0] || null;
+            // Les fautes : joueur le plus pénalisé de l’équipe
+            const pc = {};
+            (reps || []).forEach(rep => {
+                const repIsH = normalize(rep.homeTeam) === teamKey, repIsA = normalize(rep.awayTeam) === teamKey;
+                if (!repIsH && !repIsA) return;
+                (rep.events || []).forEach(ev => {
+                    if (!ev || String(ev.ty || '').toUpperCase().indexOf('SANCTION') !== 0) return;
+                    if ((ev.side === 'H') !== repIsH) return; // pénalité prise par l’équipe
+                    const nm = String(ev.who || '').replace(/\s*\(.*\)\s*/, '').trim();
+                    if (nm) pc[nm] = (pc[nm] || 0) + 1;
+                });
+            });
+            const badBoy = Object.entries(pc).sort((a, b) => b[1] - a[1])[0] || null;
+            const evs = [];
+            const minOf = (p, k, tot) => Math.min(59, Math.max(0, Math.round(p * 20 + (k + 1) * 20 / (tot + 1) - 1)));
+            let k1 = 0, k2 = 0, k3 = 0;
+            for (let p = 0; p < 3; p++) {
+                const nGf = Math.round(gf[p]), nGa = Math.round(ga[p]);
+                for (let i = 0; i < nGf; i++) evs.push({ t: p * 1200 + minOf(p, k1++, nGf) * 60, ty: 'BUT', side: 'H', who: scorer ? scorer[0] : 'L’équipe' });
+                for (let i = 0; i < nGa; i++) evs.push({ t: p * 1200 + minOf(p, k2++, nGa) * 60, ty: 'BUT', side: 'A', who: 'Adversaire' });
+                if (pe[p] >= 0.5) for (let i = 0; i < Math.round(pe[p]); i++) evs.push({ t: p * 1200 + minOf(p, k3++, Math.round(pe[p])) * 60, ty: 'SANCTION', side: 'H' });
+            }
+            evs.sort((a, b) => a.t - b.t);
+            return {
+                evs, n: agg.n,
+                scoreF: Math.round(gf[0] + gf[1] + gf[2]), scoreA: Math.round(ga[0] + ga[1] + ga[2]),
+                shots: Math.round(sf[0] + sf[1] + sf[2]),
+                pens: Math.round(pe[0] + pe[1] + pe[2]),
+                scorer: scorer ? scorer[0] : null, badBoy: badBoy ? badBoy[0] : null
+            };
+        }
         // ============ RENDU ============
         const thCard = (icon, title, inner, cls, tip) => '<div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-4 md:p-5 ' + (cls || '') + '">'
             + '<h3 class="text-sm font-black uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-3"' + (tip ? ' title="' + thEsc(tip) + '"' : '') + '>' + icon + ' ' + title + '</h3>' + inner + '</div>';
@@ -237,6 +310,8 @@
                 box.innerHTML = '<p class="text-sm text-gray-500">Aucun déroulé archivé pour cette équipe — lance le collecteur pour alimenter la heat map.</p>';
                 return;
             }
+            const prof9 = thProfile(agg, league);
+            if (prof9.length) html += '<div class="mb-3 text-xs font-bold text-gray-500 dark:text-gray-400">🔎 Profil de style : ' + prof9.map(p9 => '<span class="bg-white dark:bg-gray-700 rounded-full px-2 py-1 mr-1 inline-block">' + thEsc(p9) + '</span>').join('') + '</div>';
             html += '<div class="grid lg:grid-cols-2 gap-4">';
             html += thCard('🔥', 'Quand on marque — buts par tiers, mois par mois', thHeatMap(agg.matches, 'gf', '217,4,41', months), null,
                 'Chaque case : buts marqués dans ce tiers de temps, ce mois-là. Plus c’est foncé, plus l’équipe a été dangereuse sur cette période. La colonne Total donne la saison entière avec le % de buts marqués dans chaque tiers.');
@@ -251,6 +326,27 @@
                 'Tirs cadrés subis par tiers : une montée sur la saison en 3ᵉ tiers peut signaler de la fatigue ou une défense qui décroche en fin de match.')
                 + '<p class="text-[11px] text-gray-400 mt-2">Total saison : ' + sa.tot + ' tirs subis · T1 ' + sa.per[0] + ' · T2 ' + sa.per[1] + ' · T3 ' + sa.per[2] + (sa.per[3] ? ' · prol ' + sa.per[3] : '') + '</p>';
             html += '</div>';
+            const typ9 = thTypical(agg, reps, thState.team);
+            if (typ9) {
+                const dots9 = typ9.evs.map(e9 => {
+                    const l9 = Math.min(99.2, Math.max(0, e9.t / 3600 * 100));
+                    if (e9.ty === 'BUT') return '<div class="absolute w-3 h-3 rounded-full ' + (e9.side === 'H' ? 'bg-red-600' : 'bg-blue-500') + '" style="left:' + l9 + '%;top:calc(50% - 6px)" title="' + (e9.side === 'H' ? 'But marqué' : 'But encaissé') + ' — minute ' + Math.floor(e9.t / 60) + '"></div>';
+                    return '<div class="absolute w-2.5 h-2.5 bg-amber-500 rotate-45" style="left:' + l9 + '%;top:calc(50% - 5px)" title="Pénalité — minute ' + Math.floor(e9.t / 60) + '"></div>';
+                }).join('');
+                html += '<div class="mt-4">' + thCard('🎭', 'Son match type — HYPOTHÉTIQUE (ce match n’a pas eu lieu)',
+                    '<div class="flex items-center gap-3 mb-3"><span class="text-2xl font-black tabular-nums">' + typ9.scoreF + ' – ' + typ9.scoreA + '</span>'
+                    + '<span class="text-[10px] text-gray-400 uppercase">score moyen typique · reconstruit depuis ' + typ9.n + ' déroulés archivés</span></div>'
+                    + '<div class="relative h-8 bg-gray-100 dark:bg-gray-700/60 rounded-lg mb-1">'
+                    + '<div class="absolute left-[25%] top-0 bottom-0 border-l border-dashed border-gray-300 dark:border-gray-600"></div>'
+                    + '<div class="absolute left-[50%] top-0 bottom-0 border-l border-dashed border-gray-300 dark:border-gray-600"></div>'
+                    + '<div class="absolute left-[75%] top-0 bottom-0 border-l border-dashed border-gray-300 dark:border-gray-600"></div>'
+                    + dots9 + '</div>'
+                    + '<div class="flex justify-between text-[9px] text-gray-400 mb-2"><span>0’</span><span>20’</span><span>40’</span><span>60’</span></div>'
+                    + '<p class="text-[11px] text-gray-400">🔴 buts marqués · 🔵 buts encaissés · ◆ pénalités — ≈ ' + typ9.shots + ' tirs cadrés par match'
+                    + (typ9.scorer ? ' · buteur le plus fréquent : <b>' + thEsc(typ9.scorer) + '</b>' : '')
+                    + (typ9.badBoy ? ' · <b>' + thEsc(typ9.badBoy) + '</b> prend le plus de pénalités' : '')
+                    + ' · les minuteurs sont reconstitués : c’est une illustration des moyennes, pas un pronostic.</p>') + '</div>';
+            }
             html += '<div class="grid lg:grid-cols-2 gap-4 mt-4">';
             html += thCard('🟨', 'La discipline — pénalités par tiers',
                 thHeatMap(agg.matches, 'pen', '234,88,12', months), null,
