@@ -101,6 +101,13 @@
             if (_vcLogoCache[n] !== undefined) return resolve(_vcLogoCache[n]);
             let url = '';
             try { url = getLogo(team) || ''; } catch (e) { url = ''; }
+            if (url && /^data:image/.test(url)) { // v2.53 : logos en data: (Firestore logos/main) — pas de fetch ni de CORS
+                const imD = new Image();
+                imD.onload = () => { _vcLogoCache[n] = imD; resolve(imD); };
+                imD.onerror = () => { _vcLogoCache[n] = null; resolve(null); };
+                imD.src = url;
+                return;
+            }
             if (!url || !/^https?:/.test(url)) { _vcLogoCache[n] = null; return resolve(null); }
             const done = (v) => { _vcLogoCache[n] = v; resolve(v); };
             const tryLoad = (src, ok, ko) => {
@@ -324,14 +331,14 @@
             } catch (e) { out.h = null; out.a = null; out.lg = null; out.reps = null; }
             return out;
         };
-        async function makePreviewCard() {
+        async function makePreviewCard(mF) { // v2.53 : mF optionnel — match imposé (bouton « Image avant-match » du direct)
             const btn = document.getElementById('btn-vs-preview');
             if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Génération…'; }
             try {
                 const S = await seasonLiveStats();
                 const cal = (allMatches || []).filter(x => x && x.season === activeSeason && (!x.type || x.type === 'Saison'));
                 const played = cal.filter(x => isMatchFinished(x));
-                const m = cal.filter(x => !isMatchFinished(x) && /valence/i.test((x.homeTeam || '') + (x.awayTeam || ''))).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+                const m = (mF && mF.homeTeam) ? mF : cal.filter(x => !isMatchFinished(x) && /valence/i.test((x.homeTeam || '') + (x.awayTeam || ''))).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
                 if (!m) { appAlert('Aucun match à venir pour les Lynx dans le calendrier de la saison.'); return; }
                 const hN = m.homeTeam || '', aN = m.awayTeam || '';
                 const rank = vcStandings(activeSeason);
@@ -910,34 +917,81 @@
                             y = cy + 40;
                         }
                     }
-                    // ---- LE MATCH TYPE (v2.52) : hypothétique, reconstruit depuis les déroulés archivés ----
-                    if (typH || typA) {
-                        y = vcSection(ctx, y, '🎭', 'LE MATCH TYPE — HYPOTHÉTIQUE (reconstruit depuis les déroulés archivés)');
-                        vcPanel(ctx, y - 10, 172);
-                        const scH9 = typH ? typH.scoreF : 0, scA9 = typA ? typA.scoreF : 0;
-                        vcTxt(ctx, 'Score type : ' + scH9 + ' – ' + scA9, 90, y + 18, 22, '#F9FAFB', 900, 'left', 320);
-                        vcTxt(ctx, 'Ce match n’a pas eu lieu : c’est la moyenne des déroulés archivés de chaque équipe (aucune valeur prédictive affichée).', 460, y + 12, 11, '#9CA3AF', 600, 'left', 640);
-                        vcTxt(ctx, '≈ ' + (typH ? typH.shots : '—') + ' tirs cadrés (' + hN + ') · ' + (typA ? typA.shots : '—') + ' (' + aN + ') · ≈ ' + ((typH ? typH.pens : 0) + (typA ? typA.pens : 0)) + ' pénalités au total', 460, y + 30, 11, '#6B7280', 600, 'left', 640);
-                        const ty9 = y + 52;
-                        ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 2;
-                        ctx.beginPath(); ctx.moveTo(130, ty9); ctx.lineTo(VC_W - 100, ty9); ctx.stroke();
-                        ctx.lineWidth = 1;
-                        [1200, 2400, 3600].forEach(t9 => { const xx = 130 + (VC_W - 230) * (t9 / 3600); ctx.beginPath(); ctx.moveTo(xx, ty9 - 8); ctx.lineTo(xx, ty9 + 8); ctx.stroke(); });
-                        ['0’', '20’', '40’', '60’'].forEach((t9, i) => vcTxt(ctx, t9, 130 + (VC_W - 230) * (i / 3), ty9 + 24, 11, '#6B7280', 700, 'center'));
-                        const dot9 = (t, up, col, isPen) => {
-                            const xx = 130 + (VC_W - 230) * (Math.min(1, (Number(t) || 0) / 3600)), yy = up ? ty9 - 16 : ty9 + 16;
-                            ctx.beginPath();
-                            if (isPen) { ctx.save(); ctx.translate(xx, yy); ctx.rotate(Math.PI / 4); ctx.fillStyle = col; ctx.fillRect(-5, -5, 10, 10); ctx.restore(); }
-                            else { ctx.arc(xx, yy, 6, 0, Math.PI * 2); ctx.fillStyle = col; ctx.fill(); }
-                        };
-                        if (typH) typH.evs.forEach(e9 => dot9(e9.t, true, e9.ty === 'BUT' ? '#60A5FA' : 'rgba(245,158,11,0.9)', e9.ty !== 'BUT'));
-                        if (typA) typA.evs.forEach(e9 => dot9(e9.t, false, e9.ty === 'BUT' ? '#F87171' : 'rgba(245,158,11,0.9)', e9.ty !== 'BUT'));
-                        const leg9 = [];
-                        if (typH && typH.scorer) leg9.push('Buts ' + hN + ' : ' + typH.scorer + ' en tête');
-                        if (typA && typA.scorer) leg9.push('Buts ' + aN + ' : ' + typA.scorer + ' en tête');
-                        vcTxt(ctx, leg9.join('  ·  '), 90, y + 132, 12, '#E5E7EB', 700, 'left', VC_W - 180);
-                        vcTxt(ctx, '● but (bleu ' + hN + ', rouge ' + aN + ') ◆ pénalité', VC_W - 90, y + 132, 11, '#6B7280', 600, 'right', 330);
-                        y += 176;
+                    // ---- LA RENCONTRE TYPE (v2.53) : hypothétique et COHÉRENTE avec la prédiction affichée ----
+                    {
+                        const clash9 = (typeof thClash === 'function') ? thClash(thP.h, thP.a, hN, aN, thP.lg) : null;
+                        const hasP9 = !!(expS && expS[0] != null);
+                        const regH9 = hasP9 ? Number(expS[0]) : (p ? Math.round(p.lamH || 0) : 0);
+                        const regA9 = hasP9 ? Number(expS[1]) : (p ? Math.round(p.lamA || 0) : 0);
+                        const isDr9 = hasP9 && !!expDr;
+                        const wnH9 = isDr9 && expWn !== 'A';
+                        if ((hasP9 || p) && (regH9 + regA9) > 0 && (typH || typA || clash9)) {
+                            const dist9 = (tot, sh) => {
+                                if (!sh || !sh.length) { const b9 = Math.floor(tot / 3), r9 = tot - 3 * b9; return [b9 + (r9 > 0 ? 1 : 0), b9 + (r9 > 1 ? 1 : 0), b9, 0]; }
+                                const raw9 = [0, 1, 2, 3].map(i => tot * (Number(sh[i]) || 0));
+                                const fl9 = raw9.map(Math.floor);
+                                const rest9 = tot - fl9.reduce((a, b) => a + b, 0);
+                                [0, 1, 2, 3].sort((a, b) => (raw9[b] - fl9[b]) - (raw9[a] - fl9[a])).slice(0, Math.max(0, Math.min(4, rest9))).forEach(i => fl9[i]++);
+                                return fl9;
+                            };
+                            const gH9 = dist9(regH9, clash9 ? clash9.shareA : null);
+                            const gA9 = dist9(regA9, clash9 ? clash9.shareB : null);
+                            if (isDr9) { if (wnH9) gH9[3]++; else gA9[3]++; } // nul prédit : le but de la victoire a.p. tombe en prolongation
+                            const rot9 = (list, k) => (list && list.length) ? (String((list[k % list.length] || {}).name || '').split(' ')[0] || 'Équipe') : 'Équipe';
+                            const t3H9 = (typeof top3Of2 === 'function') ? top3Of2(hN) : null;
+                            const t3A9 = (typeof top3Of2 === 'function') ? top3Of2(aN) : null;
+                            const evs9 = [];
+                            let cH9 = 0, cA9 = 0;
+                            for (let p9 = 0; p9 < 4; p9++) {
+                                for (let i9 = 0; i9 < gH9[p9]; i9++) { const tE9 = p9 * 1200 + Math.round((i9 + 1) * 1200 / (gH9[p9] + 1)); evs9.push({ t: Math.min(p9 === 3 ? 3850 : p9 * 1200 + 1195, tE9), home: true, who: rot9(t3H9, cH9++) }); }
+                                for (let i9 = 0; i9 < gA9[p9]; i9++) { const tE9 = p9 * 1200 + Math.round((i9 + 1) * 1200 / (gA9[p9] + 1)) + 40; evs9.push({ t: Math.min(p9 === 3 ? 3870 : p9 * 1200 + 1197, tE9), home: false, who: rot9(t3A9, cA9++) }); }
+                            }
+                            evs9.sort((a, b) => a.t - b.t);
+                            for (let i9 = 1; i9 < evs9.length; i9++) if (evs9[i9].t - evs9[i9 - 1].t < 40) evs9[i9].t = Math.min(3880, evs9[i9 - 1].t + 40); // deux buts jamais à la même minute
+                            const penAvg9 = (ag) => { const o9 = [0, 0, 0, 0]; if (ag && ag.matches && ag.n) { ag.matches.forEach(r9 => { (r9.pm || []).forEach((v9, i9) => { o9[i9] += Number(v9) || 0; }); }); for (let i9 = 0; i9 < 4; i9++) o9[i9] /= ag.n; } return o9; };
+                            const paH9 = penAvg9(thP.h), paA9 = penAvg9(thP.a);
+                            const pens9 = [];
+                            for (let p9 = 0; p9 < 4; p9++) {
+                                for (let i9 = 0; i9 < Math.min(3, Math.round(paH9[p9])); i9++) pens9.push({ p: p9, home: true, i: i9 });
+                                for (let i9 = 0; i9 < Math.min(3, Math.round(paA9[p9])); i9++) pens9.push({ p: p9, home: false, i: i9 });
+                            }
+                            const nPenTot9 = Math.round(paH9.reduce((a, b) => a + b, 0) + paA9.reduce((a, b) => a + b, 0));
+                            y = vcSection(ctx, y, '🎭', 'LA RENCONTRE TYPE — HYPOTHÉTIQUE (cohérente avec la prédiction)');
+                            vcPanel(ctx, y - 10, 232);
+                            vcTxt(ctx, 'Score prévu : ' + regH9 + ' – ' + regA9 + (isDr9 ? ' ap' : ''), 90, y + 22, 22, '#F9FAFB', 900, 'left', 560);
+                            vcTxt(ctx, 'Identique à la prédiction du modèle affichée plus haut.', 700, y + 10, 11, '#FBBF24', 700, 'left', 410);
+                            vcTxt(ctx, 'Répartition des buts par tiers d’après les déroulés archivés de chaque équipe.', 700, y + 26, 11, '#9CA3AF', 600, 'left', 410);
+                            vcTxt(ctx, '≈ ' + (typH ? typH.shots : '—') + ' tirs cadrés (' + hN + ') · ' + (typA ? typA.shots : '—') + ' (' + aN + ')' + (nPenTot9 ? ' · ≈ ' + nPenTot9 + ' min de pénalités au total' : ''), 90, y + 46, 11, '#6B7280', 600, 'left', 1020);
+                            const ty9 = y + 100, x09 = 300, span9 = VC_W - 390;
+                            const xxOf9 = (t9) => x09 + span9 * (t9 <= 3600 ? 0.8 * (t9 / 3600) : 0.8 + 0.2 * Math.min(1, (t9 - 3600) / 300));
+                            ctx.strokeStyle = 'rgba(96,165,250,0.30)'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+                            ctx.beginPath(); ctx.moveTo(x09, ty9 - 24); ctx.lineTo(x09 + span9, ty9 - 24); ctx.stroke();
+                            ctx.beginPath(); ctx.moveTo(x09, ty9 + 24); ctx.lineTo(x09 + span9, ty9 + 24); ctx.stroke();
+                            ctx.setLineDash([]);
+                            ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 2;
+                            ctx.beginPath(); ctx.moveTo(x09, ty9); ctx.lineTo(x09 + span9, ty9); ctx.stroke();
+                            ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+                            [0, 1200, 2400, 3600].forEach(t9 => { const xx = xxOf9(t9); ctx.beginPath(); ctx.moveTo(xx, ty9 - 32); ctx.lineTo(xx, ty9 + 32); ctx.stroke(); });
+                            ['0’', '20’', '40’', '60’', 'ap'].forEach((t9, i) => vcTxt(ctx, t9, xxOf9(i === 4 ? 3750 : i * 1200), ty9 + 46, 11, '#6B7280', 700, 'center'));
+                            vcTxt(ctx, hN, 90, ty9 - 24, 12, '#60A5FA', 800, 'left', 200);
+                            vcTxt(ctx, aN, 90, ty9 + 24, 12, '#F87171', 800, 'left', 200);
+                            vcTxt(ctx, 'pénalités', 90, ty9 + 3, 10, 'rgba(245,158,11,0.95)', 700, 'left', 200);
+                            evs9.forEach(e9 => {
+                                const xx = xxOf9(e9.t), yy = e9.home ? ty9 - 24 : ty9 + 24;
+                                ctx.beginPath(); ctx.arc(xx, yy, 6, 0, Math.PI * 2); ctx.fillStyle = e9.home ? '#60A5FA' : '#F87171'; ctx.fill();
+                                vcTxt(ctx, Math.floor(e9.t / 60) + '’ ' + e9.who, xx, e9.home ? yy - 13 : yy + 19, 10, e9.home ? '#93C5FD' : '#FCA5A5', 700, 'center', 150);
+                            });
+                            pens9.forEach(q9 => {
+                                const xx = xxOf9(q9.p === 3 ? 3660 + q9.i * 60 : q9.p * 1200 + 600 + q9.i * 120), yy = ty9 + (q9.home ? -9 : 9);
+                                ctx.save(); ctx.translate(xx, yy); ctx.rotate(Math.PI / 4); ctx.fillStyle = 'rgba(245,158,11,0.9)'; ctx.fillRect(-4.5, -4.5, 9, 9); ctx.restore();
+                            });
+                            const leg9 = [];
+                            if (typH && typH.scorer) leg9.push(hN + ' : ' + typH.scorer);
+                            if (typA && typA.scorer) leg9.push(aN + ' : ' + typA.scorer);
+                            vcTxt(ctx, '● but (bleu ' + hN + ', rouge ' + aN + ') · ◆ pénalité (moyennes par tiers)', 90, y + 198, 11, '#6B7280', 600, 'left', 640);
+                            if (leg9.length) vcTxt(ctx, 'Buteurs les plus probables : ' + leg9.join(' · '), 90, y + 216, 11, '#E5E7EB', 700, 'left', VC_W - 180);
+                            y += 236;
+                        }
                     }
                     vcTxt(ctx, 'Généré par Lynx Data Hub · modèle Poisson du site · classement et stats de la base · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 34, 13, '#6B7280', 600, 'center');
                     return y + 50;
