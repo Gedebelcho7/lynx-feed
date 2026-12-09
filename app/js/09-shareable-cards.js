@@ -545,9 +545,38 @@
                             return v9 + 'V ' + n9 + 'N ' + d9 + 'D sur les ' + ms9.length + ' derniers';
                         };
                         ess.push('La forme : ' + hN + ' (' + form9(hN) + ') — ' + aN + ' (' + form9(aN) + ').');
+                        if (h2h.length) {
+                            let vH9 = 0, vA9 = 0, gH9 = 0, gA9 = 0;
+                            h2h.forEach(x => {
+                                const h9 = normalize(x.homeTeam) === normalize(hN);
+                                const f9 = h9 ? Number(x.scoreHome) : Number(x.scoreAway), a9 = h9 ? Number(x.scoreAway) : Number(x.scoreHome);
+                                gH9 += f9; gA9 += a9;
+                                if (matchPoints(f9, a9, x.isProl) === 3) vH9++; else if (matchPoints(a9, f9, x.isProl) === 3) vA9++;
+                            });
+                            ess.push('Face-à-face cette saison : ' + vH9 + ' victoire' + (vH9 > 1 ? 's' : '') + ' pour ' + hN + ', ' + vA9 + ' pour ' + aN + ' en ' + h2h.length + ' confrontation' + (h2h.length > 1 ? 's' : '') + ' (buts cumulés ' + gH9 + ' à ' + gA9 + ').');
+                        } else ess.push('Première confrontation entre ces deux équipes cette saison : aucun point de comparaison direct.');
+                        const de9 = (t) => {
+                            const k9 = normalize(t); const r9 = { h: [0, 0, 0], a: [0, 0, 0] };
+                            played.forEach(x => {
+                                let f9, a9, hme;
+                                if (normalize(x.homeTeam) === k9) { hme = 1; f9 = Number(x.scoreHome); a9 = Number(x.scoreAway); }
+                                else if (normalize(x.awayTeam) === k9) { hme = 0; f9 = Number(x.scoreAway); a9 = Number(x.scoreHome); }
+                                else return;
+                                const p9 = matchPoints(f9, a9, x.isProl), b9 = r9[hme ? 'h' : 'a'];
+                                if (p9 === 3) b9[0]++; else if (p9 === 0) b9[2]++; else b9[1]++;
+                            });
+                            return r9.h[0] + '-' + r9.h[1] + '-' + r9.h[2] + ' à domicile, ' + r9.a[0] + '-' + r9.a[1] + '-' + r9.a[2] + ' à l’extérieur';
+                        };
+                        ess.push('Où ils gagnent (V-N-D) — ' + hN + ' : ' + de9(hN) + '.');
+                        ess.push('— ' + aN + ' : ' + de9(aN) + '.');
+                        const attH9 = avgOf(hN, (a) => a), attA9 = avgOf(aN, (a) => a), defH9 = avgOf(hN, (a, b) => b), defA9 = avgOf(aN, (a, b) => b);
+                        if (attH9 != null && attA9 != null && defH9 != null && defA9 != null) {
+                            const btAtt = attH9 >= attA9 ? hN : aN, btDef = defH9 <= defA9 ? hN : aN;
+                            ess.push('Les forces : ' + btAtt + ' pique plus souvent (' + fmt1(Math.max(attH9, attA9)) + ' buts/match) ; ' + btDef + ' tient mieux derrière (' + fmt1(Math.min(defH9, defA9)) + ' buts encaissés/match).');
+                        }
                         const rlE = thReadLine(thP.h, thP.a, hN, aN, thP.lg);
                         if (rlE) ess.push(rlE);
-                        y = vcSection(ctx, y, '📌', 'L’ESSENTIEL — LE MATCH EN QUELQUES LIGNES, POUR TOUT COMPRENDRE');
+                        y = vcSection(ctx, y, '📌', 'L’ESSENTIEL — TOUT CE QU’IL FAUT SAVOIR, EN SIMPLE');
                         vcPanel(ctx, y - 10, ess.length * 30 + 26);
                         ess.forEach((s9, i9) => vcTxt(ctx, '• ' + s9, 90, y + 18 + i9 * 30, 14, '#E5E7EB', 600, 'left', VC_W - 180));
                         y += ess.length * 30 + 32;
@@ -827,9 +856,30 @@
                         if (thP.a && thP.a.n >= 2) { thRow(aN + ' marque', thPctOf(thP.a, 'gf') || [0, 0, 0, 0], '#93C5FD'); thRow(aN + ' encaisse', thPctOf(thP.a, 'ga') || [0, 0, 0, 0], '#FCA5A5'); }
                         if (lgP) thRow('Ligue entière', lgP, '#9CA3AF');
                         const rlT = thReadLine(thP.h, thP.a, hN, aN, thP.lg);
-                        if (rlT) vcTxt(ctx, 'Lecture : ' + rlT.replace('D’après les déroulés archivés : ', '').replace(/\.\s*$/, '') + '. Plus un % dépasse la ligne ligue, plus le tiers est chaud.', VC_W / 2, ry + 8, 13, '#FBBF24', 800, 'center', VC_W - 160);
-                        else vcTxt(ctx, 'Répartitions proches de la moyenne de la ligue : pas de tiers à risque identifié.', VC_W / 2, ry + 8, 12, '#9CA3AF', 600, 'center', VC_W - 160);
-                        y += 256;
+                        if (rlT) {
+                            const bitsT = rlT.replace('D’après les déroulés archivés : ', '').replace(/\.\s*$/, '').split(' · ');
+                            vcTxt(ctx, 'Lecture : ' + bitsT.slice(0, 2).join(' · ') + (bitsT.length > 2 ? ' ·' : '.'), VC_W / 2, ry + 8, 13, '#FBBF24', 800, 'center', VC_W - 160);
+                            if (bitsT.length > 2) vcTxt(ctx, bitsT.slice(2).join(' · ') + '.', VC_W / 2, ry + 28, 12, '#FBBF24', 700, 'center', VC_W - 160);
+                            vcTxt(ctx, 'Plus un % dépasse la ligne ligue, plus le tiers est chaud.', VC_W / 2, ry + (bitsT.length > 2 ? 48 : 28), 11, '#9CA3AF', 600, 'center', VC_W - 160);
+                        } else vcTxt(ctx, 'Répartitions proches de la moyenne de la ligue : pas de tiers à risque identifié.', VC_W / 2, ry + 8, 12, '#9CA3AF', 600, 'center', VC_W - 160);
+                        y += 266;
+                    }
+                    // ---- SCÉNARIO DU MATCH (v2.50) : prévision de lecture « qui marque quand » — PAS le modèle ----
+                    {
+                        const wtH = (thP.h && thP.h.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(thP.h, thP.lg) : null;
+                        const wtA = (thP.a && thP.a.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(thP.a, thP.lg) : null;
+                        const clash = (typeof thClash === 'function') ? thClash(thP.h, thP.a, hN, aN, thP.lg) : null;
+                        if (wtH || wtA || clash) {
+                            y = vcSection(ctx, y, '🎬', 'COMMENT LE MATCH PEUT SE DÉROULER — NOTRE PRONOSTIC DE SCÉNARIO (indicateur, pas le modèle)');
+                            const rows9 = (wtH ? 1 : 0) + (wtA ? 1 : 0) + (clash ? clash.lines.length : 0) + 1;
+                            vcPanel(ctx, y - 10, rows9 * 28 + 28);
+                            let cy = y + 18;
+                            if (wtH) { vcTxt(ctx, hN + ' : ' + wtH.emoji + ' ' + wtH.label, 90, cy, 13, wtH.col, 800, 'left', VC_W - 180); cy += 28; }
+                            if (wtA) { vcTxt(ctx, aN + ' : ' + wtA.emoji + ' ' + wtA.label, 90, cy, 13, wtA.col, 800, 'left', VC_W - 180); cy += 28; }
+                            if (clash) clash.lines.forEach(s9 => { vcTxt(ctx, '• ' + s9, 90, cy, 14, '#E5E7EB', 600, 'left', VC_W - 180); cy += 28; });
+                            vcTxt(ctx, 'Basé sur les déroulés archivés : ça se précise au fil des matchs, et ça ne change pas le calcul du modèle.', 90, cy + 2, 10, '#6B7280', 600, 'left', VC_W - 180);
+                            y = cy + 40;
+                        }
                     }
                     vcTxt(ctx, 'Généré par Lynx Data Hub · modèle Poisson du site · classement et stats de la base · ' + new Date().toLocaleDateString('fr-FR'), VC_W / 2, y + 34, 13, '#6B7280', 600, 'center');
                     return y + 50;
