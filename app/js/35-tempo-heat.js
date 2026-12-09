@@ -91,14 +91,14 @@
         }
 
         // ============ RENDU ============
-        const thCard = (icon, title, inner, cls) => '<div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-4 md:p-5 ' + (cls || '') + '">'
-            + '<h3 class="text-sm font-black uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-3">' + icon + ' ' + title + '</h3>' + inner + '</div>';
+        const thCard = (icon, title, inner, cls, tip) => '<div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-4 md:p-5 ' + (cls || '') + '">'
+            + '<h3 class="text-sm font-black uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-3"' + (tip ? ' title="' + thEsc(tip) + '"' : '') + '>' + icon + ' ' + title + '</h3>' + inner + '</div>';
 
         function thHeatMap(ms, field, color, months) {
             const s = thSum(ms, 0, ms.length, field);
             const tot = Math.max(1, s.tot);
             const mx = Math.max(1, ...s.per);
-            const head = '<tr><th class="px-2 py-1 text-left text-[10px] uppercase text-gray-400">Tiers</th>'
+            const head = '<tr><th class="px-2 py-1 text-left text-[10px] uppercase text-gray-400" title="T1 = minutes 0 à 20 · T2 = 20 à 40 · T3 = 40 à 60 · Prol. = prolongation (t.a.b. inclus)">Tiers</th>'
                 + months.map(mk => '<th class="px-1 py-1 text-[10px] uppercase text-gray-400">' + thEsc(mk.slice(5) + '/' + mk.slice(2, 4)) + '</th>').join('')
                 + '<th class="px-2 py-1 text-[10px] uppercase text-gray-400">Total</th></tr>';
             const rows = thPLbl.map((lbl, p) => {
@@ -196,21 +196,26 @@
                 return;
             }
             html += '<div class="grid lg:grid-cols-2 gap-4">';
-            html += thCard('🔥', 'Quand on marque — buts par tiers, mois par mois', thHeatMap(agg.matches, 'gf', '217,4,41', months));
-            html += thCard('🛡️', 'Quand on subit — buts encaissés par tiers', thHeatMap(agg.matches, 'ga', '59,130,246', months));
+            html += thCard('🔥', 'Quand on marque — buts par tiers, mois par mois', thHeatMap(agg.matches, 'gf', '217,4,41', months), null,
+                'Chaque case : buts marqués dans ce tiers de temps, ce mois-là. Plus c’est foncé, plus l’équipe a été dangereuse sur cette période. La colonne Total donne la saison entière avec le % de buts marqués dans chaque tiers.');
+            html += thCard('🛡️', 'Quand on subit — buts encaissés par tiers', thHeatMap(agg.matches, 'ga', '59,130,246', months), null,
+                'Pareil, mais pour les buts encaissés : une ligne foncée en 3ᵉ tiers ou en prolongation signale une équipe qui finit ses matchs difficilement.');
             html += '</div>';
             html += '<div class="grid lg:grid-cols-2 gap-4 mt-4">';
-            html += thCard('🎯', 'La pression au tir — pour, par tiers', thHeatMap(agg.matches, 'sf', '245,158,11', months)
-                + '<p class="text-[11px] text-gray-400 mt-2">Total saison : ' + sf.tot + ' tirs cadrés · T1 ' + sf.per[0] + ' · T2 ' + sf.per[1] + ' · T3 ' + sf.per[2] + (sf.per[3] ? ' · prol ' + sf.per[3] : '') + '</p>');
-            html += thCard('🧱', 'La pression au tir — contre, par tiers', thHeatMap(agg.matches, 'sa', '107,114,128', months)
-                + '<p class="text-[11px] text-gray-400 mt-2">Total saison : ' + sa.tot + ' tirs subis · T1 ' + sa.per[0] + ' · T2 ' + sa.per[1] + ' · T3 ' + sa.per[2] + (sa.per[3] ? ' · prol ' + sa.per[3] : '') + '</p>');
+            html += thCard('🎯', 'La pression au tir — pour, par tiers', thHeatMap(agg.matches, 'sf', '245,158,11', months), null,
+                'Tirs cadrés obtenus par tiers : montre si l’équipe met la pression tôt ou tard. Un 3ᵉ tiers chargé = une équipe qui pousse jusqu’au bout.')
+                + '<p class="text-[11px] text-gray-400 mt-2">Total saison : ' + sf.tot + ' tirs cadrés · T1 ' + sf.per[0] + ' · T2 ' + sf.per[1] + ' · T3 ' + sf.per[2] + (sf.per[3] ? ' · prol ' + sf.per[3] : '') + '</p>';
+            html += thCard('🧱', 'La pression au tir — contre, par tiers', thHeatMap(agg.matches, 'sa', '107,114,128', months), null,
+                'Tirs cadrés subis par tiers : une montée sur la saison en 3ᵉ tiers peut signaler de la fatigue ou une défense qui décroche en fin de match.')
+                + '<p class="text-[11px] text-gray-400 mt-2">Total saison : ' + sa.tot + ' tirs subis · T1 ' + sa.per[0] + ' · T2 ' + sa.per[1] + ' · T3 ' + sa.per[2] + (sa.per[3] ? ' · prol ' + sa.per[3] : '') + '</p>';
             html += '</div>';
             html += '<div class="grid lg:grid-cols-2 gap-4 mt-4">';
             html += thCard('🟨', 'La discipline — pénalités par tiers',
-                thHeatMap(agg.matches, 'pen', '234,88,12', months)
-                + '<p class="text-[11px] text-gray-400 mt-2">' + pe.tot + ' pénalités · ' + pm.tot + ' minutes · 3ᵉ tiers : ' + pe.per[2] + ' pén. (' + pm.per[2] + ' min)</p>');
+                thHeatMap(agg.matches, 'pen', '234,88,12', months), null,
+                'Pénalités prises par tiers : beaucoup de pénalités en 3ᵉ tiers = une équipe qui tend, ou qui est obligée de fauter en fin de match.')
+                + '<p class="text-[11px] text-gray-400 mt-2">' + pe.tot + ' pénalités · ' + pm.tot + ' minutes · 3ᵉ tiers : ' + pe.per[2] + ' pén. (' + pm.per[2] + ' min)</p>';
             html += thCard('📖', 'Ce que ça raconte', '<ul class="text-sm space-y-2">' + st.phrases.map(p => '<li>' + p + '</li>').join('') + '</ul>'
-                + '<p class="text-[11px] text-gray-400 mt-3">Tendances = 2ᵉ moitié des matchs archivés comparée à la 1ʳᵉ. ↗ peut vouloir dire forme qui monte ; ↘ ou ↗ sur les buts subis/tirs subis en 3ᵉ peut signaler de la fatigue. Avec peu de déroulés, à lire comme une indication, pas un verdict.</p>');
+                + '<p class="text-[11px] text-gray-400 mt-3">Tendances = 2ᵉ moitié des matchs archivés comparée à la 1ʳᵉ. ↗ peut vouloir dire forme qui monte ; ↘ ou ↗ sur les buts subis/tirs subis en 3ᵉ peut signaler de la fatigue. Avec peu de déroulés, à lire comme une indication, pas un verdict. Ces tempes n’alimentent pas encore le modèle de prono : c’est un indicateur de lecture, pas un facteur de calcul.</p>');
             html += '</div>';
             box.innerHTML = html;
         }
@@ -242,6 +247,14 @@
                 + '<button id="th-refresh" class="bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-200 text-xs font-bold px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 transition"><i class="fa-solid fa-rotate mr-1"></i>Actualiser</button>'
                 + '</div>'
                 + '<p class="text-xs text-gray-500 dark:text-gray-400 mb-3">Buts, tirs cadrés et pénalités par tiers de temps, mois par mois — d’après les déroulés archivés. Ça révèle les fins de match solides ou fragiles, et les tendances de forme ou de fatigue.</p>'
+                + '<button id="th-help-btn" class="mb-3 block text-xs font-black text-lynx-red underline">📖 Comment lire cette page ? (clique ici)</button>'
+                + '<div id="th-help" class="hidden mb-4 text-sm bg-white dark:bg-gray-800 rounded-2xl shadow p-4 space-y-2 text-gray-600 dark:text-gray-300">'
+                + '<p><b>Les tiers :</b> un match se joue en trois tiers temps de 20 minutes (T1, T2, T3), plus la prolongation éventuelle. Ici on regarde ce que chaque équipe fait dans chaque tiers.</p>'
+                + '<p><b>Les heat maps :</b> chaque colonne est un mois, chaque ligne un tiers. Plus la case est foncée, plus l’équipe a marqué, encaissé, tiré ou pris de pénalités dans ce tiers ce mois-là. La colonne « Total » donne la saison entière, avec le pourcentage par tiers.</p>'
+                + '<p><b>Les tendances ↗/↘ :</b> la 2ᵉ moitié des matchs archivés comparée à la 1ʳᵉ. ↗ sur les buts marqués = la forme monte. ↗ sur les buts encaissés ou les tirs subis en 3ᵉ tiers = l’équipe finit ses matchs plus difficilement (possible fatigue). ↘ = baisse de régime.</p>'
+                + '<p><b>La météo :</b> ☀️ montante · 🌤️ stable · 🌧️ baisse de régime · 🌡️ sous pression en fin de match. Ça résume toutes les tendances en un seul badge.</p>'
+                + '<p><b>À quoi ça sert :</b> repérer les périodes où l’équipe est dangereuse ou fragile, anticiper quand le but risque de tomber, et suivre la forme au-delà des points du classement.</p>'
+                + '</div>'
                 + '<div id="th-teams" class="flex flex-wrap gap-2 mb-4"></div>'
                 + '<div id="th-content"></div>';
             main.appendChild(sec);
@@ -256,6 +269,8 @@
             const sel2 = document.getElementById('mobile-nav-select');
             if (sel2) sel2.addEventListener('change', (e) => { if (e.target.value === 'tempo-heat') thSwitch(); });
             document.getElementById('th-refresh').onclick = () => { thState.at = 0; thRenderAll(true); };
+            const hb = document.getElementById('th-help-btn');
+            if (hb) hb.onclick = () => { const hp = document.getElementById('th-help'); if (hp) hp.classList.toggle('hidden'); };
         }
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(ensureTempoUI, 1300));
         else setTimeout(ensureTempoUI, 1300);
