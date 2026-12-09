@@ -30,7 +30,8 @@
             if (!force && thState.reps.length && Date.now() - thState.at < 120000) return thState.reps;
             let reps = [];
             try {
-                reps = (await dbFetchCol('live-reports')).map(d => ({ ...(d.data || {}), _id: d.id }))
+                // v2.50 : source dédoublonnée quand elle existe (lvLiveReportsClean, module 22) — sinon repli direct
+                reps = ((typeof lvLiveReportsClean === 'function') ? (await lvLiveReportsClean()).kept.map(k => Object.assign({}, k.rep, { events: k.events, _id: k.id })) : (await dbFetchCol('live-reports')).map(d => ({ ...(d.data || {}), _id: d.id })))
                     .filter(r => r && Array.isArray(r.events) && String(r.date || '').slice(0, 10))
                     .filter(r => (r.homeTeam || '').trim() && (r.awayTeam || '').trim()
                         && r.homeTeam !== 'Domicile' && r.awayTeam !== 'Visiteur')
@@ -90,6 +91,44 @@
             return { per: out, tot: n };
         }
 
+        // v2.50 : badge météo exploitable hors de l’onglet (texte brut + couleur) — mêmes règles que thStory
+        function thWeatherTxt(agg, league) {
+            const n = agg.n, h = Math.floor(n / 2);
+            if (n < 2) return { emoji: '⏳', label: 'en cours de mesure (pas assez de déroulés)', col: '#9CA3AF' };
+            const gfA = thSum(agg.matches, 0, h, 'gf'), gfB = thSum(agg.matches, h, n, 'gf');
+            const gaA = thSum(agg.matches, 0, h, 'ga'), gaB = thSum(agg.matches, h, n, 'ga');
+            const saA = thSum(agg.matches, 0, h, 'sa'), saB = thSum(agg.matches, h, n, 'sa');
+            const trend3 = gaA.tot ? Math.round((saB.per[2] - saA.per[2]) / Math.max(1, saA.per[2]) * 100) : 0;
+            const gfUp = gfA.tot ? Math.round((gfB.tot - gfA.tot) / Math.max(1, gfA.tot) * 100) : 0;
+            const gaUp = gaA.tot ? Math.round((gaB.tot - gaA.tot) / Math.max(1, gaA.tot) * 100) : 0;
+            if (n >= 6) {
+                if (gfUp >= 10 && gaUp <= 5) return { emoji: '☀️', label: 'montante — ça monte des deux côtés de la glace', col: '#34D399' };
+                if (trend3 >= 20 || (gaUp >= 15 && gfUp < 0)) return { emoji: '🌡️', label: 'sous pression en fin de match — possible fatigue', col: '#F87171' };
+                if (gfUp <= -10 && gaUp >= 10) return { emoji: '🌧️', label: 'baisse de régime — la 2ᵉ moitié est plus difficile', col: '#FB923C' };
+                return { emoji: '🌤️', label: 'stable — l’équipe tient son niveau', col: '#60A5FA' };
+            }
+            return { emoji: '⏳', label: 'en cours de mesure (' + n + ' déroulés, ça se précise à 6)', col: '#9CA3AF' };
+        }
+        // v2.50 : croisement des tempes — « qui marque quand » (indicateur de lecture, PAS le modèle Poisson)
+        function thClash(aggA, aggB, nameA, nameB, league) {
+            if (typeof thSum !== 'function' || !aggA || !aggB || aggA.n < 2 || aggB.n < 2) return null;
+            const pct = (ag, f) => { const s = thSum(ag.matches, 0, ag.n, f); return s.tot ? s.per.map(v => v / s.tot * 100) : null; };
+            const mA = pct(aggA, 'gf'), cA = pct(aggA, 'ga'), mB = pct(aggB, 'gf'), cB = pct(aggB, 'ga');
+            if (!mA || !cA || !mB || !cB) return null;
+            const lp = (league && league.tot) ? league.per.map(v => v / league.tot * 100) : [25, 25, 27, 12];
+            // chaud = là où « l’équipe marque beaucoup » croise « l’adversaire encaisse beaucoup » (vs sa ligue)
+            const heatA = [0, 1, 2, 3].map(i => (mA[i] / Math.max(8, lp[i])) * (cB[i] / Math.max(8, lp[i])));
+            const heatB = [0, 1, 2, 3].map(i => (mB[i] / Math.max(8, lp[i])) * (cA[i] / Math.max(8, lp[i])));
+            const bestOf = (arr) => { let b = -1, bv = 1; for (let i = 0; i < 3; i++) if (arr[i] > bv) { bv = arr[i]; b = i; } return b; };
+            const tA9 = bestOf(heatA), tB9 = bestOf(heatB);
+            const hotT = [0, 1, 2].reduce((b, i) => (heatA[i] + heatB[i] > heatA[b] + heatB[b] ? i : b), 0);
+            const tl = ['1ᵉʳ', '2ᵉ', '3ᵉ'];
+            const lines = [];
+            if (tA9 >= 0) lines.push('Le but de ' + nameA + ' devrait arriver dans le ' + tl[tA9] + ' tiers : elle marque ' + Math.round(mA[tA9]) + ' % de ses buts là, et ' + nameB + ' encaisse ' + Math.round(cB[tA9]) + ' % des siens sur ce tiers.');
+            if (tB9 >= 0) lines.push('Côté ' + nameB + ' : danger dans le ' + tl[tB9] + ' tiers (' + Math.round(mB[tB9]) + ' % de ses buts là, ' + nameA + ' encaisse ' + Math.round(cA[tB9]) + ' %).');
+            lines.push('Le tiers le plus chaud du match : le ' + tl[hotT] + ' — c’est là que les deux tempes se croisent le plus.');
+            return { lines, hotT };
+        }
         // ============ RENDU ============
         const thCard = (icon, title, inner, cls, tip) => '<div class="bg-white dark:bg-gray-800 rounded-2xl shadow p-4 md:p-5 ' + (cls || '') + '">'
             + '<h3 class="text-sm font-black uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-3"' + (tip ? ' title="' + thEsc(tip) + '"' : '') + '>' + icon + ' ' + title + '</h3>' + inner + '</div>';
