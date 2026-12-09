@@ -188,13 +188,14 @@
             });
             const badBoy = Object.entries(pc).sort((a, b) => b[1] - a[1])[0] || null;
             const evs = [];
-            const minOf = (p, k, tot) => Math.min(59, Math.max(0, Math.round(p * 20 + (k + 1) * 20 / (tot + 1) - 1)));
-            let k1 = 0, k2 = 0, k3 = 0;
+            // v2.53 : minutes distinctes couloir par couloir — fini les points superposés sur la même ligne
+            const slotOf = (k, tot) => Math.round((k + 1) * 1200 / (tot + 1));
             for (let p = 0; p < 3; p++) {
                 const nGf = Math.round(gf[p]), nGa = Math.round(ga[p]);
-                for (let i = 0; i < nGf; i++) evs.push({ t: p * 1200 + minOf(p, k1++, nGf) * 60, ty: 'BUT', side: 'H', who: scorer ? scorer[0] : 'L’équipe' });
-                for (let i = 0; i < nGa; i++) evs.push({ t: p * 1200 + minOf(p, k2++, nGa) * 60, ty: 'BUT', side: 'A', who: 'Adversaire' });
-                if (pe[p] >= 0.5) for (let i = 0; i < Math.round(pe[p]); i++) evs.push({ t: p * 1200 + minOf(p, k3++, Math.round(pe[p])) * 60, ty: 'SANCTION', side: 'H' });
+                const nPe = pe[p] >= 0.5 ? Math.round(pe[p]) : 0;
+                for (let i = 0; i < nGf; i++) evs.push({ t: p * 1200 + slotOf(i, nGf), ty: 'BUT', side: 'H', who: scorer ? scorer[0] : 'L’équipe' });
+                for (let i = 0; i < nGa; i++) evs.push({ t: Math.min(1199, p * 1200 + slotOf(i, nGa) + 30), ty: 'BUT', side: 'A', who: 'Adversaire' });
+                for (let i = 0; i < nPe; i++) evs.push({ t: Math.min(1199, p * 1200 + slotOf(i, nPe) + 60), ty: 'SANCTION', side: 'H' });
             }
             evs.sort((a, b) => a.t - b.t);
             return {
@@ -330,19 +331,21 @@
             if (typ9) {
                 const dots9 = typ9.evs.map(e9 => {
                     const l9 = Math.min(99.2, Math.max(0, e9.t / 3600 * 100));
-                    if (e9.ty === 'BUT') return '<div class="absolute w-3 h-3 rounded-full ' + (e9.side === 'H' ? 'bg-red-600' : 'bg-blue-500') + '" style="left:' + l9 + '%;top:calc(50% - 6px)" title="' + (e9.side === 'H' ? 'But marqué' : 'But encaissé') + ' — minute ' + Math.floor(e9.t / 60) + '"></div>';
+                    if (e9.ty === 'BUT') return '<div class="absolute w-3 h-3 rounded-full ' + (e9.side === 'H' ? 'bg-red-600' : 'bg-blue-500') + '" style="left:' + l9 + '%;top:' + (e9.side === 'H' ? 'calc(20% - 6px)' : 'calc(80% - 6px)') + '" title="' + (e9.side === 'H' ? 'But marqué' : 'But encaissé') + ' — minute ' + Math.floor(e9.t / 60) + '"></div>';
                     return '<div class="absolute w-2.5 h-2.5 bg-amber-500 rotate-45" style="left:' + l9 + '%;top:calc(50% - 5px)" title="Pénalité — minute ' + Math.floor(e9.t / 60) + '"></div>';
                 }).join('');
                 html += '<div class="mt-4">' + thCard('🎭', 'Son match type — HYPOTHÉTIQUE (ce match n’a pas eu lieu)',
                     '<div class="flex items-center gap-3 mb-3"><span class="text-2xl font-black tabular-nums">' + typ9.scoreF + ' – ' + typ9.scoreA + '</span>'
                     + '<span class="text-[10px] text-gray-400 uppercase">score moyen typique · reconstruit depuis ' + typ9.n + ' déroulés archivés</span></div>'
-                    + '<div class="relative h-8 bg-gray-100 dark:bg-gray-700/60 rounded-lg mb-1">'
+                    + '<div class="relative h-16 bg-gray-100 dark:bg-gray-700/60 rounded-lg mb-1">'
                     + '<div class="absolute left-[25%] top-0 bottom-0 border-l border-dashed border-gray-300 dark:border-gray-600"></div>'
                     + '<div class="absolute left-[50%] top-0 bottom-0 border-l border-dashed border-gray-300 dark:border-gray-600"></div>'
                     + '<div class="absolute left-[75%] top-0 bottom-0 border-l border-dashed border-gray-300 dark:border-gray-600"></div>'
+                    + '<div class="absolute top-[20%] left-0 right-0 border-t border-gray-200 dark:border-gray-600/40"></div>'
+                    + '<div class="absolute top-[80%] left-0 right-0 border-t border-gray-200 dark:border-gray-600/40"></div>'
                     + dots9 + '</div>'
                     + '<div class="flex justify-between text-[9px] text-gray-400 mb-2"><span>0’</span><span>20’</span><span>40’</span><span>60’</span></div>'
-                    + '<p class="text-[11px] text-gray-400">🔴 buts marqués · 🔵 buts encaissés · ◆ pénalités — ≈ ' + typ9.shots + ' tirs cadrés par match'
+                    + '<p class="text-[11px] text-gray-400">🔴 buts marqués (couloir du haut) · 🔵 buts encaissés (couloir du bas) · ◆ pénalités (au centre) — ≈ ' + typ9.shots + ' tirs cadrés par match'
                     + (typ9.scorer ? ' · buteur le plus fréquent : <b>' + thEsc(typ9.scorer) + '</b>' : '')
                     + (typ9.badBoy ? ' · <b>' + thEsc(typ9.badBoy) + '</b> prend le plus de pénalités' : '')
                     + ' · les minuteurs sont reconstitués : c’est une illustration des moyennes, pas un pronostic.</p>') + '</div>';
