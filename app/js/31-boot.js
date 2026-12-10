@@ -2989,6 +2989,43 @@ if (!st.finished && !st.paused) {
                     }
                 } catch (e) {}
 
+                // v2.56 : rencontre type + buteurs pressentis + tempes du prochain match — même calcul que l'image (09) et l'article preview (25)
+                let encTypeTxt = '';
+                try {
+                    if (nextMatch && typeof thScorersPack === 'function') {
+                        const spkB = await thScorersPack(nextMatch.homeTeam, nextMatch.awayTeam);
+                        const lnB = (arr) => arr.map(p => `${p.name} (${p.goals} but(s)${p.mvp ? ', ' + p.mvp + ' fois joueur du match' : ''})`).join(' · ');
+                        const lnmB = [];
+                        let expLine = '';
+                        try {
+                            const gkB = seasonHasPoules(activeSeason) ? (nextMatch.poule || 'B').toUpperCase() : '';
+                            const fcB = getForecast(activeSeason);
+                            const grpB = fcB && fcB.groups ? fcB.groups[gkB] : null;
+                            const pB = grpB && grpB.preds ? grpB.preds.find(x => x.match && (x.match.id === nextMatch.id || (x.match.homeTeam === nextMatch.homeTeam && x.match.date === nextMatch.date))) : null;
+                            if (pB && pB.expScore) expLine = `Score type (prono gelé du site, cohérent avec l'image avant-match) : ${pB.expScore[0]}-${pB.expScore[1]}${pB.expDraw ? ' ap' : ''}.`;
+                        } catch (e) {}
+                        if (spkB.A.press.length) lnmB.push(`Buteurs pressentis ${nextMatch.homeTeam} : ${lnB(spkB.A.press)}`);
+                        if (spkB.B.press.length) lnmB.push(`Buteurs pressentis ${nextMatch.awayTeam} : ${lnB(spkB.B.press)}`);
+                        const pastAll = [spkB.A.past.map(p => `${p.name} (${p.goals})`).join(', '), spkB.B.past.map(p => `${p.name} (${p.goals})`).join(', ')].filter(Boolean).join(' ; ');
+                        if (pastAll) lnmB.push('Déjà buteurs en face-à-face : ' + pastAll);
+                        try {
+                            if (typeof thLoad === 'function' && typeof thAggregate === 'function') {
+                                const repsB = await thLoad();
+                                const aggHB = thAggregate(repsB, normalize(nextMatch.homeTeam));
+                                const aggAB = thAggregate(repsB, normalize(nextMatch.awayTeam));
+                                const lgB = (typeof thLeague === 'function') ? thLeague(repsB) : null;
+                                const wB1 = (aggHB.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(aggHB, lgB) : null;
+                                const wB2 = (aggAB.n >= 2 && typeof thWeatherTxt === 'function') ? thWeatherTxt(aggAB, lgB) : null;
+                                if (wB1) lnmB.push(`Météo de forme ${nextMatch.homeTeam} : ${wB1.label}`);
+                                if (wB2) lnmB.push(`Météo de forme ${nextMatch.awayTeam} : ${wB2.label}`);
+                                const clB = (aggHB.n >= 2 && aggAB.n >= 2 && typeof thClash === 'function') ? thClash(aggHB, aggAB, nextMatch.homeTeam, nextMatch.awayTeam, lgB) : null;
+                                if (clB && clB.lines && clB.lines.length) lnmB.push('Tempes (qui marque quand) : ' + clB.lines.join(' ; '));
+                            }
+                        } catch (e) {}
+                        if (lnmB.length) encTypeTxt = (expLine ? expLine + '\n' : '') + lnmB.join('\n') + '\n(Indicateurs de lecture issus des déroulés archivés du site — indicatifs, ne les présente JAMAIS comme des certitudes.)';
+                    }
+                } catch (e) {}
+
                 const systemInstruction = `
                 RÔLE: Tu es l'assistant IA officiel des Lynx de Valence.
                 TON: ${botSettings.tone === 'fan' ? 'Passionné, chauvin, tu dis "ON" pour Valence.' : (botSettings.tone === 'analyst' ? 'Froid, précis, basé sur les chiffres.' : 'Neutre et serviable.')}
@@ -3008,6 +3045,7 @@ if (!st.finished && !st.paused) {
                 - Gardiens Valence: ${goalies.filter(g=>g.season===activeSeason).map(g => `${g.name} (${g.pct}%)`).join(', ')}
                 - Top 5 Gardiens Ligue: ${topLeagueGoalies.join(', ') || 'Non importés'}
                 ${playerSheet ? '- ' + playerSheet : ''}
+                ${encTypeTxt ? '\nRENCONTRE TYPE & BUTEURS PRESENTIS (prochain match, calcul du site — sers-t\'en si la question porte sur le prochain match, cite ces joueurs uniquement s\'ils sont listés ici) :\n' + encTypeTxt : ''}
                 
                 PROJECTION STATISTIQUE (modèle Poisson + forme + dom/ext):
                 ${forecastSummary}
