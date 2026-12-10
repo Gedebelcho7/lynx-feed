@@ -382,8 +382,60 @@
             const calTxt = calMine.length
                 ? '📅 Saison complète (calendrier officiel) : <b>' + (cv2 * 3 + cvp * 2 + cn + cdp) + ' pts en ' + calMine.length + ' matchs</b> · ' + cv2 + ' V' + (cvp ? ' dont ' + cvp + ' a.p.' : '') + (cn ? ' · ' + cn + ' nul(s)' : '') + ' · ' + cd + ' D' + (cdp ? ' dont ' + cdp + ' a.p.' : '') + ' · buts ' + cbp + '-' + cbc + ' (' + (cbp - cbc >= 0 ? '+' : '') + (cbp - cbc) + ')'
                 : '';
+            // v2.57 : classement, météo, rangs ligue, gardien, trophées — le dossier équipe complet
+            let envHtml = '';
+            try {
+                const allT33 = ldTeamsAgg(docs);
+                const rank33 = (typeof vcStandings === 'function') ? vcStandings(activeSeason) : [];
+                const i33 = rank33.findIndex(r => normalize(r.team) === key);
+                const spots33 = (getFormat(activeSeason).playoffSpots) || 8;
+                const envLines33 = [];
+                if (i33 >= 0) envLines33.push('<div class="flex items-center justify-between text-xs py-1"><span class="text-gray-500">📊 Classement (calendrier officiel)</span><span class="font-bold">' + xmlEsc((i33 + 1) + 'ᵉ sur ' + rank33.length + ' · ' + (rank33[i33].pts || 0) + ' pts') + ' <span class="' + (i33 < spots33 ? 'text-green-600' : 'text-gray-400') + '">' + (i33 < spots33 ? '· zone playoffs ✓' : '· hors zone') + '</span></span></div>');
+                try {
+                    if (typeof thAggregate === 'function' && typeof thWeatherTxt === 'function' && t.mj >= 2) {
+                        const ag33 = thAggregate(docs, key);
+                        const lg33 = (typeof thLeague === 'function') ? thLeague(docs) : null;
+                        const w33 = ag33.n >= 2 ? thWeatherTxt(ag33, lg33) : null;
+                        if (w33) envLines33.push('<div class="py-1"><span class="rounded-lg px-2 py-1 text-xs font-bold" style="background:' + w33.col + '22;color:' + w33.col + '">' + w33.emoji + ' Météo de forme : ' + xmlEsc(w33.label) + '</span></div>');
+                    }
+                } catch (e) {}
+                const att33 = t.mj ? t.bp / t.mj : null, def33 = t.mj ? t.bc / t.mj : null, disc33 = t.mj ? t.penMin / t.mj : null;
+                const attArr33 = allT33.filter(x => x.mj).map(x => x.bp / x.mj);
+                const defArr33 = allT33.filter(x => x.mj).map(x => x.bc / x.mj);
+                const discArr33 = allT33.filter(x => x.mj).map(x => x.penMin / x.mj);
+                const fPts33 = (r) => (r && r.form ? r.form.slice(0, 5) : []).reduce((s, c) => s + (c === 'V' ? 3 : c === 'Vp' ? 2 : (c === 'N' || c === 'Dp') ? 1 : 0), 0);
+                const f5Pts33 = i33 >= 0 ? fPts33(rank33[i33]) : null;
+                const fArr33 = rank33.map(fPts33);
+                const rline33 = (lab, v, arr, txt, lowerBetter) => {
+                    if (v == null || !arr || arr.length < 2) return '';
+                    const rk = lowerBetter ? (1 + arr.filter(x => x < v - 1e-9).length) : (1 + arr.filter(x => x > v + 1e-9).length);
+                    const col33 = rk <= 4 ? 'text-green-600' : (rk >= arr.length - 3 ? 'text-amber-500' : 'text-gray-400');
+                    return '<div class="flex items-center justify-between text-xs border-b border-gray-100 dark:border-gray-700/60 py-1"><span class="text-gray-500">' + lab + '</span><span class="font-bold">' + xmlEsc(txt) + ' <span class="' + col33 + '">(ᐧ' + rk + 'ᵉ/' + arr.length + ')</span></span></div>';
+                };
+                envLines33.push(rline33('⚔️ Attaque', att33, attArr33, att33 != null ? att33.toFixed(2).replace('.', ',') + ' buts/match' : '', false));
+                envLines33.push(rline33('🛡️ Défense', def33, defArr33, def33 != null ? def33.toFixed(2).replace('.', ',') + ' encaissés/match' : '', true));
+                envLines33.push(rline33('🟨 Discipline', disc33, discArr33, disc33 != null ? disc33.toFixed(1).replace('.', ',') + ' min/match' : '', true));
+                envLines33.push(rline33('📈 Forme (5 derniers)', f5Pts33, fArr33, f5Pts33 != null ? f5Pts33 + ' pts/5' : '', false));
+                const gk33 = (leagueGoalies || []).filter(q => q && String(q.season) === String(activeSeason) && normalize(q.team) === key).sort((a, b) => (Number(b.mj) || 0) - (Number(a.mj) || 0))[0];
+                if (gk33) {
+                    const pct33 = Number(gk33.pct) || 0;
+                    envLines33.push('<div class="flex items-center justify-between text-xs border-b border-gray-100 dark:border-gray-700/60 py-1"><span class="text-gray-500">🥅 Gardien n°1</span><span class="font-bold">' + xmlEsc(gk33.name || '?') + (pct33 > 0 ? ' · ' + xmlEsc(pct33.toFixed(1).replace('.', ',')) + ' % d\'arrêts' : '') + '</span></div>');
+                }
+                const leadSc33 = Object.entries(t.scorers).sort((a, b) => b[1] - a[1])[0];
+                if (leadSc33) envLines33.push('<div class="text-xs py-1 font-bold text-lynx-red">👑 Meilleur buteur (déroulés) : ' + xmlEsc(leadSc33[0]) + ' — ' + leadSc33[1] + ' but' + (leadSc33[1] > 1 ? 's' : '') + '</div>');
+                let bigW33 = 0;
+                t.pm.forEach(m => { if (m.gf - m.ga > bigW33) bigW33 = m.gf - m.ga; });
+                if (bigW33 >= 2) envLines33.push('<div class="text-xs py-1 font-bold text-amber-600 dark:text-amber-400">🏆 Plus large victoire : +' + bigW33 + ' buts</div>');
+                const calS33 = calMine.slice().sort((a, b) => new Date(b.date) - new Date(a.date));
+                if (calS33.length >= 2) {
+                    const res0 = calS33.map(x => { const me = normalize(x.homeTeam) === key; const s1 = Number(me ? x.scoreHome : x.scoreAway) || 0, s2 = Number(me ? x.scoreAway : x.scoreHome) || 0; return s1 > s2 ? 1 : (s1 < s2 ? -1 : 0); });
+                    let k33 = 1; while (k33 < res0.length && res0[k33] === res0[0]) k33++;
+                    if (k33 >= 2) envLines33.push('<div class="text-xs py-1 font-bold ' + (res0[0] > 0 ? 'text-green-600' : 'text-red-400') + '">' + (res0[0] > 0 ? '🔥 Série en cours : ' + k33 + ' victoires de suite' : (res0[0] < 0 ? '❄️ Série en cours : ' + k33 + ' défaites de suite' : '⚖️ ' + k33 + ' nuls de suite')) + '</div>');
+                }
+                envHtml = envLines33.filter(Boolean).join('');
+            } catch (eE33) {}
             const top = Object.entries(t.scorers).sort((a, b) => b[1] - a[1]).slice(0, 8)
-                .map(([n, c]) => '<span class="bg-gray-100 dark:bg-gray-700 rounded-full px-3 py-1 text-xs font-bold">🚨 ' + xmlEsc(n) + ' <span class="text-lynx-red">' + c + '</span></span>').join(' ') || '<span class="text-xs text-gray-400">Aucun buteur dans les déroulés archivés.</span>';
+                .map(([n, c]) => '<button data-name="' + xmlEsc(n) + '" class="ld-scorer-chip bg-gray-100 dark:bg-gray-700 rounded-full px-3 py-1 text-xs font-bold hover:ring-2 hover:ring-lynx-red transition" title="Ouvrir la fiche du joueur">🚨 ' + xmlEsc(n) + ' <span class="text-lynx-red">' + c + '</span></button>').join(' ') || '<span class="text-xs text-gray-400">Aucun buteur dans les déroulés archivés.</span>';
             const tot = t.bp + t.bc || 1;
             const timing = (lab, i, col) => '<div class="flex items-center gap-2 text-xs"><span class="w-12 font-bold">' + lab + '</span><div class="flex-1">' + ldBar(100 * t.t[i][0] / tot, 'bg-lynx-red') + '</div><span class="w-16 text-right font-mono">' + t.t[i][0] + ' pour / ' + t.t[i][1] + ' contre</span></div>';
             return '<div>'
@@ -392,6 +444,7 @@
                 + '<h3 class="text-xl font-black mb-1">🏒 ' + xmlEsc(t.disp) + '</h3>'
                 + '<div class="text-sm text-gray-500 dark:text-gray-400 mb-1">' + t.mj + ' déroulé(s) archivé(s) · bilan <b class="text-green-600">' + t.v + '</b> V' + (t.vap ? ' (' + t.vap + ' a.p.)' : '') + ' / <b class="text-red-500">' + t.d + '</b> D' + (t.dap ? ' (' + t.dap + ' a.p.)' : '') + ' · <b>' + t.bp + '</b> buts pour, <b>' + t.bc + '</b> contre (' + (t.bp - t.bc >= 0 ? '+' : '') + (t.bp - t.bc) + ')</div>'
                 + (calTxt ? '<div class="text-xs text-gray-500 dark:text-gray-400 mb-3">' + calTxt + '</div>' : '<div class="mb-3"></div>')
+                + (envHtml ? '<div class="bg-gray-50 dark:bg-gray-800/60 rounded-lg p-3 mb-4 space-y-1">' + envHtml + '</div>' : '')
                 + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">⏱️ Qui marque quand (buts marqués / encaissés par tiers)</div>'
                 + '<div class="space-y-1 mb-4">' + timing('1er tiers', 0) + timing('2e tiers', 1) + timing('3e tiers', 2) + (t.ot[0] + t.ot[1] ? '<div class="flex items-center gap-2 text-xs"><span class="w-12 font-bold">PROL.</span><div class="flex-1">' + ldBar(100 * t.ot[0] / tot, 'bg-amber-500') + '</div><span class="w-16 text-right font-mono">' + t.ot[0] + ' / ' + t.ot[1] + '</span></div>' : '') + '</div>'
                 + '<div class="text-[11px] font-black uppercase text-gray-400 mb-1">🧬 ADN offensif — buts par tranche de 5 minutes (déroulés archivés)</div>'
@@ -426,7 +479,7 @@
                 tM.className = 'ld-tab px-4 py-2 rounded-lg text-sm font-bold transition ' + (ldState.tab === 'matchs' ? 'bg-lynx-red text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300');
                 tE.className = 'ld-tab px-4 py-2 rounded-lg text-sm font-bold transition ' + (ldState.tab === 'equipes' ? 'bg-lynx-red text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300');
             }
-            if (ldState.tab === 'equipes' && ldState.team) { box.innerHTML = ldTeamSheet(docs, ldState.team); const b = document.getElementById('ld-back'); if (b) b.onclick = () => { ldState.team = null; ldRenderAll(); }; }
+            if (ldState.tab === 'equipes' && ldState.team) { box.innerHTML = ldTeamSheet(docs, ldState.team); const b = document.getElementById('ld-back'); if (b) b.onclick = () => { ldState.team = null; ldRenderAll(); }; box.querySelectorAll('.ld-scorer-chip').forEach(c => c.onclick = () => { try { const nm = c.dataset.name || ''; const hit = (leaguePlayers || []).find(p => p && String(p.season) === String(activeSeason) && normalize(p.name) === normalize(nm)); if (hit && typeof openPlayerModal === 'function') openPlayerModal(hit, normalize(hit.team).includes('valence')); } catch (e) {} }); }
             else if (ldState.tab === 'equipes') {
                 box.innerHTML = ldRenderTeams(docs);
                 box.querySelectorAll('.ld-team-btn').forEach(b => { b.onclick = () => { ldState.team = b.dataset.team; ldRenderAll(); }; });
