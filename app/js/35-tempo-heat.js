@@ -207,6 +207,38 @@
             };
         }
         // ============ RENDU ============
+        // v2.56 : les pénalités comme signal de pression — ce qui se passe autour des punitions (déroulés archivés)
+        function thPressCard(reps, teamKey) {
+            const res = { pp: 0, pk: 0, late: 0, lateO: 0, nPen: 0, afterGa: 0, n: 0 };
+            (reps || []).forEach(rep => {
+                if (!rep || !Array.isArray(rep.events)) return;
+                const isH = normalize(rep.homeTeam) === teamKey, isA = normalize(rep.awayTeam) === teamKey;
+                if (!isH && !isA) return;
+                res.n++;
+                const evs = (rep.events || []).filter(Boolean);
+                const pens = evs.filter(e => String(e.ty || '').toUpperCase().indexOf('SANCTION') === 0).map(e => {
+                    const dN = Number(e.dur);
+                    const dSec = (dN > 15) ? dN : ((isFinite(dN) && dN > 0 ? dN : 2) * 60); // dur ≤ 15 = minutes, sinon secondes
+                    return { t: Number(e.t) || 0, e: dSec, mine: (e.side === 'H') === isH };
+                }).filter(p => p.t < 3900);
+                res.nPen += pens.filter(p => p.mine).length;
+                res.late += pens.filter(p => p.mine && p.t >= 2400).length;
+                res.lateO += pens.filter(p => !p.mine && p.t >= 2400).length;
+                evs.forEach(ev => {
+                    if (String(ev.ty || '').toUpperCase().indexOf('BUT') !== 0) return;
+                    const csc = /\bcsc\b/i.test(String(ev.who || ''));
+                    const forUs = (((ev.side === 'H') === isH) !== csc);
+                    const t9 = Number(ev.t) || 0;
+                    const active = pens.find(p => t9 > p.t && t9 <= p.t + p.e);
+                    if (active) { if (!active.mine && forUs) res.pp++; else if (active.mine && !forUs) res.pk++; }
+                    if (!forUs) {
+                        const after = pens.find(p => p.mine && t9 > p.t + p.e && t9 <= p.t + p.e + 120);
+                        if (after) res.afterGa++;
+                    }
+                });
+            });
+            return res;
+        }
         // v2.54 : buteurs pressentis (déroulés archivés de la saison + étoiles MVP) et passés (face-à-face) —
         // fonction GLOBALE, utilisée par l'image avant-match (09), le dossier VS (15) et l'article preview (25).
         async function thScorersPack(tA, tB) {
@@ -399,6 +431,18 @@
                 thHeatMap(agg.matches, 'pen', '234,88,12', months), null,
                 'Pénalités prises par tiers : beaucoup de pénalités en 3ᵉ tiers = une équipe qui tend, ou qui est obligée de fauter en fin de match.')
                 + '<p class="text-[11px] text-gray-400 mt-2">' + pe.tot + ' pénalités · ' + pm.tot + ' minutes · 3ᵉ tiers : ' + pe.per[2] + ' pén. (' + pm.per[2] + ' min)</p>';
+            try { // v2.56 : la punition qui coûte — pression autour des pénalités
+                const pc9 = thPressCard(reps, thState.team);
+                if (pc9.n >= 2) {
+                    html += thCard('⚔️', 'La punition qui coûte — pénalités et pression',
+                        '<ul class="text-sm space-y-2">'
+                        + '<li>🔢 ' + pc9.nPen + ' pénalité' + (pc9.nPen > 1 ? 's' : '') + ' prise' + (pc9.nPen > 1 ? 's' : '') + ' sur ' + pc9.n + ' déroulés (dont ' + pc9.late + ' dans le 3ᵉ tiers' + (pc9.lateO ? ', contre ' + pc9.lateO + ' pour les adversaires' : '') + ').</li>'
+                        + '<li>⚡ ' + pc9.pp + ' but' + (pc9.pp > 1 ? 's' : '') + ' marqué' + (pc9.pp > 1 ? 's' : '') + ' en supériorité numérique (pendant une punition adverse) · ' + pc9.pk + ' encaissé' + (pc9.pk > 1 ? 's' : '') + ' en infériorité.</li>'
+                        + '<li>😴 ' + pc9.afterGa + ' but' + (pc9.afterGa > 1 ? 's' : '') + ' encaissé' + (pc9.afterGa > 1 ? 's' : '') + ' dans les 2 minutes suivant la fin d\'une de nos punitions — le retour de pénalité, moment classique de désorganisation.</li>'
+                        + '</ul>'
+                        + '<p class="text-[11px] text-gray-400 mt-3">Les pénalités racontent la pression : qui fait la faute, quand, et ce qui en découle. Avec peu de déroulés, à lire comme une indication, pas un verdict.</p>');
+                }
+            } catch (eP9) {}
             html += thCard('📖', 'Ce que ça raconte', '<ul class="text-sm space-y-2">' + st.phrases.map(p => '<li>' + p + '</li>').join('') + '</ul>'
                 + '<p class="text-[11px] text-gray-400 mt-3">Tendances = 2ᵉ moitié des matchs archivés comparée à la 1ʳᵉ. ↗ peut vouloir dire forme qui monte ; ↘ ou ↗ sur les buts subis/tirs subis en 3ᵉ peut signaler de la fatigue. Avec peu de déroulés, à lire comme une indication, pas un verdict. Ces tempes n’alimentent pas encore le modèle de prono : c’est un indicateur de lecture, pas un facteur de calcul.</p>');
             html += '</div>';
