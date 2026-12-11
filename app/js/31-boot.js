@@ -397,13 +397,13 @@ const bootApp = async () => {
                 };
                 btnNotif.onclick = notifToggle; const btnNotifMobile = document.getElementById('btn-notif-mobile'); if (btnNotifMobile) btnNotifMobile.onclick = notifToggle;
                 updNotifUi();
-                const notifPrefsDefault = { reminders: true, goals: true, goalsOpp: true, tiers: true, result: true, articles: true, actus: true, ticket: true, onlyDigest: false };
+                const notifPrefsDefault = { reminders: true, goals: true, goalsOpp: true, tiers: true, result: true, articles: true, actus: true, ticket: true, onlyDigest: false, court: false };
                 const getNotifPrefs = () => { try { return { ...notifPrefsDefault, ...JSON.parse(localStorage.getItem('lynx_notif_prefs') || '{}') }; } catch (e) { return { ...notifPrefsDefault }; } };
                 const saveNotifPrefsRemote = async () => { try { if (!pushSupported || localStorage.getItem('lynx_push') !== '1' || !db || fbLoadFailed) return; const reg = await navigator.serviceWorker.register('sw.js'); const sub = await reg.pushManager.getSubscription(); if (!sub) return; await setDoc(doc(db, `${basePath}/push-subs/${hashId(sub.endpoint)}`), { prefs: getNotifPrefs() }, { merge: true }); } catch (e) { console.warn('prefs sync', e); } };
-                const openNotifPrefs = () => { const p = getNotifPrefs(); document.getElementById('chk-pref-reminders').checked = p.reminders; document.getElementById('chk-pref-goals').checked = p.goals; document.getElementById('chk-pref-goals-opp').checked = p.goalsOpp; document.getElementById('chk-pref-tiers').checked = p.tiers; document.getElementById('chk-pref-result').checked = p.result; document.getElementById('chk-pref-articles').checked = p.articles; document.getElementById('chk-pref-actus').checked = p.actus; document.getElementById('chk-pref-ticket').checked = p.ticket; document.getElementById('chk-pref-digest').checked = !!p.onlyDigest; toggleModal('notif-prefs-modal', true); };
+                const openNotifPrefs = () => { const p = getNotifPrefs(); document.getElementById('chk-pref-reminders').checked = p.reminders; document.getElementById('chk-pref-goals').checked = p.goals; document.getElementById('chk-pref-goals-opp').checked = p.goalsOpp; document.getElementById('chk-pref-tiers').checked = p.tiers; document.getElementById('chk-pref-result').checked = p.result; document.getElementById('chk-pref-articles').checked = p.articles; document.getElementById('chk-pref-actus').checked = p.actus; document.getElementById('chk-pref-ticket').checked = p.ticket; document.getElementById('chk-pref-court').checked = !!p.court; document.getElementById('chk-pref-digest').checked = !!p.onlyDigest; toggleModal('notif-prefs-modal', true); };
                 document.querySelectorAll('#btn-notif-cfg, #btn-notif-cfg-mobile').forEach(b => { if (b) b.onclick = openNotifPrefs; });
                 const btnSaveNotifPrefs = document.getElementById('btn-save-notif-prefs');
-                if (btnSaveNotifPrefs) btnSaveNotifPrefs.onclick = async () => { localStorage.setItem('lynx_notif_prefs', JSON.stringify({ reminders: document.getElementById('chk-pref-reminders').checked, goals: document.getElementById('chk-pref-goals').checked, goalsOpp: document.getElementById('chk-pref-goals-opp').checked, tiers: document.getElementById('chk-pref-tiers').checked, result: document.getElementById('chk-pref-result').checked, articles: document.getElementById('chk-pref-articles').checked, actus: document.getElementById('chk-pref-actus').checked, ticket: document.getElementById('chk-pref-ticket').checked, onlyDigest: document.getElementById('chk-pref-digest').checked })); toggleModal('notif-prefs-modal', false); appAlert('🔔 Préférences enregistrées pour cet appareil.'); saveNotifPrefsRemote(); };
+                if (btnSaveNotifPrefs) btnSaveNotifPrefs.onclick = async () => { localStorage.setItem('lynx_notif_prefs', JSON.stringify({ reminders: document.getElementById('chk-pref-reminders').checked, goals: document.getElementById('chk-pref-goals').checked, goalsOpp: document.getElementById('chk-pref-goals-opp').checked, tiers: document.getElementById('chk-pref-tiers').checked, result: document.getElementById('chk-pref-result').checked, articles: document.getElementById('chk-pref-articles').checked, actus: document.getElementById('chk-pref-actus').checked, ticket: document.getElementById('chk-pref-ticket').checked, court: document.getElementById('chk-pref-court').checked, onlyDigest: document.getElementById('chk-pref-digest').checked })); toggleModal('notif-prefs-modal', false); appAlert('🔔 Préférences enregistrées pour cet appareil.'); saveNotifPrefsRemote(); };
                 const btnCloseNotifPrefs = document.getElementById('btn-close-notif-prefs');
                 if (btnCloseNotifPrefs) btnCloseNotifPrefs.onclick = () => toggleModal('notif-prefs-modal', false);
             }
@@ -1048,6 +1048,7 @@ const bootApp = async () => {
             let liveFfhgDone = false, liveFfhgCheckedAt = 0, liveFfhgVp = ''; try { window.liveFfhgCheckedAt = 0; } catch (e9) {} // v2.55 : miroir global (le module 08 lit l'âge du cache) // v2.22 : la liste officielle FFHG (etat = T) fait foi sur la fin d'un match jamais clôturé dans le flux ; vp = victoire_par (PRL/TAB) pour les vraies prolongations
             let liveFastUntil = 0; // v2.18 : poll rapide (5 s) jusqu'à cette échéance quand une action vient d'être détectée
             let liveLastPoll = 0, liveChecking = false; // v2.18 : anti-chevauchement de relevés + rythme adaptatif
+            let liveSlowUntil = 0, livePauseHold = 0, liveHoldMs = 0; // v2.62 : pendant une pause de tiers-temps on releve toutes les 2 min, et le panneau stats reste affiche
             const livePunchlines = [];
             const liveAnimQ = [];
             let liveAnimBusy = false, liveAnimTimer = null;
@@ -2112,7 +2113,9 @@ if (!st.finished && !st.paused) {
                     // v2.18 : bloc stats affiché pendant les pauses (entre deux tiers)
                     const imsEl = document.getElementById('live-intermission-stats');
                     if (imsEl) {
-                        if (st.paused && !st.finished && livePausePlausible(st)) {
+                        const pauseShown62 = (st.paused && !st.finished && livePausePlausible(st)) || (Date.now() < livePauseHold && !st.finished && (st.ms || 0) <= (liveHoldMs || 0) + 60000); // v2.62 : maintenu malgré les faux « jeu » du flux
+                        if (st.paused && !st.finished && livePausePlausible(st)) { livePauseHold = Date.now() + 8 * 60e3; liveHoldMs = st.ms || 0; liveSlowUntil = Date.now() + 120e3; } // v2.62 : pause confirmée → relevé toutes les 2 min suffit, pas de but possible
+                        if (pauseShown62) {
                             const s = liveStatsLines(st);
                             const perIdx = Math.min(3, Math.round(st.ms / 1200000));
                             const cel = (lbl, h, a, hi) => '<div class="py-1 rounded-lg text-center ' + (hi ? 'bg-lynx-red text-white' : 'bg-white dark:bg-gray-700') + '"><div class="text-[9px] font-bold uppercase tracking-wide opacity-70">' + lbl + '</div><div class="text-sm font-black tabular-nums">' + h + ' - ' + a + '</div></div>';
@@ -2123,7 +2126,7 @@ if (!st.finished && !st.paused) {
                             if (goals) body += '<p class="mt-2 pt-2 border-t border-gray-200 dark:border-gray-700 text-[11px] font-semibold text-gray-600 dark:text-gray-300 leading-snug">🚩 Buteurs : ' + goals + '</p>';
                             imsEl.innerHTML = hdr + body;
                             imsEl.classList.remove('hidden');
-                        } else imsEl.classList.add('hidden');
+                        } else { liveSlowUntil = 0; livePauseHold = 0; imsEl.classList.add('hidden'); } // v2.62 : retour en jeu → rythme normal, panneau masqué
                     }
                     liveTabRender(st);
                     liveMvpsRender(st);
@@ -2573,7 +2576,7 @@ if (!st.finished && !st.paused) {
                 }, 1000);;
                 // v2.18 : poll adaptatif — horloge de 5 s : au repos un relevé toutes les 20 s, mais toutes
                 // les 5 s pendant 90 s après une action (tir cadré → rebond probable) : le but suit le tir de près.
-                liveTimer = setInterval(() => { if (document.visibilityState !== 'visible') return; if (Date.now() < liveFastUntil || Date.now() - liveLastPoll >= 20000) liveCheck(); }, 5000);
+                liveTimer = setInterval(() => { if (document.visibilityState !== 'visible') return; if (Date.now() < liveFastUntil) return liveCheck(); if (Date.now() < liveSlowUntil) return; if (Date.now() - liveLastPoll >= 20000) liveCheck(); }, 5000); // v2.62 : pendant une pause de tiers-temps, relevé toutes les 2 min (rien ne peut arriver, le panneau reste affiché) ; reprise détectée en ≤ 2 min
             };
             document.getElementById('live-btn-stop').onclick = () => {
                 if (livePrev && livePrev.events && livePrev.events.length) liveSaveReport(livePrev); // on archive ce qu'on a vu même si le match n'est pas fini
