@@ -439,6 +439,48 @@ async function liveGoalieStats() {
                 const bits = [];
                 if (rank >= 0) bits.push(`<div class="text-center text-sm font-bold ${rank < 3 || rank === lynxBest ? 'text-amber-500' : 'text-gray-500'}">${rank === 0 ? '🥇 ' : rank === 1 ? '🥈 ' : rank === 2 ? '🥉 ' : ''}${rank + 1}e pointeur de la ligue${rank === lynxBest ? ' — 🦁 meilleur Lynx' : ''} (${seasonList[rank].pts} pts)</div>`);
                 if (rec && (rec.g || rec.a || rec.mvp)) bits.push(`<div class="bg-gray-50 dark:bg-gray-800 rounded-xl p-3 text-sm space-y-1"><div class="text-[10px] uppercase font-bold text-gray-400">Matchs suivis en direct</div><div>Buts <strong>${rec.g}</strong> · Assists <strong>${rec.a}</strong> — <strong>${rec.g + rec.a} pts</strong> en ${rec.games} match(s)</div><div class="text-gray-500">Forme : ${rec.f3} pt(s) sur les 3 derniers · ${rec.f5} sur les 5 derniers${rec.streak ? ` · série de <strong>${rec.streak}</strong> match(s) avec point` : ''}${rec.mvp ? ` · ⭐ joueur du match : <strong>${rec.mvp}</strong> fois` : ''}</div></div>`);
+                // v2.59 : profil de déroulé — quand il marque, contre qui, et sa discipline (uniquement les déroulés archivés, aucune invention)
+                try {
+                    if (typeof thLoad === 'function') {
+                        const repsP = await thLoad();
+                        const tKey = normalize(String(p.team || ''));
+                        const isHis = (rep, side) => {
+                            const h = normalize(rep.homeTeam || ''), a = normalize(rep.awayTeam || '');
+                            return side === 'H' ? (tKey ? h === tKey : /valence/i.test(h)) : (tKey ? a === tKey : /valence/i.test(a));
+                        };
+                        const prof = { g: 0, gT: [0, 0, 0, 0], bk: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], opp: {}, penN: 0, penMin: 0 };
+                        (repsP || []).forEach(rep => {
+                            if (!rep || !Array.isArray(rep.events)) return;
+                            (rep.events || []).forEach(ev => {
+                                if (!ev) return;
+                                const tyS = String(ev.ty || '').toUpperCase();
+                                if (tyS.indexOf('BUT') === 0) {
+                                    const csc = /\bcsc\b/i.test(String(ev.who || ''));
+                                    const effSide = csc ? (ev.side === 'H' ? 'A' : 'H') : ev.side; // but contre son camp : crédit inversé
+                                    const nm = String(ev.who || '').replace(/\s*\(.*\)\s*/, '').trim();
+                                    if (normalize(nm) !== key || !isHis(rep, effSide)) return;
+                                    prof.g++;
+                                    const t = Number(ev.t) || 0;
+                                    prof.gT[t >= 3600 ? 3 : t >= 2400 ? 2 : t >= 1200 ? 1 : 0]++;
+                                    prof.bk[Math.min(11, Math.floor(t / 300))]++;
+                                    const opp = effSide === 'H' ? String(rep.awayTeam || '') : String(rep.homeTeam || '');
+                                    if (opp) prof.opp[opp] = (prof.opp[opp] || 0) + 1;
+                                } else if (tyS.indexOf('SANCTION') === 0) {
+                                    const nm = String(ev.who || '').replace(/\s*\(.*\)\s*/, '').trim();
+                                    if (normalize(nm) !== key || !isHis(rep, ev.side)) return;
+                                    const d = Number(ev.dur); const dMin = (isFinite(d) && d > 0) ? (d <= 15 ? d : Math.round(d / 60)) : 2;
+                                    prof.penN++; prof.penMin += dMin;
+                                }
+                            });
+                        });
+                        if (prof.g || prof.penN) {
+                            const mxB = Math.max(1, ...prof.bk);
+                            const bkBars = prof.bk.map((v, i) => `<div class="flex-1 flex flex-col items-center justify-end gap-0.5"><div class="w-full bg-red-500 rounded-t" style="height:${v ? Math.max(3, Math.round(v / mxB * 34)) : 1}px;opacity:${v ? 1 : 0.15}"></div><div class="text-[8px] text-gray-400">${i * 5}</div></div>`).join('');
+                            const oppTop = Object.entries(prof.opp).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => `${xmlEsc(x[0])} (${x[1]})`).join(' · ');
+                            bits.push(`<div class="bg-gray-50 dark:bg-gray-800 rounded-xl p-3 text-sm space-y-2"><div class="text-[10px] uppercase font-bold text-gray-400">🎬 Profil de déroulé — quand et comment il marque</div>${prof.g ? `<div>Buts par tiers : <strong>T1 ${prof.gT[0]}</strong> · <strong>T2 ${prof.gT[1]}</strong> · <strong>T3 ${prof.gT[2]}</strong>${prof.gT[3] ? ` · <strong>prol. ${prof.gT[3]}</strong>` : ''}</div><div class="flex items-end gap-1 h-12">${bkBars}</div><div class="text-[9px] text-gray-400">buts par tranche de 5 minutes (0 = début de match, déroulés archivés)</div>${oppTop ? `<div class="text-gray-500">Ses victimes : ${oppTop}</div>` : ''}` : ''}${prof.penN ? `<div class="text-gray-500">Discipline : <strong>${prof.penN}</strong> pénalités · <strong>${(Math.round(prof.penMin * 10) / 10).toString().replace('.', ',')}</strong> min de punition</div>` : ''}</div>`);
+                        }
+                    }
+                } catch (e2p) { console.warn('profil déroulé', e2p); }
                 const seasonsOf = (amLynx ? roster : []).filter(x => normalize(x.name) === key && x.season).sort((a, b) => String(b.season).localeCompare(String(a.season)));
                 if (seasonsOf.length) {
                     const teamGames = (sn) => allMatches.filter(m => m.season === sn && /valence/i.test(`${m.homeTeam || ''}${m.awayTeam || ''}`) && isMatchFinished(m)).length;
