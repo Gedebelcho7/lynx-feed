@@ -44,7 +44,28 @@ function renderMatchCard(m, id, isDone, rankingCtx=[]) {
             extraHtml = `<div class="w-full mt-3 px-4"><div class="flex justify-between text-[10px] font-bold uppercase text-gray-500 mb-1"><span>Forme (5 derniers)</span></div><div class="flex justify-between items-center text-[11px] font-bold mb-2"><span class="flex items-center gap-1"><img src="${getLogo(m.homeTeam)}" class="w-4 h-4 object-contain" onerror="${logoFallback(m.homeTeam)}">${dotsOf(hTeam.form)}</span><span class="flex items-center gap-1">${dotsOf(aTeam.form)}<img src="${getLogo(m.awayTeam)}" class="w-4 h-4 object-contain" onerror="${logoFallback(m.awayTeam)}"></span></div><div class="flex justify-between text-[10px] font-bold uppercase text-gray-500 mb-1"><span>Force (Pts)</span></div><div class="flex h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden"><div class="bg-lynx-red h-full" style="width: ${hPct}%"></div><div class="bg-blue-500 h-full" style="width: ${100-hPct}%"></div></div><div class="flex justify-between text-[10px] font-bold mt-1"><span>${hPts} pts</span><span>${aPts} pts</span></div></div>`; 
         } 
     } 
-    el.innerHTML = `<div class="text-center w-full"><div class="text-xs text-gray-400 mb-2 font-bold">${date}${isDerby ? ' <span class="ml-1 text-[10px] font-black uppercase bg-lynx-red text-white rounded-full px-2 py-0.5 align-middle">🏒 Derby</span>' : ''}</div><div class="flex justify-center items-center gap-4 mb-2"><img src="${getLogo(m.homeTeam)}" class="w-10 h-10 object-contain" onerror="${logoFallback(m.homeTeam)}"><div class="text-2xl font-black ${col}">${displayScore}</div><img src="${getLogo(m.awayTeam)}" class="w-10 h-10 object-contain" onerror="${logoFallback(m.awayTeam)}"></div>${!isDone ? `<button class="open-h2h btn-secondary text-[10px] py-1 px-2 rounded" data-home="${m.homeTeam}" data-away="${m.awayTeam}">Face-à-Face</button>` : ''}${extraHtml}${(!isDone && id === 'upcoming-match-content' && oddsNextHtmlForCard) ? oddsNextHtmlForCard : ''}${(!isDone && id === 'upcoming-match-content' && scorerPickCache) ? `<div class="mt-2 text-[11px] font-bold text-gray-500 dark:text-gray-300">🎯 Buteur pressenti : <span class="text-lynx-red font-black">${xmlEsc(scorerPickCache.name)}</span></div>` : ''}${(!isDone && id === 'upcoming-match-content') ? absencesForCard(m) : ''}</div>`; 
+    // v2.60 : prono sur la carte du prochain match — vainqueur + score le plus probable, même source que le dossier avant-match (prono gelé du calendrier, repli modèle maison)
+    let pronoCardHtml = '';
+    if (!isDone && id === 'upcoming-match-content') {
+        try {
+            const playedC = (allMatches || []).filter(x => x && x.season === activeSeason && isMatchFinished(x));
+            let expS = null, expDr = false, expWn = null;
+            const gkF = (typeof seasonHasPoules === 'function' && seasonHasPoules(activeSeason)) ? (m.poule || 'B').toUpperCase() : '';
+            const fcF = getForecast(activeSeason);
+            const grpF = fcF && fcF.groups ? fcF.groups[gkF] : null;
+            const pF = grpF && grpF.preds ? grpF.preds.find(x => x.match && (x.match.id === m.id || (x.match.date === m.date && normalize(x.match.homeTeam) === normalize(m.homeTeam) && normalize(x.match.awayTeam) === normalize(m.awayTeam)))) : null;
+            if (pF && pF.expScore) { expS = pF.expScore; expDr = !!pF.expDraw; expWn = pF.expWinner || null; }
+            else if (playedC.length >= 3 && typeof predictMatch === 'function') { const pmC = predictMatch(buildPoolModel(playedC), m.homeTeam, m.awayTeam, new Date(m.date).getTime()); expS = pmC.expScore; expDr = !!pmC.expDraw; expWn = pmC.expWinner; }
+            if (expS) {
+                const tieC = !!(expDr && expS[0] === expS[1]);
+                const wnC = tieC ? (expWn === 'A' ? m.awayTeam : m.homeTeam) : (expS[0] > expS[1] ? m.homeTeam : m.awayTeam);
+                const scC = tieC ? (expWn === 'A' ? [expS[0], expS[1] + 1] : [expS[0] + 1, expS[1]]) : expS;
+                const colC = normalize(wnC).includes('valence') ? 'text-lynx-red' : 'text-gray-500 dark:text-gray-300';
+                pronoCardHtml = `<div class="mt-2 text-[11px] font-bold text-gray-500 dark:text-gray-300">🔮 Prono : <span class="${colC} font-black">${xmlEsc(wnC)} ${scC[0]} – ${scC[1]}</span>${expDr ? ' <span class="text-gray-400">a.p.</span>' : ''}</div>`;
+            }
+        } catch (eC60) { console.warn('prono carte', eC60); }
+    }
+    el.innerHTML = `<div class="text-center w-full"><div class="text-xs text-gray-400 mb-2 font-bold">${date}${isDerby ? ' <span class="ml-1 text-[10px] font-black uppercase bg-lynx-red text-white rounded-full px-2 py-0.5 align-middle">🏒 Derby</span>' : ''}</div><div class="flex justify-center items-center gap-4 mb-2"><img src="${getLogo(m.homeTeam)}" class="w-10 h-10 object-contain" onerror="${logoFallback(m.homeTeam)}"><div class="text-2xl font-black ${col}">${displayScore}</div><img src="${getLogo(m.awayTeam)}" class="w-10 h-10 object-contain" onerror="${logoFallback(m.awayTeam)}"></div>${!isDone ? `<button class="open-h2h btn-secondary text-[10px] py-1 px-2 rounded" data-home="${m.homeTeam}" data-away="${m.awayTeam}">Face-à-Face</button>` : ''}${extraHtml}${!isDone && id === 'upcoming-match-content' && oddsNextHtmlForCard ? oddsNextHtmlForCard : ''}${!isDone && id === 'upcoming-match-content' && pronoCardHtml ? pronoCardHtml : ''}${(!isDone && id === 'upcoming-match-content' && scorerPickCache) ? `<div class="mt-2 text-[11px] font-bold text-gray-500 dark:text-gray-300">🎯 Buteur pressenti : <span class="text-lynx-red font-black">${xmlEsc(scorerPickCache.name)}</span></div>` : ''}${(!isDone && id === 'upcoming-match-content') ? absencesForCard(m) : ''}</div>`; 
 }
 
 function _normalizeDateStr(v) {
