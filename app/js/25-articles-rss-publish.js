@@ -636,7 +636,14 @@ ${items.map(n => `<item>
         function buildStaticNewsHtml() {
             const items = [...newsList].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 30);
             if (!items.length) return null;
-            const cards = items.map(n => `<article class="card" id="lynx-${n.id || hashId(n.title)}"><div class="date">${new Date(n.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div><h2>${xmlEsc(n.title)}</h2><div class="content">${xmlEsc(String(n.content || '').replace(/[#*>]/g, '')).slice(0, 600)}</div></article>`).join('\n');
+            // v2.61 : mise en page presse — une lettre rouge en tête d'article, titre serif fort, date en ourlet,
+            // paragraphes aérés (interlignes 1,75), texte intégral (plus de coupure à 600 signes)
+            const parasOf = (txt) => String(txt || '').replace(/[#*>]/g, '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+            const cards = items.map(n => {
+                const ps = parasOf(n.content);
+                const body = ps.map((p, i) => `<p${i === 0 ? ' class="lead"' : ''}>${xmlEsc(p)}</p>`).join('');
+                return `<article class="article" id="lynx-${n.id || hashId(n.title)}"><div class="dateline">${new Date(n.date).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div><h2>${xmlEsc(n.title)}</h2><div class="content">${body}</div></article>`;
+            }).join('\n');
             return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -644,18 +651,25 @@ ${items.map(n => `<item>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Les Lynx de Valence — Actus</title>
 <style>
-body { font-family: system-ui, sans-serif; background: #111827; color: #f3f4f6; max-width: 760px; margin: 0 auto; padding: 24px 16px; }
-h1 { color: #d90429; border-bottom: 4px solid #d90429; padding-bottom: 8px; }
-.date { color: #9ca3af; font-size: 12px; font-weight: bold; margin-bottom: 4px; }
-.card { background: #1f2937; border-left: 4px solid #d90429; border-radius: 10px; padding: 14px 18px; margin-bottom: 14px; }
-.card h2 { margin: 0 0 8px 0; font-size: 18px; }
-.content { color: #d1d5db; font-size: 14px; line-height: 1.5; white-space: pre-wrap; }
+body { font-family: system-ui, sans-serif; background: #111827; color: #e5e7eb; max-width: 680px; margin: 0 auto; padding: 32px 16px; }
+.masthead { border-bottom: 3px solid #d90429; padding-bottom: 10px; margin-bottom: 20px; display: flex; align-items: baseline; justify-content: space-between; }
+.masthead h1 { color: #d90429; font-size: 22px; letter-spacing: .5px; margin: 0; text-transform: uppercase; }
+.masthead span { color: #6b7280; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+.article { padding: 22px 0; border-bottom: 1px solid #374151; }
+.article:last-of-type { border-bottom: 0; }
+.dateline { color: #9ca3af; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 6px; }
+.article h2 { font-family: Georgia, 'Times New Roman', serif; font-size: 26px; line-height: 1.2; margin: 0 0 12px 0; color: #f9fafb; }
+.content { font-family: Georgia, 'Times New Roman', serif; font-size: 16px; line-height: 1.75; color: #d1d5db; }
+.content p { margin: 0 0 14px 0; }
+.content p.lead { font-size: 18px; color: #f3f4f6; }
+.content p.lead::first-letter { font-size: 2.6em; float: left; line-height: .9; padding: 2px 8px 0 0; color: #d90429; font-weight: bold; }
+.foot { color: #6b7280; font-size: 11px; margin-top: 26px; }
 </style>
 </head>
 <body>
-<h1>🏒 Les Lynx de Valence — Actus</h1>
+<div class="masthead"><h1>🏒 Les Lynx de Valence</h1><span>Actus</span></div>
 ${cards}
-<p style="color:#6b7280;font-size:11px;margin-top:24px;">Les Lynx de Valence — flux généré par l'app v${APP_VERSION}</p>
+<p class="foot">Les Lynx de Valence — flux généré par l'app v${APP_VERSION}</p>
 </body>
 </html>`;
         }
