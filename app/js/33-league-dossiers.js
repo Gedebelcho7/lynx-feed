@@ -128,8 +128,8 @@
             return [bh, ba];
         }
 
-        function ldScorer(ev) { // « PRENOM Nom (assist. X, Y) » → « PRENOM Nom »
-            return String(ev.who || '').split(' (assist')[0].split(' — ')[0].trim();
+        function ldScorer(ev) { // « N°15 PRENOM Nom (assist. X, Y) » → « PRENOM Nom » (v2.60 : numéro de maillot retiré, sinon la fiche joueur ne s'ouvre pas)
+            return String(ev.who || '').replace(/^N°\s*\d+\s*/i, '').split(' (assist')[0].split(' — ')[0].trim();
         }
 
         // ===== v2.38 : édition & suppression Admin, directement sur les cartes =====
@@ -479,7 +479,7 @@
                 tM.className = 'ld-tab px-4 py-2 rounded-lg text-sm font-bold transition ' + (ldState.tab === 'matchs' ? 'bg-lynx-red text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300');
                 tE.className = 'ld-tab px-4 py-2 rounded-lg text-sm font-bold transition ' + (ldState.tab === 'equipes' ? 'bg-lynx-red text-white' : 'bg-white dark:bg-gray-700 text-gray-600 dark:text-gray-300');
             }
-            if (ldState.tab === 'equipes' && ldState.team) { box.innerHTML = ldTeamSheet(docs, ldState.team); const b = document.getElementById('ld-back'); if (b) b.onclick = () => { ldState.team = null; ldRenderAll(); }; box.querySelectorAll('.ld-scorer-chip').forEach(c => c.onclick = () => { try { const nm = c.dataset.name || ''; const hit = (leaguePlayers || []).find(p => p && String(p.season) === String(activeSeason) && normalize(p.name) === normalize(nm)); if (hit && typeof openPlayerModal === 'function') openPlayerModal(hit, normalize(hit.team).includes('valence')); } catch (e) {} }); }
+            if (ldState.tab === 'equipes' && ldState.team) { box.innerHTML = ldTeamSheet(docs, ldState.team); const b = document.getElementById('ld-back'); if (b) b.onclick = () => { ldState.team = null; ldRenderAll(); }; box.querySelectorAll('.ld-scorer-chip').forEach(c => c.onclick = () => { try { const nm = c.dataset.name || ''; const nk = normalize(nm); const hit = (leaguePlayers || []).find(p => p && String(p.season) === String(activeSeason) && (normalize(p.name) === nk || nk.includes(normalize(p.name)) || normalize(p.name).includes(nk))); if (hit && typeof openPlayerModal === 'function') openPlayerModal(hit, normalize(hit.team).includes('valence')); } catch (e) {} }); }
             else if (ldState.tab === 'equipes') {
                 box.innerHTML = ldRenderTeams(docs);
                 box.querySelectorAll('.ld-team-btn').forEach(b => { b.onclick = () => { ldState.team = b.dataset.team; ldRenderAll(); }; });
