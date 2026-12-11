@@ -24,6 +24,13 @@ const DEFAULT_MATCH_HOUR = 20; // heure de coup d'envoi présumée pour les matc
 const MAX_EXT_ITEMS = 10;  // actus externes max dans le flux public
 const MAX_FEED_ITEMS = 50; // items max dans le flux public
 
+// v2.63 : compat web-push v3 (export par défaut) et v4 (module ESM, exports nommés) — la v4 sortie
+// récemment rendait webpush undefined et CHAQUE envoi plantait (« setVapidDetails » of undefined).
+async function getWebPush() {
+  const m = await import("web-push");
+  return m.default || m.webpush || m;
+}
+
 const API = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/${BASE_PATH}`;
 
 // Même algorithme de hash que le site (pour des ids de documents identiques)
@@ -1124,7 +1131,7 @@ async function goalAlerts(settings, subs, matches) {
       body: `Score final : ${homeName} ${hs} - ${as} ${awayName}${mvpTxt}`, tag: `liveend_${mid}`, kind: "result" });
   }
   if (pushes.length) {
-    const webpush = (await import("web-push")).default;
+    const webpush = await getWebPush();
     webpush.setVapidDetails("mailto:contact@lynx-valence.fr", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
     for (const p of pushes) {
       let ok = 0;
@@ -1163,7 +1170,7 @@ async function articlePush(news, subs) {
   const sorted = news.filter(n => n.title && n.date).sort((a, b) => new Date(a.date) - new Date(b.date));
   const fresh = sorted.filter(n => { const t = new Date(n.date).getTime(); return t > lastDate && now - t < 7 * 24 * 3600e3; });
   if (!fresh.length) return;
-  const webpush = (await import("web-push")).default;
+  const webpush = await getWebPush();
   webpush.setVapidDetails("mailto:contact@lynx-valence.fr", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
   const send = async (title, body, url, tag) => {
     let ok = 0;
@@ -1196,7 +1203,7 @@ async function articlePush(news, subs) {
 async function actusPush(newItems, subs) {
   const targets = subs.filter(s => (!s.prefs || s.prefs.actus !== false) && !(s.prefs && s.prefs.onlyDigest));
   if (!targets.length || !VAPID_PRIVATE_KEY || !Array.isArray(newItems) || !newItems.length) return;
-  const webpush = (await import("web-push")).default;
+  const webpush = await getWebPush();
   webpush.setVapidDetails("mailto:contact@lynx-valence.fr", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
   for (const it of newItems.slice(0, 2)) {
     let ok = 0;
@@ -1250,7 +1257,7 @@ async function ticketCheck(subs) {
     const evTs2 = ticketEventDate(it.label);
     if (evTs2 && evTs2 > Date.now() - 12 * 3600e3 && subs.length && VAPID_PRIVATE_KEY) {
       try {
-        const webpush = (await import("web-push")).default;
+        const webpush = await getWebPush();
         webpush.setVapidDetails("mailto:contact@lynx-valence.fr", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
         let ok = 0;
         for (const s of subs) {
@@ -1295,7 +1302,7 @@ async function weeklyDigest(matches, rankings, subs, activeSeason) {
   const nx = upcoming[0];
   if (nx) lines.push("🔜 Prochain match : " + nx.homeTeam + " - " + nx.awayTeam + ", " + jourFr(nx.date));
   if (!lines.length) return;
-  const webpush = (await import("web-push")).default;
+  const webpush = await getWebPush();
   webpush.setVapidDetails("mailto:contact@lynx-valence.fr", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
   let ok = 0;
   for (const s of targets) {
@@ -1326,7 +1333,7 @@ async function main() {
       let ok = 0, lastErr = pushKeyProblem;
       if (subs.length && VAPID_PRIVATE_KEY) {
         try {
-          const webpush = (await import("web-push")).default;
+          const webpush = await getWebPush();
           webpush.setVapidDetails("mailto:contact@lynx-valence.fr", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
           for (const s of subs) {
             try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ title: "🏒 Lynx de Valence — test", body: "Si tu lis ça, les notifications marchent ! 🎉", url: SITE_URL, tag: "diag-test" })); ok++; }
@@ -1365,7 +1372,7 @@ async function main() {
   console.log(`Rappels à envoyer : ${toSend.length} — Abonnés push : ${subs.length}`);
   const reminderSubs = subs.filter(s => (!s.prefs || s.prefs.reminders !== false) && !(s.prefs && s.prefs.onlyDigest));
   if (toSend.length && reminderSubs.length && VAPID_PRIVATE_KEY) {
-    const webpush = (await import("web-push")).default;
+    const webpush = await getWebPush();
     webpush.setVapidDetails("mailto:contact@lynx-valence.fr", VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
     for (const t of toSend) {
       if (await docExists("reminders", t.tag)) { console.log(`Déjà envoyé : ${t.tag}`); continue; }
