@@ -1133,9 +1133,11 @@ async function goalAlerts(settings, subs, matches) {
         // v2.22 : mode « résumé hebdo seulement » — aucun push direct pour ces appareils
         if (s.prefs && s.prefs.onlyDigest) continue;
         if (p.kind === "goal-opp" && s.prefs && s.prefs.goalsOpp === false) continue;
+        // v2.62 : notifs courtes — score seul, sans le nom du buteur (préférence par appareil)
+        const pBody = (s.prefs && s.prefs.court && String(p.kind).indexOf("goal") === 0) ? String(p.body).split(" — ")[0] : p.body;
         if (p.kind === "tier" && s.prefs && s.prefs.tiers === false) continue;
         if (p.kind === "result" && s.prefs && s.prefs.result === false) continue;
-        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ title: p.title, body: p.body, url: SITE_URL, tag: p.tag })); ok++; }
+        try { await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ title: p.title, body: pBody, url: SITE_URL, tag: p.tag })); ok++; }
         catch (e) { if (e.statusCode === 404 || e.statusCode === 410) { await delSub(s.id).catch(() => {}); } }
       }
       console.log(`Alerte live (${p.tag}) envoyée à ${ok} abonné(s).`);
