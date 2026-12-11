@@ -524,6 +524,30 @@
                     const gap = (iH >= 0 && iA >= 0) ? Math.abs((rank[iH].pts || 0) - (rank[iA].pts || 0)) : null;
                     vcTxt(ctx, '⚔️ ' + posOf(hN) + ' reçoit ' + posOf(aN) + (gap != null ? ' · écart de ' + gap + ' pt' + (gap > 1 ? 's' : '') : ''), VC_W / 2, y, 15, '#E5E7EB', 800, 'center', VC_W - 140);
                     y += 42;
+                    // ---- BANDEAU PRONO (v2.58) : l'info n°1 — vainqueur en couleur + score, visibles immédiatement ----
+                    {
+                        const tie58 = !!(expS && expDr && expS[0] === expS[1]);
+                        const ds58 = tie58 ? (expWn === 'A' ? [expS[0], expS[1] + 1] : [expS[0] + 1, expS[1]]) : (expS || null);
+                        const wn58 = ds58 ? (tie58 ? (expWn === 'A' ? aN : hN) : (ds58[0] > ds58[1] ? hN : aN)) : null;
+                        vcPanel(ctx, y - 8, 92);
+                        if (ds58 && wn58) {
+                            const seg58 = [
+                                { t: 'PRONO :  ', c: '#9CA3AF' },
+                                { t: String(wn58).toUpperCase(), c: (wn58 === hN) ? '#60A5FA' : '#F87171' },
+                                { t: '   ' + ds58[0] + ' – ' + ds58[1] + (expDr ? '  a.p.' : ''), c: '#F9FAFB' }
+                            ];
+                            const f58 = '900 32px Inter, sans-serif';
+                            ctx.font = f58; ctx.textAlign = 'left';
+                            const tw58 = seg58.reduce((s, g) => s + ctx.measureText(g.t).width, 0);
+                            let px58 = (VC_W - tw58) / 2;
+                            seg58.forEach(g => { ctx.font = f58; ctx.fillStyle = g.c; ctx.fillText(g.t, px58, y + 42); px58 += ctx.measureText(g.t).width; });
+                            vcTxt(ctx, 'Score le plus probable du modèle' + (rel != null ? ' · fiabilité ' + rel + ' %' : '') + (p ? ' · buts attendus ' + fmt1((p.lamH || 0) + (p.lamA || 0)) : ''), VC_W / 2, y + 72, 12, '#9CA3AF', 600, 'center', VC_W - 160);
+                        } else {
+                            vcTxt(ctx, 'PRONO : pas de vainqueur désigné — buts attendus ' + (p ? Math.round(p.lamH || 0) + ' – ' + Math.round(p.lamA || 0) : '—'), VC_W / 2, y + 44, 24, '#E5E7EB', 900, 'center', VC_W - 120);
+                            vcTxt(ctx, 'Score le plus probable du modèle', VC_W / 2, y + 70, 12, '#9CA3AF', 600, 'center', VC_W - 160);
+                        }
+                        y += 100;
+                    }
                     // ---- L'ESSENTIEL (v2.51) : analyse rapide de TOUTES les données + verdict en une ligne ----
                     {
                         const ess = [];
@@ -585,12 +609,24 @@
                         const tot9 = advH + advA + ties9;
                         ess.push('🏆 CONCLUSION : sur ' + tot9 + ' faces comparées, ' + hN + ' en remporte ' + advH + ', ' + aN + ' en remporte ' + advA + (ties9 ? ', ' + ties9 + ' équilibrée' + (ties9 > 1 ? 's' : '') : '') + ' — l’avantage global penche pour ' + (advH > advA + 1 ? hN : (advA > advH + 1 ? aN : 'aucune des deux : match très ouvert')) + '.');
                         y = vcSection(ctx, y, '📌', 'L’ESSENTIEL — L’ANALYSE COMPLÈTE DU MATCH, EN SIMPLE');
-                        vcPanel(ctx, y - 10, ess.length * 30 + 26);
-                        ess.forEach((s9, i9) => {
-                            const last9 = i9 === ess.length - 1;
-                            vcTxt(ctx, s9, 90, y + 18 + i9 * 30, last9 ? 15 : 14, last9 ? '#FBBF24' : '#E5E7EB', last9 ? 900 : 600, 'left', VC_W - 180);
+                        // v2.58 : retour à la ligne propre — plus aucune phrase coupée par « … »
+                        const wrapTxt58 = (s9, sz9, w9, mw9) => {
+                            ctx.font = w9 + ' ' + sz9 + 'px Inter, sans-serif';
+                            const out9 = [];
+                            let cur9 = '';
+                            String(s9).split(' ').forEach(wd9 => { const tst9 = cur9 ? cur9 + ' ' + wd9 : wd9; if (cur9 && ctx.measureText(tst9).width > mw9) { out9.push(cur9); cur9 = wd9; } else cur9 = tst9; });
+                            if (cur9) out9.push(cur9);
+                            return out9.length ? out9 : [String(s9)];
+                        };
+                        const rows58 = ess.map((s9, i9) => ({ last9: i9 === ess.length - 1, lines9: wrapTxt58(s9, i9 === ess.length - 1 ? 15 : 14, i9 === ess.length - 1 ? 900 : 600, VC_W - 210) }));
+                        const panelH58 = rows58.reduce((a, r) => a + r.lines9.length * 20 + 12, 16);
+                        vcPanel(ctx, y - 10, panelH58);
+                        let ey58 = y + 20;
+                        rows58.forEach(r => {
+                            r.lines9.forEach((ln, li) => { vcTxt(ctx, ln, li === 0 ? 90 : 112, ey58, r.last9 ? 15 : 14, r.last9 ? '#FBBF24' : '#E5E7EB', r.last9 ? 900 : 600, 'left', VC_W - 220); ey58 += 20; });
+                            ey58 += 12;
                         });
-                        y += ess.length * 30 + 32;
+                        y += panelH58 + 8;
                     }
                     // ---- VERDICT ----
                     y = vcSection(ctx, y, '🔮', 'LE VERDICT DU MODÈLE (Poisson : attaque, défense, forme, dom/ext)');
