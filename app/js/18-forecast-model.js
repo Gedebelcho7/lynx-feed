@@ -579,17 +579,16 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                 sec.className = 'mt-6';
                 sec.innerHTML = `<div class="bg-white/70 dark:bg-dark-card/70 p-4 md:p-6 rounded-xl shadow-xl border-t-4 border-purple-500">
                     <h3 class="text-xl font-bold mb-2 flex items-center"><i class="fa-solid fa-scale-balanced mr-2 text-purple-500"></i> ⚔️ Duel des modèles — qui pronostique le mieux ?</h3>
-                    <p class="text-xs text-gray-500 mb-4">Évalués sur les mêmes matchs finis de la saison, même barème : le moteur Poisson du site (rejoué rétroactivement), l’IA interne (analyses attribuées automatiquement, approximatif) et tes pronos « Plan de Match » saisis à la main (ignorés si absents). Aucun de ces scores ne modifie le modèle du site.</p>
+                    <p class="text-xs text-gray-500 mb-4">Évalués sur les mêmes matchs finis de la saison, même barème : le moteur Poisson du site (rejoué rétroactivement), l’IA interne (analyses attribuées automatiquement, approximatif) et tes pronos « Plan de Match » saisis à la main en % de chance de victoire (ignorés si absents). Aucun de ces scores ne modifie le modèle du site.</p>
                     <div id="duel-models-content" class="text-sm">Chargement…</div>
                 </div>`;
                 host.parentNode.insertBefore(sec, host.nextSibling);
                 const sel = sec.querySelector('#duel-pick-match');
                 if (sel) sel.addEventListener('change', () => {
                     const p = (duelPickMap || {})[sel.value];
-                    const h = document.getElementById('duel-pick-h'), a = document.getElementById('duel-pick-a'), at = document.getElementById('duel-pick-at');
-                    if (h) h.value = p && isValidScore(p.hs) ? p.hs : '';
-                    if (a) a.value = p && isValidScore(p.as) ? p.as : '';
-                    if (at) at.checked = !!(p && p.at);
+                    const pc = document.getElementById('duel-pick-pct'), sd = document.getElementById('duel-pick-side');
+                    if (pc) pc.value = p && p.pct != null ? p.pct : '';
+                    if (sd) sd.value = p && p.side ? p.side : 'H';
                 });
                 const sb = sec.querySelector('#duel-pick-save');
                 if (sb) sb.addEventListener('click', duelSavePick);
@@ -631,17 +630,18 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
             return out;
         }
 
-        async function duelSavePick() {
+        async function duelSavePick() { // v2.69 : Plan de Match = % de chance de victoire (pour domicile ou extérieur)
             try {
                 if (adminPassHash && !adminUnlocked()) return;
                 const sel = document.getElementById('duel-pick-match');
-                const hEl = document.getElementById('duel-pick-h'), aEl = document.getElementById('duel-pick-a'), atEl = document.getElementById('duel-pick-at');
-                if (!sel || !sel.value || !hEl || !aEl) return;
-                const hs = parseInt(hEl.value, 10), as = parseInt(aEl.value, 10);
-                if (!isValidScore(hs) || !isValidScore(as) || hs < 0 || as < 0 || hs > 30 || as > 30) { alert('Saisis un score valide pour les deux équipes.'); return; }
+                const pcEl = document.getElementById('duel-pick-pct'), sdEl = document.getElementById('duel-pick-side');
+                if (!sel || !sel.value || !pcEl) return;
+                const pct = parseInt(pcEl.value, 10);
+                if (isNaN(pct) || pct < 0 || pct > 100) { alert('Saisis un pourcentage de victoire entre 0 et 100.'); return; }
+                const side = sdEl && sdEl.value === 'A' ? 'A' : 'H';
                 const m = allMatches.find(x => duelKey(x) === sel.value);
                 if (!m) return;
-                const payload = { matchKey: duelKey(m), matchId: m.id || '', date: m.date, homeTeam: m.homeTeam, awayTeam: m.awayTeam, hs, as, at: !!(atEl && atEl.checked), updated: new Date().toISOString() };
+                const payload = { matchKey: duelKey(m), matchId: m.id || '', date: m.date, homeTeam: m.homeTeam, awayTeam: m.awayTeam, pct, side, updated: new Date().toISOString() };
                 await setDoc(doc(db, `${basePath}/manual-picks/` + duelDocId(payload.matchKey)), payload);
                 duelPicks = (duelPicks || []).filter(p => p.matchKey !== payload.matchKey);
                 duelPicks.push(payload);
@@ -652,7 +652,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
 
         function duelParseCsvLine(l) { return l.split(';').map(s => s.trim().replace(/^"|"$/g, '')); } // v2.68
 
-        async function duelImportCsv(file) { // v2.68 : pronos Plan de Match en série — ajoute les absents, remplace les existants
+        async function duelImportCsv(file) { // v2.69 : pronos Plan de Match en série (% de victoire) — ajoute les absents, remplace les existants
             try {
                 if (adminPassHash && !adminUnlocked()) return;
                 const txt = String(await file.text()).replace(/^\uFEFF/, '');
@@ -662,18 +662,19 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                 let added = 0, replaced = 0; const skip = [];
                 if (!duelPicks) duelPicks = [];
                 for (const r of rows) {
-                    if (r.length < 5) { skip.push(r.join(';') + ' (ligne incomplète : 6 colonnes attendues)'); continue; }
+                    if (r.length < 4) { skip.push(r.join(';') + ' (ligne incomplète : 5 colonnes attendues)'); continue; }
                     const d = r[0], h = r[1], a = r[2];
-                    const hs = parseInt(r[3], 10), as = parseInt(r[4], 10);
-                    const ap = r[5] || '';
-                    if (!h || !a || !isValidScore(hs) || !isValidScore(as) || hs < 0 || as < 0 || hs > 30 || as > 30) { skip.push(r.join(';') + ' (scores invalides)'); continue; }
+                    const pct = parseInt(r[3], 10);
+                    const rawSide = (r[4] || '').toLowerCase();
+                    const side = /^(e|a|ext|exterieur|extérieur|2)$/.test(rawSide) ? 'A' : 'H'; // vide, D ou H = domicile
+                    if (!h || !a || isNaN(pct) || pct < 0 || pct > 100) { skip.push(r.join(';') + ' (% invalide : nombre de 0 à 100 attendu)'); continue; }
                     const cand = allMatches.filter(m => m.season === activeSeason && normalize(m.homeTeam) === normalize(h) && normalize(m.awayTeam) === normalize(a));
                     let mm = /^\d{2}\/\d{2}\/\d{4}$/.test(d) ? new Date(d.split('/').reverse().join('-') + 'T00:00:00').getTime() : new Date(d + 'T00:00:00').getTime();
                     let sel = cand;
                     if (cand.length > 1 && !isNaN(mm)) { const f = cand.filter(m => Math.abs(new Date(m.date).getTime() - mm) <= 36 * 3600e3); if (f.length) sel = f; }
                     if (sel.length !== 1) { skip.push(`${h} vs ${a} (${cand.length ? 'plusieurs matchs possibles, précise la date' : 'match introuvable : vérifie les noms'})`); continue; }
                     const m = sel[0], k = duelKey(m);
-                    const payload = { matchKey: k, matchId: m.id || '', date: m.date, homeTeam: m.homeTeam, awayTeam: m.awayTeam, hs, as, at: /^(1|o|y|oui|yes|true|vrai)$/i.test(ap), updated: new Date().toISOString(), import: 'csv' };
+                    const payload = { matchKey: k, matchId: m.id || '', date: m.date, homeTeam: m.homeTeam, awayTeam: m.awayTeam, pct, side, updated: new Date().toISOString(), import: 'csv' };
                     const had = duelPicks.some(p => p.matchKey === k);
                     await setDoc(doc(db, `${basePath}/manual-picks/` + duelDocId(k)), payload);
                     duelPicks = duelPicks.filter(p => p.matchKey !== k);
@@ -706,12 +707,12 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     const k = duelKey(m);
                     let pP = null; try { const p = pastPredOnTheFly(m); pP = p ? p.s : null; } catch (e) {}
                     const pk = duelPickMap[k];
-                    const pM = pk && isValidScore(pk.hs) && isValidScore(pk.as) ? [Number(pk.hs), Number(pk.as)] : null;
+                    const pM = pk && isValidScore(pk.hs) && isValidScore(pk.as) ? { s: [Number(pk.hs), Number(pk.as)] } : (pk && pk.pct != null ? { pct: Number(pk.pct), side: pk.side === 'A' ? 'A' : 'H' } : null);
                     const b = botMap[k];
                     const pB = b ? [b.hs, b.as] : null;
                     const act = [Number(m.scoreHome), Number(m.scoreAway)];
                     rows.push({ d: m.date, h: m.homeTeam, a: m.awayTeam, act, pP, pM, pB, at: !!(pk && pk.at) });
-                    [['poi', pP], ['pm', pM], ['bot', pB]].forEach(([mk, pr]) => {
+                    [['poi', pP], ['bot', pB]].forEach(([mk, pr]) => {
                         if (!pr) return;
                         const st = models[mk];
                         st.n++;
@@ -719,26 +720,43 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                         if (pr[0] === act[0] && pr[1] === act[1]) st.x++;
                         st.gap += Math.abs((pr[0] - pr[1]) - (act[0] - act[1]));
                     });
+                    if (pM) { // v2.69 : Plan de Match = % de victoire (score accepté pour les vieux pronos)
+                        const st = models.pm;
+                        st.n++;
+                        const actSgn = sgn(act[0] - act[1]);
+                        if (pM.s) {
+                            if (sgn(pM.s[0] - pM.s[1]) === actSgn) st.w++;
+                            if (pM.s[0] === act[0] && pM.s[1] === act[1]) st.x++;
+                            st.gap += Math.abs((pM.s[0] - pM.s[1]) - (act[0] - act[1]));
+                        } else {
+                            const ps = (pM.side === 'H' ? 1 : -1) * (pM.pct > 50 ? 1 : (pM.pct < 50 ? -1 : 0));
+                            if (ps === actSgn) st.w++;
+                            const outPct = actSgn === 0 ? 50 : (actSgn === (pM.side === 'H' ? 1 : -1) ? 100 : 0);
+                            st.gap += Math.abs(pM.pct - outPct);
+                        }
+                    }
                 });
                 const pc = (x, n) => n ? Math.round(x / n * 100) + ' %' : '—';
                 let th = '<div class="overflow-x-auto"><table class="w-full text-left text-xs md:text-sm"><thead class="ranking-header"><tr><th class="p-2 rounded-tl-lg">Modèle</th><th class="p-2 text-center">Pronos comptés</th><th class="p-2 text-center">Vainqueur correct</th><th class="p-2 text-center">Score exact</th><th class="p-2 text-center rounded-tr-lg">Écart moyen</th></tr></thead><tbody class="divide-y dark:divide-gray-700">';
-                Object.values(models).forEach(st => {
-                    th += `<tr><td class="p-2 font-bold whitespace-nowrap">${st.label}</td><td class="p-2 text-center">${st.n}</td><td class="p-2 text-center font-bold ${st.n && st.w / st.n >= 0.5 ? 'text-green-500' : ''}">${st.n ? st.w + ' / ' + st.n + ' (' + pc(st.w, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? st.x + ' (' + pc(st.x, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? (st.gap / st.n).toFixed(1) + ' but(s)' : '—'}</td></tr>`;
+                Object.entries(models).forEach(([mk, st]) => {
+                    const unit = mk === 'pm' ? ' pts de %' : ' but(s)';
+                    th += `<tr><td class="p-2 font-bold whitespace-nowrap">${st.label}</td><td class="p-2 text-center">${st.n}</td><td class="p-2 text-center font-bold ${st.n && st.w / st.n >= 0.5 ? 'text-green-500' : ''}">${st.n ? st.w + ' / ' + st.n + ' (' + pc(st.w, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? st.x + ' (' + pc(st.x, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? (st.gap / st.n).toFixed(1) + unit : '—'}</td></tr>`;
                 });
                 th += '</tbody></table></div>';
-                th += '<p class="text-[10px] text-gray-400 mt-2">Vainqueur correct : bon gagnant prédit (match nul compté si écart 0 prédit et réel). Écart moyen : différence de buts prédite vs réelle. Chaque modèle n’est compté que là où il a un prono (Poisson : au moins 3 matchs de recul, IA : texte avec un score clair attribué, Plan de Match : saisie manuelle).</p>';
+                th += '<p class="text-[10px] text-gray-400 mt-2">Vainqueur correct : bon gagnant prédit (match nul compté si prédiction d’égalité et match nul réel ; pour Plan de Match, le vainqueur prédit est celui dont le % dépasse 50). Écart moyen : différence de buts prédite vs réelle ; pour Plan de Match, écart du % avec le résultat (0 si perdu, 100 si gagné, 50 si nul), en points. Chaque modèle n’est compté que là où il a un prono (Poisson : au moins 3 matchs de recul, IA : texte avec un score clair attribué, Plan de Match : % saisi à la main).</p>';
                 if (done.length) {
                     const cell = (pr, act) => pr ? `<span class="${pr[0] === act[0] && pr[1] === act[1] ? 'text-green-500 font-bold' : ''}">${pr[0]}–${pr[1]}</span>` : '<span class="text-gray-400">—</span>';
-                    th += `<details class="mt-3"><summary class="text-xs font-bold cursor-pointer text-gray-500">Détail match par match (${done.length})</summary><div class="mt-2">${rows.map(r => `<div class="text-xs flex flex-wrap gap-x-3 gap-y-0.5 justify-between border-b border-gray-100 dark:border-gray-800 py-1"><span class="font-semibold">${duelFmtD(r.d)} — ${r.h} vs ${r.a}</span><span>réel <b>${r.act[0]}–${r.act[1]}</b> · Poisson ${cell(r.pP, r.act)} · Plan ${cell(r.pM, r.act)}${r.at ? ' a.p.' : ''} · IA ${cell(r.pB, r.act)}</span></div>`).join('')}</div></details>`;
+                    const cellPm = (pr, act) => !pr ? '<span class="text-gray-400">—</span>' : (pr.s ? cell(pr.s, act) : `<span class="${(pr.side === 'H' ? 1 : -1) * (pr.pct > 50 ? 1 : (pr.pct < 50 ? -1 : 0)) === sgn(act[0] - act[1]) ? 'text-green-500 font-bold' : ''}">${pr.pct} % (${pr.side === 'H' ? 'dom' : 'ext'})</span>`);
+                    th += `<details class="mt-3"><summary class="text-xs font-bold cursor-pointer text-gray-500">Détail match par match (${done.length})</summary><div class="mt-2">${rows.map(r => `<div class="text-xs flex flex-wrap gap-x-3 gap-y-0.5 justify-between border-b border-gray-100 dark:border-gray-800 py-1"><span class="font-semibold">${duelFmtD(r.d)} — ${r.h} vs ${r.a}</span><span>réel <b>${r.act[0]}–${r.act[1]}</b> · Poisson ${cell(r.pP, r.act)} · Plan ${cellPm(r.pM, r.act)} · IA ${cell(r.pB, r.act)}</span></div>`).join('')}</div></details>`;
                 }
                 const pend = upcoming.filter(m => duelPickMap[duelKey(m)]);
-                th += `<p class="text-xs mt-3 ${pend.length ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}"><b>Pronos Plan de Match en attente</b> (comptabilisés dès que le match est joué) : ${pend.length ? pend.map(m => `${duelFmtD(m.date)} ${m.homeTeam}–${m.awayTeam} : ${duelPickMap[duelKey(m)].hs}–${duelPickMap[duelKey(m)].as}${duelPickMap[duelKey(m)].at ? ' a.p.' : ''}`).join(' · ') : 'aucun'}</p>`;
+                th += `<p class="text-xs mt-3 ${pend.length ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}"><b>Pronos Plan de Match en attente</b> (comptabilisés dès que le match est joué) : ${pend.length ? pend.map(m => { const p = duelPickMap[duelKey(m)]; return `${duelFmtD(m.date)} ${m.homeTeam}–${m.awayTeam} : ${p.pct != null ? p.pct + ' % (' + (p.side === 'A' ? m.awayTeam : m.homeTeam) + ')' : p.hs + '–' + p.as}`; }).join(' · ') : 'aucun'}</p>`;
                 const adm = (!adminPassHash || adminUnlocked());
                 if (adm) {
                     let opts = '<option value="">— choisir un match —</option>';
                     upcoming.forEach(m => { opts += `<option value="${duelKey(m)}">${duelFmtD(m.date)} — ${m.homeTeam} vs ${m.awayTeam}</option>`; });
                     done.filter(m => !duelPickMap[duelKey(m)]).forEach(m => { opts += `<option value="${duelKey(m)}">${duelFmtD(m.date)} — ${m.homeTeam} vs ${m.awayTeam} (à rattraper)</option>`; });
-                    th += `<div class="mt-4 p-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600"><div class="text-xs font-bold uppercase text-gray-500 mb-2">Saisie « Plan de Match » — Admin déverrouillé</div><div class="flex flex-wrap items-center gap-2"><select id="duel-pick-match" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80 max-w-full">${opts}</select><input id="duel-pick-h" type="number" min="0" max="30" placeholder="Dom" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><span class="text-gray-400">–</span><input id="duel-pick-a" type="number" min="0" max="30" placeholder="Ext" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><label class="text-xs text-gray-500 flex items-center gap-1"><input id="duel-pick-at" type="checkbox"> a.p./TAB</label><button id="duel-pick-save" class="text-xs font-bold px-3 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700">Enregistrer</button></div><p class="text-[10px] text-gray-400 mt-2">Choisis un match (à venir, ou déjà joué « à rattraper » pour recenser tes pronos passés), saisis le score, enregistre. Tu peux aussi laisser le score de la régie : le duel se met à jour tout seul à chaque match fini.</p><div class="mt-3 pt-2 border-t border-gray-200 dark:border-gray-700"><div class="text-xs font-bold uppercase text-gray-500 mb-1">Import CSV (ajoute les pronos absents, remplace ceux qui existent déjà)</div><input id="duel-csv-input" type="file" accept=".csv,text/csv,text/plain" class="text-xs"><p class="text-[10px] text-gray-400 mt-1">Format, séparateur point-virgule, entête facultative :<br><code>date;domicile;exterieur;score_domicile;score_exterieur;ap</code><br><code>19/12/2026;Valence;Epinal;3;2;1</code><br><code>02/01/2027;Epinal;Valence;1;4;</code><br>La colonne « ap » (après prolongation) est facultative : 1 ou vide. Date en jj/mm/aaaa (ou aaaa-mm-jj). Les noms d’équipes sont reconnus souplement (accents et majuscules ignorés) ; une ligne introuvable ou ambiguë est ignorée et listée à la fin.</p></div></div>`;
+                    th += `<div class="mt-4 p-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600"><div class="text-xs font-bold uppercase text-gray-500 mb-2">Saisie « Plan de Match » — Admin déverrouillé</div><div class="flex flex-wrap items-center gap-2"><select id="duel-pick-match" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80 max-w-full">${opts}</select><input id="duel-pick-pct" type="number" min="0" max="100" placeholder="%" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><select id="duel-pick-side" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><option value="H">% pour le domicile</option><option value="A">% pour l’extérieur</option></select><button id="duel-pick-save" class="text-xs font-bold px-3 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700">Enregistrer</button></div><p class="text-[10px] text-gray-400 mt-2">Choisis un match (à venir, ou déjà joué « à rattraper » pour recenser tes pronos passés), saisis ton % de chance de victoire et l’équipe à laquelle il s’applique (domicile par défaut), enregistre. Le duel se met à jour tout seul à chaque match fini.</p><div class="mt-3 pt-2 border-t border-gray-200 dark:border-gray-700"><div class="text-xs font-bold uppercase text-gray-500 mb-1">Import CSV (ajoute les pronos absents, remplace ceux qui existent déjà)</div><input id="duel-csv-input" type="file" accept=".csv,text/csv,text/plain" class="text-xs"><p class="text-[10px] text-gray-400 mt-1">Format, séparateur point-virgule, entête facultative :<br><code>date;domicile;exterieur;pct;pour</code><br><code>19/12/2026;Valence;Epinal;65;D</code><br><code>02/01/2027;Epinal;Valence;35;E</code><br>« pct » = ton % de chance de victoire (0 à 100). « pour » = D (domicile) ou E (extérieur), colonne facultative : vide ou D ou H = domicile. Date en jj/mm/aaaa (ou aaaa-mm-jj). Les noms d’équipes sont reconnus souplement (accents et majuscules ignorés) ; une ligne introuvable ou ambiguë est ignorée et listée à la fin.</p></div></div>`;
                 } else {
                     th += '<div class="mt-4 text-xs text-gray-500 italic">Saisie des pronos « Plan de Match » réservée à l’Admin déverrouillé.</div>';
                 }
