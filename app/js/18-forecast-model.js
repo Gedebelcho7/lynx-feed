@@ -587,17 +587,22 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     <div id="duel-models-content" class="text-sm">Chargement…</div>
                 </div>`;
                 host.parentNode.insertBefore(sec, host.nextSibling);
-                const sel = sec.querySelector('#duel-pick-match');
-                if (sel) sel.addEventListener('change', () => {
-                    const p = (duelPickMap || {})[sel.value];
+                // v2.73 : délégation d'événements sur la section — les boutons du formulaire n'existent qu'après
+                // duelRenderTable, donc les addEventListener directs posés ici ne s'accrochaient jamais (clic sans effet)
+                sec.addEventListener('click', (ev) => {
+                    const t = ev && ev.target;
+                    if (!t || !t.id) return;
+                    if (t.id === 'duel-pick-save') { duelSavePick(); return; }
+                    if (t.id === 'duel-csv-go') { try { duelImportCsv((document.getElementById('duel-csv-text') || {}).value); } catch (e) {} }
+                });
+                sec.addEventListener('change', (ev) => {
+                    const t = ev && ev.target;
+                    if (!t || t.id !== 'duel-pick-match') return;
+                    const p = (duelPickMap || {})[t.value];
                     const pc = document.getElementById('duel-pick-pct'), sd = document.getElementById('duel-pick-side');
                     if (pc) pc.value = p && p.pct != null ? p.pct : '';
                     if (sd) sd.value = p && p.side ? p.side : 'H';
                 });
-                const sb = sec.querySelector('#duel-pick-save');
-                if (sb) sb.addEventListener('click', duelSavePick);
-                const cg = sec.querySelector('#duel-csv-go'); // v2.70 : import CSV par copier-coller
-                if (cg) cg.addEventListener('click', () => { try { duelImportCsv((document.getElementById('duel-csv-text') || {}).value); } catch (e) {} });
             }
             duelLoadPicks();
         }
