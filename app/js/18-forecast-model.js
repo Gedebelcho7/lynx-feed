@@ -544,6 +544,167 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                 }
             });
             wrap.innerHTML = html || '<div class="text-center text-gray-400 italic p-4">Aucune donnée.</div>';
+            try { duelInit(); } catch (e) {} // v2.67 : section « Duel des modèles »
+        }
+
+        // ==================== v2.67 : DUEL DES MODÈLES (Poisson vs IA interne vs Plan de Match) ====================
+        // Trois modèles évalués sur les MÊMES matchs finis de la saison, même barème :
+        // - Poisson : le moteur du site, rejoué rétroactivement (prior ≥ 3 matchs, comme la fiabilité affichée).
+        // - Plan de Match : pronos saisis À LA MAIN par l’Admin (Firestore manual-picks) — ignorés si absents.
+        // - IA interne : analyses du bot (bot-history) attribuées automatiquement au match suivant le plus proche.
+        let duelPicks = null, duelPicksLoaded = false, duelBotUsed = false, duelPickMap = {};
+
+        function duelKey(m) { return m.id || (String(m.date) + '|' + normalize(m.homeTeam) + '|' + normalize(m.awayTeam)); }
+        function duelDocId(k) { let h = 0; for (let i = 0; i < k.length; i++) { h = ((h * 31) + k.charCodeAt(i)) | 0; } return 'd' + (h >>> 0).toString(36); }
+        function duelFmtD(d) { return String(d || '').slice(5, 10).split('-').reverse().join('/'); }
+
+        async function duelLoadPicks() {
+            if (duelPicksLoaded) return;
+            duelPicksLoaded = true;
+            try {
+                const snap = await getDocs(collection(db, `${basePath}/manual-picks`));
+                duelPicks = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+            } catch (e) { duelPicks = []; }
+            duelBotUsed = true;
+            try { duelRenderTable(); } catch (e) {}
+        }
+
+        function duelInit() {
+            const host = document.getElementById('forecasts-content');
+            if (!host) return;
+            let sec = document.getElementById('duel-models-section');
+            if (!sec) {
+                sec = document.createElement('div');
+                sec.id = 'duel-models-section';
+                sec.className = 'mt-6';
+                sec.innerHTML = `<div class="bg-white/70 dark:bg-dark-card/70 p-4 md:p-6 rounded-xl shadow-xl border-t-4 border-purple-500">
+                    <h3 class="text-xl font-bold mb-2 flex items-center"><i class="fa-solid fa-scale-balanced mr-2 text-purple-500"></i> ⚔️ Duel des modèles — qui pronostique le mieux ?</h3>
+                    <p class="text-xs text-gray-500 mb-4">Évalués sur les mêmes matchs finis de la saison, même barème : le moteur Poisson du site (rejoué rétroactivement), l’IA interne (analyses attribuées automatiquement, approximatif) et tes pronos « Plan de Match » saisis à la main (ignorés si absents). Aucun de ces scores ne modifie le modèle du site.</p>
+                    <div id="duel-models-content" class="text-sm">Chargement…</div>
+                </div>`;
+                host.parentNode.insertBefore(sec, host.nextSibling);
+                const sel = sec.querySelector('#duel-pick-match');
+                if (sel) sel.addEventListener('change', () => {
+                    const p = (duelPickMap || {})[sel.value];
+                    const h = document.getElementById('duel-pick-h'), a = document.getElementById('duel-pick-a'), at = document.getElementById('duel-pick-at');
+                    if (h) h.value = p && isValidScore(p.hs) ? p.hs : '';
+                    if (a) a.value = p && isValidScore(p.as) ? p.as : '';
+                    if (at) at.checked = !!(p && p.at);
+                });
+                const sb = sec.querySelector('#duel-pick-save');
+                if (sb) sb.addEventListener('click', duelSavePick);
+            }
+            duelLoadPicks();
+        }
+
+        function duelAttrBot() {
+            const out = {};
+            try {
+                const hist = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.slice(0, 200) : [];
+                if (!hist.length) return out;
+                const done = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m) && new Date(m.date).getTime() > 0);
+                hist.forEach(h => {
+                    try {
+                        const txt = String(h.analysis || h.content || '');
+                        const ts = new Date(h.date).getTime() || 0;
+                        if (!txt || !ts) return;
+                        const nTxt = normalize(txt);
+                        const sm = txt.match(/(\d{1,2})\s*[–\-—]\s*(\d{1,2})/);
+                        if (!sm) return;
+                        const g1 = parseInt(sm[1], 10), g2 = parseInt(sm[2], 10);
+                        if (g1 > 30 || g2 > 30) return;
+                        const cand = done.filter(m => { const mt = new Date(m.date).getTime(); return mt > ts && (mt - ts) < 10 * 24 * 3600e3 && (nTxt.includes(normalize(m.homeTeam)) || nTxt.includes(normalize(m.awayTeam))); });
+                        if (cand.length !== 1) return;
+                        const m = cand[0], k = duelKey(m);
+                        if (out[k]) return;
+                        const si = sm.index;
+                        const iH = nTxt.indexOf(normalize(m.homeTeam)), iA = nTxt.indexOf(normalize(m.awayTeam));
+                        const dH = (iH >= 0 && iH < si) ? si - iH : Infinity;
+                        const dA = (iA >= 0 && iA < si) ? si - iA : Infinity;
+                        if (dH === Infinity && dA === Infinity) return;
+                        out[k] = dH <= dA ? { hs: g1, as: g2 } : { hs: g2, as: g1 };
+                    } catch (e) {}
+                });
+            } catch (e) {}
+            return out;
+        }
+
+        async function duelSavePick() {
+            try {
+                if (adminPassHash && !adminUnlocked()) return;
+                const sel = document.getElementById('duel-pick-match');
+                const hEl = document.getElementById('duel-pick-h'), aEl = document.getElementById('duel-pick-a'), atEl = document.getElementById('duel-pick-at');
+                if (!sel || !sel.value || !hEl || !aEl) return;
+                const hs = parseInt(hEl.value, 10), as = parseInt(aEl.value, 10);
+                if (!isValidScore(hs) || !isValidScore(as) || hs < 0 || as < 0 || hs > 30 || as > 30) { alert('Saisis un score valide pour les deux équipes.'); return; }
+                const m = allMatches.find(x => duelKey(x) === sel.value);
+                if (!m) return;
+                const payload = { matchKey: duelKey(m), matchId: m.id || '', date: m.date, homeTeam: m.homeTeam, awayTeam: m.awayTeam, hs, as, at: !!(atEl && atEl.checked), updated: new Date().toISOString() };
+                await setDoc(doc(db, `${basePath}/manual-picks/` + duelDocId(payload.matchKey)), payload);
+                duelPicks = (duelPicks || []).filter(p => p.matchKey !== payload.matchKey);
+                duelPicks.push(payload);
+                duelRenderTable();
+                try { if (typeof showToast === 'function') showToast('Prono Plan de Match enregistré ✅'); } catch (e) {}
+            } catch (e) { alert('Erreur : ' + (e && e.message || e)); }
+        }
+
+        function duelRenderTable() {
+            const box = document.getElementById('duel-models-content');
+            if (!box) return;
+            try {
+                const done = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m)).sort((a, b) => new Date(a.date) - new Date(b.date));
+                const upcoming = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && !isMatchFinished(m)).sort((a, b) => new Date(a.date) - new Date(b.date));
+                duelPickMap = {}; (duelPicks || []).forEach(p => { if (p && p.matchKey) duelPickMap[p.matchKey] = p; });
+                const botMap = duelAttrBot();
+                const models = {
+                    poi: { label: '📊 Moteur Poisson (site)', n: 0, w: 0, x: 0, gap: 0 },
+                    pm: { label: '✍️ Plan de Match (manuel)', n: 0, w: 0, x: 0, gap: 0 },
+                    bot: { label: '🤖 IA interne (site)', n: 0, w: 0, x: 0, gap: 0 }
+                };
+                const sgn = (x) => x > 0 ? 1 : (x < 0 ? -1 : 0);
+                const rows = [];
+                done.forEach(m => {
+                    const k = duelKey(m);
+                    let pP = null; try { const p = pastPredOnTheFly(m); pP = p ? p.s : null; } catch (e) {}
+                    const pk = duelPickMap[k];
+                    const pM = pk && isValidScore(pk.hs) && isValidScore(pk.as) ? [Number(pk.hs), Number(pk.as)] : null;
+                    const b = botMap[k];
+                    const pB = b ? [b.hs, b.as] : null;
+                    const act = [Number(m.scoreHome), Number(m.scoreAway)];
+                    rows.push({ d: m.date, h: m.homeTeam, a: m.awayTeam, act, pP, pM, pB, at: !!(pk && pk.at) });
+                    [['poi', pP], ['pm', pM], ['bot', pB]].forEach(([mk, pr]) => {
+                        if (!pr) return;
+                        const st = models[mk];
+                        st.n++;
+                        if (sgn(pr[0] - pr[1]) === sgn(act[0] - act[1])) st.w++;
+                        if (pr[0] === act[0] && pr[1] === act[1]) st.x++;
+                        st.gap += Math.abs((pr[0] - pr[1]) - (act[0] - act[1]));
+                    });
+                });
+                const pc = (x, n) => n ? Math.round(x / n * 100) + ' %' : '—';
+                let th = '<div class="overflow-x-auto"><table class="w-full text-left text-xs md:text-sm"><thead class="ranking-header"><tr><th class="p-2 rounded-tl-lg">Modèle</th><th class="p-2 text-center">Pronos comptés</th><th class="p-2 text-center">Vainqueur correct</th><th class="p-2 text-center">Score exact</th><th class="p-2 text-center rounded-tr-lg">Écart moyen</th></tr></thead><tbody class="divide-y dark:divide-gray-700">';
+                Object.values(models).forEach(st => {
+                    th += `<tr><td class="p-2 font-bold whitespace-nowrap">${st.label}</td><td class="p-2 text-center">${st.n}</td><td class="p-2 text-center font-bold ${st.n && st.w / st.n >= 0.5 ? 'text-green-500' : ''}">${st.n ? st.w + ' / ' + st.n + ' (' + pc(st.w, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? st.x + ' (' + pc(st.x, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? (st.gap / st.n).toFixed(1) + ' but(s)' : '—'}</td></tr>`;
+                });
+                th += '</tbody></table></div>';
+                th += '<p class="text-[10px] text-gray-400 mt-2">Vainqueur correct : bon gagnant prédit (match nul compté si écart 0 prédit et réel). Écart moyen : différence de buts prédite vs réelle. Chaque modèle n’est compté que là où il a un prono (Poisson : au moins 3 matchs de recul, IA : texte avec un score clair attribué, Plan de Match : saisie manuelle).</p>';
+                if (done.length) {
+                    const cell = (pr, act) => pr ? `<span class="${pr[0] === act[0] && pr[1] === act[1] ? 'text-green-500 font-bold' : ''}">${pr[0]}–${pr[1]}</span>` : '<span class="text-gray-400">—</span>';
+                    th += `<details class="mt-3"><summary class="text-xs font-bold cursor-pointer text-gray-500">Détail match par match (${done.length})</summary><div class="mt-2">${rows.map(r => `<div class="text-xs flex flex-wrap gap-x-3 gap-y-0.5 justify-between border-b border-gray-100 dark:border-gray-800 py-1"><span class="font-semibold">${duelFmtD(r.d)} — ${r.h} vs ${r.a}</span><span>réel <b>${r.act[0]}–${r.act[1]}</b> · Poisson ${cell(r.pP, r.act)} · Plan ${cell(r.pM, r.act)}${r.at ? ' a.p.' : ''} · IA ${cell(r.pB, r.act)}</span></div>`).join('')}</div></details>`;
+                }
+                const pend = upcoming.filter(m => duelPickMap[duelKey(m)]);
+                th += `<p class="text-xs mt-3 ${pend.length ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}"><b>Pronos Plan de Match en attente</b> (comptabilisés dès que le match est joué) : ${pend.length ? pend.map(m => `${duelFmtD(m.date)} ${m.homeTeam}–${m.awayTeam} : ${duelPickMap[duelKey(m)].hs}–${duelPickMap[duelKey(m)].as}${duelPickMap[duelKey(m)].at ? ' a.p.' : ''}`).join(' · ') : 'aucun'}</p>`;
+                const adm = (!adminPassHash || adminUnlocked());
+                if (adm) {
+                    let opts = '<option value="">— choisir un match —</option>';
+                    upcoming.forEach(m => { opts += `<option value="${duelKey(m)}">${duelFmtD(m.date)} — ${m.homeTeam} vs ${m.awayTeam}</option>`; });
+                    done.filter(m => !duelPickMap[duelKey(m)]).forEach(m => { opts += `<option value="${duelKey(m)}">${duelFmtD(m.date)} — ${m.homeTeam} vs ${m.awayTeam} (à rattraper)</option>`; });
+                    th += `<div class="mt-4 p-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600"><div class="text-xs font-bold uppercase text-gray-500 mb-2">Saisie « Plan de Match » — Admin déverrouillé</div><div class="flex flex-wrap items-center gap-2"><select id="duel-pick-match" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80 max-w-full">${opts}</select><input id="duel-pick-h" type="number" min="0" max="30" placeholder="Dom" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><span class="text-gray-400">–</span><input id="duel-pick-a" type="number" min="0" max="30" placeholder="Ext" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><label class="text-xs text-gray-500 flex items-center gap-1"><input id="duel-pick-at" type="checkbox"> a.p./TAB</label><button id="duel-pick-save" class="text-xs font-bold px-3 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700">Enregistrer</button></div><p class="text-[10px] text-gray-400 mt-2">Choisis un match (à venir, ou déjà joué « à rattraper » pour recenser tes pronos passés), saisis le score, enregistre. Tu peux aussi laisser le score de la régie : le duel se met à jour tout seul à chaque match fini.</p></div>`;
+                } else {
+                    th += '<div class="mt-4 text-xs text-gray-500 italic">Saisie des pronos « Plan de Match » réservée à l’Admin déverrouillé.</div>';
+                }
+                box.innerHTML = th;
+            } catch (e) { box.innerHTML = '<div class="text-xs text-gray-400 italic">Duel des modèles indisponible.</div>'; }
         }
 
         // ==================== v2.26 : TRANSPARENCE DU MODÈLE (demande d'Ugo) ====================
