@@ -664,11 +664,13 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                 for (const r of rows) {
                     if (r.length < 4) { skip.push(r.join(';') + ' (ligne incomplète : 5 colonnes attendues)'); continue; }
                     const d = r[0], h = r[1], a = r[2];
-                    const pct = parseInt(r[3], 10);
+                    const pct = Math.round(parseFloat(String(r[3]).replace(',', '.')) * 10) / 10; // v2.71 : décimales acceptées (58.33 ou 58,33)
                     const rawSide = (r[4] || '').toLowerCase();
                     const side = /^(e|a|ext|exterieur|extérieur|2)$/.test(rawSide) ? 'A' : 'H'; // vide, D ou H = domicile
                     if (!h || !a || isNaN(pct) || pct < 0 || pct > 100) { skip.push(r.join(';') + ' (% invalide : nombre de 0 à 100 attendu)'); continue; }
-                    const cand = allMatches.filter(m => m.season === activeSeason && normalize(m.homeTeam) === normalize(h) && normalize(m.awayTeam) === normalize(a));
+                    const nmKey = (s) => normalize(s).replace(/[^a-z0-9]/g, ''); // v2.71 : matching souple (tirets, espaces, noms partiels)
+                    const nmMatch = (x, y) => { const a2 = nmKey(x), b2 = nmKey(y); return !!a2 && !!b2 && (a2 === b2 || (a2.length >= 4 && b2.includes(a2)) || (b2.length >= 4 && a2.includes(b2))); };
+                    const cand = allMatches.filter(m => m.season === activeSeason && nmMatch(m.homeTeam, h) && nmMatch(m.awayTeam, a));
                     let mm = /^\d{2}\/\d{2}\/\d{4}$/.test(d) ? new Date(d.split('/').reverse().join('-') + 'T00:00:00').getTime() : new Date(d + 'T00:00:00').getTime();
                     let sel = cand;
                     if (cand.length > 1 && !isNaN(mm)) { const f = cand.filter(m => Math.abs(new Date(m.date).getTime() - mm) <= 36 * 3600e3); if (f.length) sel = f; }
@@ -683,6 +685,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                 }
                 duelRenderTable();
                 let msg = `CSV importé : ${added} prono(s) ajouté(s), ${replaced} remplacé(s).`;
+                if (skip.length && !added && !replaced) msg += '\n\nTout a été refusé : les noms ne correspondent pas au calendrier du site. Vérifie l’orthographe exacte des équipes sur la page Calendrier, et que ces matchs y figurent bien.';
                 if (skip.length) msg += '\nLignes ignorées :\n- ' + skip.slice(0, 12).join('\n- ') + (skip.length > 12 ? `\n… et ${skip.length - 12} autre(s)` : '');
                 alert(msg);
             } catch (e) { alert('Erreur import CSV : ' + (e && e.message || e)); }
