@@ -593,6 +593,8 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                 });
                 const sb = sec.querySelector('#duel-pick-save');
                 if (sb) sb.addEventListener('click', duelSavePick);
+                const ci = sec.querySelector('#duel-csv-input'); // v2.68 : import CSV
+                if (ci) ci.addEventListener('change', () => { try { if (ci.files && ci.files[0]) duelImportCsv(ci.files[0]); } catch (e) {} ci.value = ''; });
             }
             duelLoadPicks();
         }
@@ -648,6 +650,43 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
             } catch (e) { alert('Erreur : ' + (e && e.message || e)); }
         }
 
+        function duelParseCsvLine(l) { return l.split(';').map(s => s.trim().replace(/^"|"$/g, '')); } // v2.68
+
+        async function duelImportCsv(file) { // v2.68 : pronos Plan de Match en série — ajoute les absents, remplace les existants
+            try {
+                if (adminPassHash && !adminUnlocked()) return;
+                const txt = String(await file.text()).replace(/^\uFEFF/, '');
+                const rows = txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(duelParseCsvLine);
+                if (!rows.length) return;
+                if (rows[0][0] && /date/i.test(rows[0][0]) && !/^\d/.test(rows[0][0])) rows.shift(); // entête facultative
+                let added = 0, replaced = 0; const skip = [];
+                if (!duelPicks) duelPicks = [];
+                for (const r of rows) {
+                    if (r.length < 5) { skip.push(r.join(';') + ' (ligne incomplète : 6 colonnes attendues)'); continue; }
+                    const d = r[0], h = r[1], a = r[2];
+                    const hs = parseInt(r[3], 10), as = parseInt(r[4], 10);
+                    const ap = r[5] || '';
+                    if (!h || !a || !isValidScore(hs) || !isValidScore(as) || hs < 0 || as < 0 || hs > 30 || as > 30) { skip.push(r.join(';') + ' (scores invalides)'); continue; }
+                    const cand = allMatches.filter(m => m.season === activeSeason && normalize(m.homeTeam) === normalize(h) && normalize(m.awayTeam) === normalize(a));
+                    let mm = /^\d{2}\/\d{2}\/\d{4}$/.test(d) ? new Date(d.split('/').reverse().join('-') + 'T00:00:00').getTime() : new Date(d + 'T00:00:00').getTime();
+                    let sel = cand;
+                    if (cand.length > 1 && !isNaN(mm)) { const f = cand.filter(m => Math.abs(new Date(m.date).getTime() - mm) <= 36 * 3600e3); if (f.length) sel = f; }
+                    if (sel.length !== 1) { skip.push(`${h} vs ${a} (${cand.length ? 'plusieurs matchs possibles, précise la date' : 'match introuvable : vérifie les noms'})`); continue; }
+                    const m = sel[0], k = duelKey(m);
+                    const payload = { matchKey: k, matchId: m.id || '', date: m.date, homeTeam: m.homeTeam, awayTeam: m.awayTeam, hs, as, at: /^(1|o|y|oui|yes|true|vrai)$/i.test(ap), updated: new Date().toISOString(), import: 'csv' };
+                    const had = duelPicks.some(p => p.matchKey === k);
+                    await setDoc(doc(db, `${basePath}/manual-picks/` + duelDocId(k)), payload);
+                    duelPicks = duelPicks.filter(p => p.matchKey !== k);
+                    duelPicks.push(payload);
+                    had ? replaced++ : added++;
+                }
+                duelRenderTable();
+                let msg = `CSV importé : ${added} prono(s) ajouté(s), ${replaced} remplacé(s).`;
+                if (skip.length) msg += '\nLignes ignorées :\n- ' + skip.slice(0, 12).join('\n- ') + (skip.length > 12 ? `\n… et ${skip.length - 12} autre(s)` : '');
+                alert(msg);
+            } catch (e) { alert('Erreur import CSV : ' + (e && e.message || e)); }
+        }
+
         function duelRenderTable() {
             const box = document.getElementById('duel-models-content');
             if (!box) return;
@@ -699,7 +738,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     let opts = '<option value="">— choisir un match —</option>';
                     upcoming.forEach(m => { opts += `<option value="${duelKey(m)}">${duelFmtD(m.date)} — ${m.homeTeam} vs ${m.awayTeam}</option>`; });
                     done.filter(m => !duelPickMap[duelKey(m)]).forEach(m => { opts += `<option value="${duelKey(m)}">${duelFmtD(m.date)} — ${m.homeTeam} vs ${m.awayTeam} (à rattraper)</option>`; });
-                    th += `<div class="mt-4 p-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600"><div class="text-xs font-bold uppercase text-gray-500 mb-2">Saisie « Plan de Match » — Admin déverrouillé</div><div class="flex flex-wrap items-center gap-2"><select id="duel-pick-match" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80 max-w-full">${opts}</select><input id="duel-pick-h" type="number" min="0" max="30" placeholder="Dom" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><span class="text-gray-400">–</span><input id="duel-pick-a" type="number" min="0" max="30" placeholder="Ext" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><label class="text-xs text-gray-500 flex items-center gap-1"><input id="duel-pick-at" type="checkbox"> a.p./TAB</label><button id="duel-pick-save" class="text-xs font-bold px-3 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700">Enregistrer</button></div><p class="text-[10px] text-gray-400 mt-2">Choisis un match (à venir, ou déjà joué « à rattraper » pour recenser tes pronos passés), saisis le score, enregistre. Tu peux aussi laisser le score de la régie : le duel se met à jour tout seul à chaque match fini.</p></div>`;
+                    th += `<div class="mt-4 p-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600"><div class="text-xs font-bold uppercase text-gray-500 mb-2">Saisie « Plan de Match » — Admin déverrouillé</div><div class="flex flex-wrap items-center gap-2"><select id="duel-pick-match" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80 max-w-full">${opts}</select><input id="duel-pick-h" type="number" min="0" max="30" placeholder="Dom" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><span class="text-gray-400">–</span><input id="duel-pick-a" type="number" min="0" max="30" placeholder="Ext" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><label class="text-xs text-gray-500 flex items-center gap-1"><input id="duel-pick-at" type="checkbox"> a.p./TAB</label><button id="duel-pick-save" class="text-xs font-bold px-3 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700">Enregistrer</button></div><p class="text-[10px] text-gray-400 mt-2">Choisis un match (à venir, ou déjà joué « à rattraper » pour recenser tes pronos passés), saisis le score, enregistre. Tu peux aussi laisser le score de la régie : le duel se met à jour tout seul à chaque match fini.</p><div class="mt-3 pt-2 border-t border-gray-200 dark:border-gray-700"><div class="text-xs font-bold uppercase text-gray-500 mb-1">Import CSV (ajoute les pronos absents, remplace ceux qui existent déjà)</div><input id="duel-csv-input" type="file" accept=".csv,text/csv,text/plain" class="text-xs"><p class="text-[10px] text-gray-400 mt-1">Format, séparateur point-virgule, entête facultative :<br><code>date;domicile;exterieur;score_domicile;score_exterieur;ap</code><br><code>19/12/2026;Valence;Epinal;3;2;1</code><br><code>02/01/2027;Epinal;Valence;1;4;</code><br>La colonne « ap » (après prolongation) est facultative : 1 ou vide. Date en jj/mm/aaaa (ou aaaa-mm-jj). Les noms d’équipes sont reconnus souplement (accents et majuscules ignorés) ; une ligne introuvable ou ambiguë est ignorée et listée à la fin.</p></div></div>`;
                 } else {
                     th += '<div class="mt-4 text-xs text-gray-500 italic">Saisie des pronos « Plan de Match » réservée à l’Admin déverrouillé.</div>';
                 }
