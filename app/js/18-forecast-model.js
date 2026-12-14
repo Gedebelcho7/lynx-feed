@@ -562,9 +562,13 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
             if (duelPicksLoaded) return;
             duelPicksLoaded = true;
             try {
-                const snap = await getDocs(collection(db, `${basePath}/manual-picks`));
-                duelPicks = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-            } catch (e) { duelPicks = []; }
+                // v2.72 : stockage dans settings/general (déjà autorisé en écriture par les règles) — la collection dédiée manual-picks pouvait être refusée
+                const sd = await getDoc(doc(db, `${basePath}/settings/general`));
+                duelPicks = (sd.exists() && Array.isArray(sd.data().duelPicks)) ? sd.data().duelPicks : [];
+            } catch (e) {
+                duelPicks = [];
+                try { const box0 = document.getElementById('duel-models-content'); if (box0) box0.innerHTML = '<div class="text-xs text-red-500">Lecture des pronos Plan de Match impossible : ' + ((e && e.message) || e) + '</div>'; } catch (e2) {}
+            }
             duelBotUsed = true;
             try { duelRenderTable(); } catch (e) {}
         }
@@ -642,9 +646,9 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                 const m = allMatches.find(x => duelKey(x) === sel.value);
                 if (!m) return;
                 const payload = { matchKey: duelKey(m), matchId: m.id || '', date: m.date, homeTeam: m.homeTeam, awayTeam: m.awayTeam, pct, side, updated: new Date().toISOString() };
-                await setDoc(doc(db, `${basePath}/manual-picks/` + duelDocId(payload.matchKey)), payload);
                 duelPicks = (duelPicks || []).filter(p => p.matchKey !== payload.matchKey);
                 duelPicks.push(payload);
+                await setDoc(doc(db, `${basePath}/settings/general`), { duelPicks }, { merge: true }); // v2.72
                 duelRenderTable();
                 try { if (typeof showToast === 'function') showToast('Prono Plan de Match enregistré ✅'); } catch (e) {}
             } catch (e) { alert('Erreur : ' + (e && e.message || e)); }
@@ -678,11 +682,11 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     const m = sel[0], k = duelKey(m);
                     const payload = { matchKey: k, matchId: m.id || '', date: m.date, homeTeam: m.homeTeam, awayTeam: m.awayTeam, pct, side, updated: new Date().toISOString(), import: 'csv' };
                     const had = duelPicks.some(p => p.matchKey === k);
-                    await setDoc(doc(db, `${basePath}/manual-picks/` + duelDocId(k)), payload);
                     duelPicks = duelPicks.filter(p => p.matchKey !== k);
                     duelPicks.push(payload);
                     had ? replaced++ : added++;
                 }
+                if (added || replaced) await setDoc(doc(db, `${basePath}/settings/general`), { duelPicks }, { merge: true }); // v2.72
                 duelRenderTable();
                 let msg = `CSV importé : ${added} prono(s) ajouté(s), ${replaced} remplacé(s).`;
                 if (skip.length && !added && !replaced) msg += '\n\nTout a été refusé : les noms ne correspondent pas au calendrier du site. Vérifie l’orthographe exacte des équipes sur la page Calendrier, et que ces matchs y figurent bien.';
