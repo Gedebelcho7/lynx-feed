@@ -144,7 +144,7 @@
                                          : (leagueScoutIsLynxName(r.homeTeam || r.home) || leagueScoutIsLynxName(r.awayTeam || r.away));
                         return { r, t, isLynx };
                     })
-                    .filter(x => x && isFinite(x.t) && x.t <= now && x.t > now - 400 * 864e5)
+                    .filter(x => { if (!x || !isFinite(x.t) || x.t > now) return false; const yS = parseInt(String(activeSeason).slice(0, 4), 10); const sStart = isFinite(yS) ? new Date(yS, 7, 1).getTime() : 0; return x.t >= sStart; }) // v2.64 : saison active uniquement — avant, la fenêtre de 400 jours incluait les matchs de la saison passée (d'où le « 138 »)
                     .sort((a, b) => (b.isLynx - a.isLynx) || (a.t - b.t));
                 if (!targets.length) {
                     const term = rows.filter(r => r && r.done && r.gh != null && r.id).length;
