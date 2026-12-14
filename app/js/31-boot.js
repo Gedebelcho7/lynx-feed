@@ -3081,7 +3081,11 @@ if (!st.finished && !st.paused) {
                     document.getElementById(loadingId)?.remove(); 
                     
                     if(res.ok && res.data.candidates && res.data.candidates[0].content) { 
-                        const md = marked.parse(res.data.candidates[0].content.parts[0].text);
+                        const rawBotTxt = (res.data.candidates[0].content.parts || []).map(p => p.text || '').join('');
+                        const md = marked.parse(rawBotTxt);
+                        try { // v2.70 : toute réponse du bot contenant un score est archivée dans bot-history → alimente la colonne IA du duel
+                            if (/\d{1,2}\s*[–\-—]\s*\d{1,2}/.test(rawBotTxt)) await setDoc(doc(collection(db, `${basePath}/bot-history`)), { date: new Date().toISOString(), analysis: rawBotTxt });
+                        } catch (e) {}
                         win.innerHTML += `<div class="flex justify-start"><div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 max-w-[85%] article-body text-sm">${md}</div></div>`; 
                         if(res.data.candidates[0].groundingMetadata?.groundingChunks) {
                              const sources = res.data.candidates[0].groundingMetadata.groundingChunks.filter(c => c.web && c.web.uri).map(c => `<a href="${c.web.uri}" target="_blank" class="text-blue-500 underline text-xs mr-2 truncate max-w-[150px] inline-block">${c.web.title || 'Source'}</a>`).join('');
