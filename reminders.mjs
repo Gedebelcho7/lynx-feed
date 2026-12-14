@@ -150,9 +150,20 @@ async function collectExternalFeeds(feeds, keywords, knownIds) {
     const fk = String(feed.kws || "").split(/[;,]/).map(s => s.trim()).filter(Boolean);
     const feedKws = fk.length ? fk : keywords;
     try {
-      const r = await fetch(feed.url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; LynxBot/1.0)" }, signal: AbortSignal.timeout(15000), redirect: "follow" });
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      const items = parseFeed(await r.text()).slice(0, 20);
+      // v2.65 : anti-robot — beaucoup de sites refusent le User-Agent « bot » (403). On se présente
+      // comme un navigateur, et en dernier recours on passe par le lecteur jina (rendu navigateur côté serveur).
+      const hBrowse = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36", "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml, */*", "Accept-Language": "fr-FR,fr;q=0.9" };
+      let xml = "";
+      try {
+        const r = await fetch(feed.url, { headers: hBrowse, signal: AbortSignal.timeout(15000), redirect: "follow" });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        xml = await r.text();
+      } catch (e1) {
+        const r2 = await fetch("https://r.jina.ai/" + feed.url, { headers: { "User-Agent": hBrowse["User-Agent"] }, signal: AbortSignal.timeout(25000), redirect: "follow" });
+        if (!r2.ok) throw new Error(`HTTP ${String(e1.message || e1).replace("Error: ", "")} puis ${r2.status}`);
+        xml = await r2.text();
+      }
+      const items = parseFeed(xml).slice(0, 20);
       for (const it of items) {
         const hay = normalize(it.title + " " + String(it.description || "").replace(/<[^>]*>/g, " "));
         const hits = feedKws.filter(k => k && hay.includes(normalize(k)));
