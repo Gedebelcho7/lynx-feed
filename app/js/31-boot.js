@@ -3043,7 +3043,7 @@ if (!st.finished && !st.paused) {
                 
                 DIRECTIVES:
                 1. Utilise TOUTES les données fournies ci-dessous. Tu as accès au calendrier complet, aux résultats, aux joueurs et aux articles de contexte.
-                2. Si l'info n'est pas dans les données, utilise Google Search (site:ffhg.fr, etc).
+                2. RÈGLE ANTI-INVENTION (LA PLUS IMPORTANTE) : pour tout ce qui touche aux scores, résultats, matchs, joueurs, gardiens, blessures, classements, stats, séries ou calendrier (Lynx, adversaires, ligue), les DONNÉES fournies ci-dessous font foi et sont tes SEULES sources. N’utilise JAMAIS la recherche web pour ces sujets, n’invente JAMAIS un score, une date, un joueur, une blessure, une météo ou un chiffre, même si tu crois t’en souvenir. Si l’information n’est pas dans les données, dis simplement que tu ne l’as pas. La recherche web reste possible uniquement pour du contexte général sans rapport avec les statistiques (règles du hockey, histoire lointaine du hockey français).
                 3. AUTO-ANALYSE : Consulte ton propre historique de pronostics ci-dessous. Si tu as prédit des victoires qui se sont soldées par des défaites (vérifie les résultats dans le calendrier), sois plus prudent. Si tu as été trop pessimiste, sois plus optimiste.
                 4. FICHE JOUEUR : si une FICHE DU JOUEUR est fournie plus bas, réponds à partir d'elle en priorité pour tout ce qui concerne ce joueur.
                 
