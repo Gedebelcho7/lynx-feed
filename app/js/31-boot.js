@@ -1589,7 +1589,14 @@ if (!st.finished && !st.paused) {
                 if (t.startsWith('goal-') && String(title).startsWith('😬') && !notifWants('goalsOpp')) return; // but adverse
                 if ((t === 'live-per' || t === 'live-res') && !notifWants('tiers')) return;
                 if (t === 'live-end' && !notifWants('result')) return;
-                try { if (Notification.permission === 'granted') new Notification(title, { body, tag }); } catch (err) {}
+                try {
+                    if (Notification.permission === 'granted') {
+                        const o64 = { body, tag };
+                        // v2.64 : iOS/PWA n'a pas le constructeur Notification → passer par le service worker (repli : constructeur)
+                        if (navigator.serviceWorker) { navigator.serviceWorker.ready.then(r => r.showNotification(title, o64)).catch(() => { try { new Notification(title, o64); } catch (e2n) {} }); }
+                        else { try { new Notification(title, o64); } catch (e2n) {} }
+                    }
+                } catch (err) {}
                 if (/BUUUT|VICTOIRE|Défaite/i.test(title)) liveBlinkTitle(title);
             }
             function liveBlinkTitle(msg) {
