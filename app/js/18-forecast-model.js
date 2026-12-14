@@ -262,7 +262,21 @@
                         if (row && row.pPO != null) {
                             const pct = Math.round((row.pPO || 0) * 100);
                             const pos = grp.table.indexOf(row) + 1;
-                            html = `<div class="mt-3 pt-2 border-t border-gray-200 dark:border-gray-700"><div class="text-[9px] uppercase font-bold text-gray-400 tracking-wider text-center mb-1">🏆 Probabilité de playoffs — saison jouée 400 fois par le modèle</div><div class="flex items-center justify-center gap-4"><div class="text-3xl font-black tabular-nums ${pct >= 50 ? 'text-green-600' : 'text-amber-500'}">${pct} %</div><div class="text-[11px] text-gray-500 dark:text-gray-300">position projetée : <b>${pos}e</b><br>total projeté : <b>~${Math.round(row.projPts)} pts</b> (${row.remM} match(s) restant(s))</div></div><div class="mt-2 h-2 rounded-full overflow-hidden bg-gray-200 dark:bg-gray-700 max-w-sm mx-auto"><div class="h-full bg-green-500 transition-all duration-700" style="width:${pct}%"></div></div></div>`;
+                            // v2.66 : tendance live — delta vs la dernière mesure gardée sur l'appareil
+                            let dTxt = '', dCls = 'text-gray-400';
+                            try {
+                                const dayT = new Date().toISOString().slice(0, 10);
+                                let hist = {}; try { hist = JSON.parse(localStorage.getItem('lynx_ppo_hist') || '{}'); } catch (eH) {}
+                                const snT = String(activeSeason);
+                                const prev = hist[snT] || null;
+                                if (prev && prev.day !== dayT && typeof prev.pct === 'number') {
+                                    const dP = pct - prev.pct;
+                                    dTxt = (dP >= 0 ? '+' : '') + dP + ' % vs le ' + prev.day.slice(8) + '/' + prev.day.slice(5, 7);
+                                    dCls = dP > 0 ? 'text-green-600' : (dP < 0 ? 'text-red-500' : 'text-gray-400');
+                                }
+                                if (!prev || prev.day !== dayT) { hist[snT] = { day: dayT, pct }; try { localStorage.setItem('lynx_ppo_hist', JSON.stringify(hist)); } catch (eH2) {} }
+                            } catch (eT66) {}
+                            html = `<div class="mt-3 pt-2 border-t border-gray-200 dark:border-gray-700"><div class="text-[9px] uppercase font-bold text-gray-400 tracking-wider text-center mb-1">🏆 Probabilité de playoffs — saison jouée 400 fois par le modèle</div><div class="flex items-center justify-center gap-4"><div class="text-3xl font-black tabular-nums ${pct >= 50 ? 'text-green-600' : 'text-amber-500'}">${pct} %</div><div class="text-[11px] text-gray-500 dark:text-gray-300">position projetée : <b>${pos}e</b><br>total projeté : <b>~${Math.round(row.projPts)} pts</b> (${row.remM} match(s) restant(s))</div></div>${dTxt ? `<div class="text-[11px] font-black text-center mt-1 ${dCls}">${dTxt}</div>` : ''}<div class="mt-2 h-2 rounded-full overflow-hidden bg-gray-200 dark:bg-gray-700 max-w-sm mx-auto"><div class="h-full bg-green-500 transition-all duration-700" style="width:${pct}%"></div></div></div>`;
                         }
                     }
                     poEl.innerHTML = html;
