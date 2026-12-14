@@ -65,7 +65,44 @@ function renderMatchCard(m, id, isDone, rankingCtx=[]) {
             }
         } catch (eC60) { console.warn('prono carte', eC60); }
     }
-    el.innerHTML = `<div class="text-center w-full"><div class="text-xs text-gray-400 mb-2 font-bold">${date}${isDerby ? ' <span class="ml-1 text-[10px] font-black uppercase bg-lynx-red text-white rounded-full px-2 py-0.5 align-middle">🏒 Derby</span>' : ''}</div><div class="flex justify-center items-center gap-4 mb-2"><img src="${getLogo(m.homeTeam)}" class="w-10 h-10 object-contain" onerror="${logoFallback(m.homeTeam)}"><div class="text-2xl font-black ${col}">${displayScore}</div><img src="${getLogo(m.awayTeam)}" class="w-10 h-10 object-contain" onerror="${logoFallback(m.awayTeam)}"></div>${!isDone ? `<button class="open-h2h btn-secondary text-[10px] py-1 px-2 rounded" data-home="${m.homeTeam}" data-away="${m.awayTeam}">Face-à-Face</button>` : ''}${extraHtml}${!isDone && id === 'upcoming-match-content' && oddsNextHtmlForCard ? oddsNextHtmlForCard : ''}${!isDone && id === 'upcoming-match-content' && pronoCardHtml ? pronoCardHtml : ''}${(!isDone && id === 'upcoming-match-content' && scorerPickCache) ? `<div class="mt-2 text-[11px] font-bold text-gray-500 dark:text-gray-300">🎯 Buteur pressenti : <span class="text-lynx-red font-black">${xmlEsc(scorerPickCache.name)}</span></div>` : ''}${(!isDone && id === 'upcoming-match-content') ? absencesForCard(m) : ''}</div>`; 
+    // v2.66 : duel des gardiens probables — n°1 de chaque équipe (meilleur % d'arrêts, puis MJ) sur la carte du prochain match
+    let gkDuelHtml = '';
+    if (!isDone && id === 'upcoming-match-content') {
+        try {
+            const gkOf = (t) => (leagueGoalies || []).filter(q => q && String(q.season) === String(activeSeason) && normalize(String(q.team || '')) === normalize(t)).sort((a, b) => ((Number(b.pct) || 0) * 1000 + (Number(b.mj) || 0)) - ((Number(a.pct) || 0) * 1000 + (Number(a.mj) || 0)))[0] || null;
+            const g1 = gkOf(m.homeTeam), g2 = gkOf(m.awayTeam);
+            if (g1 && g2) {
+                const cellG = (g) => `<div class="flex-1 text-center min-w-0"><div class="text-[11px] font-black truncate ${normalize(g.team).includes('valence') ? 'text-lynx-red' : ''}">${xmlEsc(g.name || '?')}</div><div class="text-[10px] text-gray-500 dark:text-gray-400">${(typeof g.pct === 'number' && isFinite(g.pct)) ? g.pct.toFixed(1).replace('.', ',') + ' % arrêts' : '—'} · ${g.mj || 0} MJ${g.blan ? ' · ' + g.blan + ' blan(s)' : ''}</div></div>`;
+                gkDuelHtml = `<div class="mt-2 text-[11px] font-bold text-gray-500 dark:text-gray-300">🥅 Duel des gardiens<div class="flex items-stretch gap-2 mt-0.5">${cellG(g1)}<div class="self-center text-[10px] font-black text-gray-400">VS</div>${cellG(g2)}</div></div>`;
+            }
+        } catch (eGk66) { console.warn('duel gardiens', eGk66); }
+    }
+    // v2.66 : records en danger — série à égaler (calendrier) + course des pointeurs/buteurs (ligue), remplissage après rendu
+    if (!isDone && id === 'upcoming-match-content') {
+        (async () => {
+            try {
+                const lines = [];
+                let S = null; try { S = await seasonLiveStats(); } catch (eS) {}
+                (S && S.teams ? [m.homeTeam, m.awayTeam] : []).forEach(nm => {
+                    const t = (S.teams || []).find(x => normalize(x.name) === normalize(nm));
+                    if (!t) return;
+                    if (t.streak >= 2 && t.streak === t.bestW) lines.push(nm + ' peut égaler sa meilleure série de la saison (' + t.bestW + ' victoires d\'affilée)');
+                    else if (t.streak >= 2 && t.streak === t.bestW - 1) lines.push(nm + ' vise une ' + t.streak + 'e victoire de suite — record en vue (' + t.bestW + ')');
+                });
+                const lp = (leaguePlayers || []).filter(p => p && p.season === activeSeason);
+                const mkRace = (field, lab) => {
+                    const sorted = [...lp].sort((a, b) => (Number(b[field]) || 0) - (Number(a[field]) || 0));
+                    const iL = sorted.findIndex(p => normalize(p.team || '').includes('valence') && (Number(p[field]) || 0) > 0);
+                    if (iL > 0 && iL <= 5) { const gap = (Number(sorted[iL - 1][field]) || 0) - (Number(sorted[iL][field]) || 0); lines.push(sorted[iL].name + ' à ' + (gap || 1) + ' ' + lab + ' du ' + (iL === 1 ? 'podium' : iL + 'e') + ' (' + sorted[iL - 1].name + ', ' + sorted[iL - 1][field] + ')'); }
+                };
+                mkRace('pts', 'pt(s)');
+                mkRace('goals', 'but(s)');
+                const box = document.getElementById('next-records-box');
+                if (box && lines.length) box.innerHTML = lines.slice(0, 3).map(l => `<div class="text-[11px] font-bold text-gray-500 dark:text-gray-300">🏅 ${xmlEsc(l)}</div>`).join('');
+            } catch (eR66) { console.warn('records en danger', eR66); }
+        })();
+    }
+    el.innerHTML = `<div class="text-center w-full"><div class="text-xs text-gray-400 mb-2 font-bold">${date}${isDerby ? ' <span class="ml-1 text-[10px] font-black uppercase bg-lynx-red text-white rounded-full px-2 py-0.5 align-middle">🏒 Derby</span>' : ''}</div><div class="flex justify-center items-center gap-4 mb-2"><img src="${getLogo(m.homeTeam)}" class="w-10 h-10 object-contain" onerror="${logoFallback(m.homeTeam)}"><div class="text-2xl font-black ${col}">${displayScore}</div><img src="${getLogo(m.awayTeam)}" class="w-10 h-10 object-contain" onerror="${logoFallback(m.awayTeam)}"></div>${!isDone ? `<button class="open-h2h btn-secondary text-[10px] py-1 px-2 rounded" data-home="${m.homeTeam}" data-away="${m.awayTeam}">Face-à-Face</button>` : ''}${extraHtml}${!isDone && id === 'upcoming-match-content' && oddsNextHtmlForCard ? oddsNextHtmlForCard : ''}${!isDone && id === 'upcoming-match-content' && pronoCardHtml ? pronoCardHtml : ''}${!isDone && id === 'upcoming-match-content' && gkDuelHtml ? gkDuelHtml : ''}${!isDone && id === 'upcoming-match-content' ? '<div id="next-records-box" class="mt-2 space-y-0.5"></div>' : ''}${(!isDone && id === 'upcoming-match-content' && scorerPickCache) ? `<div class="mt-2 text-[11px] font-bold text-gray-500 dark:text-gray-300">🎯 Buteur pressenti : <span class="text-lynx-red font-black">${xmlEsc(scorerPickCache.name)}</span></div>` : ''}${(!isDone && id === 'upcoming-match-content') ? absencesForCard(m) : ''}</div>`; 
 }
 
 function _normalizeDateStr(v) {
