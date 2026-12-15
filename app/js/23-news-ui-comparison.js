@@ -226,7 +226,18 @@
                 document.getElementById('home-bot-analysis').textContent = txt76 ? `"${txt76}"` : '';
                 document.getElementById('home-bot-confidence-bar').style.width = "0%";
                 document.getElementById('home-bot-key-player-container').classList.add('hidden');
-                card.onclick = null; // v2.76 : une ancienne ouverture (mode structuré) ne doit pas ressusciter ici
+                card.onclick = () => { // v2.77 : « Lire l'analyse complète » ouvre la fiche, même en mode texte brut
+                    document.getElementById('bpm-team-h').textContent = m76 ? m76.homeTeam : "?";
+                    document.getElementById('bpm-logo-h').src = m76 ? getLogo(m76.homeTeam) : "";
+                    document.getElementById('bpm-team-a').textContent = m76 ? m76.awayTeam : "?";
+                    document.getElementById('bpm-logo-a').src = m76 ? getLogo(m76.awayTeam) : "";
+                    document.getElementById('bpm-score').textContent = s76 ? `${s76.hs} - ${s76.as}` : "? - ?";
+                    document.getElementById('bpm-content').innerHTML = marked.parse(txt76 || '');
+                    const bar76 = document.getElementById('bpm-confidence');
+                    bar76.style.width = '0%';
+                    bar76.className = 'h-full bg-gray-400';
+                    toggleModal('bot-prediction-modal', true);
+                };
             }
         }
         
