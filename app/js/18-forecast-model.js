@@ -607,7 +607,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
             duelLoadPicks();
         }
 
-        function duelAttrBot(list) { // v2.74 : liste passée en paramètre (matchs finis ou à venir)
+        function duelAttrBot(list) { // v2.74 : liste passée en paramètre (matchs finis ou à venir) — v2.75 : attribution robuste
             const out = {};
             try {
                 const hist = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.slice(0, 200) : [];
@@ -619,16 +619,23 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                         const ts = new Date(h.date).getTime() || 0;
                         if (!txt || !ts) return;
                         const nTxt = normalize(txt);
-                        const sm = txt.match(/(\d{1,2})\s*[–\-—]\s*(\d{1,2})/);
-                        if (!sm) return;
-                        const g1 = parseInt(sm[1], 10), g2 = parseInt(sm[2], 10);
-                        if (g1 > 30 || g2 > 30) return;
+                        const allSc = [...txt.matchAll(/(\d{1,2})\s*[–\-—]\s*(\d{1,2})/g)].filter(m2 => parseInt(m2[1], 10) <= 30 && parseInt(m2[2], 10) <= 30);
+                        if (!allSc.length) return;
                         const cand = done.filter(m => { const mt = new Date(m.date).getTime(); return mt > ts && (mt - ts) < 10 * 24 * 3600e3 && (nTxt.includes(normalize(m.homeTeam)) || nTxt.includes(normalize(m.awayTeam))); });
-                        if (cand.length !== 1) return;
-                        const m = cand[0], k = duelKey(m);
+                        if (!cand.length) return;
+                        // v2.75 : si plusieurs matchs possibles, on garde ceux dont les DEUX équipes sont citées, puis le plus proche
+                        let sel2 = cand.filter(m => nTxt.includes(normalize(m.homeTeam)) && nTxt.includes(normalize(m.awayTeam)));
+                        if (!sel2.length) sel2 = cand;
+                        if (sel2.length > 1) { const d0 = Math.min(...sel2.map(m => new Date(m.date).getTime())); sel2 = sel2.filter(m => new Date(m.date).getTime() === d0); }
+                        if (sel2.length !== 1) return;
+                        const m = sel2[0], k = duelKey(m);
                         if (out[k]) return;
-                        const si = sm.index;
                         const iH = nTxt.indexOf(normalize(m.homeTeam)), iA = nTxt.indexOf(normalize(m.awayTeam));
+                        const firstMention = Math.min(...[iH, iA].filter(i => i >= 0));
+                        // v2.75 : on préfère un score cité APRÈS la première équipe (« Valence 4-3 Épinal »), pas un chiffre isolé avant
+                        const sm = allSc.find(m2 => m2.index > firstMention) || allSc[0];
+                        const g1 = parseInt(sm[1], 10), g2 = parseInt(sm[2], 10);
+                        const si = sm.index;
                         const dH = (iH >= 0 && iH < si) ? si - iH : Infinity;
                         const dA = (iA >= 0 && iA < si) ? si - iA : Infinity;
                         if (dH === Infinity && dA === Infinity) return;
@@ -768,11 +775,40 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     const cellPm = (pr, act) => !pr ? '<span class="text-gray-400">—</span>' : (pr.s ? cell(pr.s, act) : `<span class="${(pr.side === 'H' ? 1 : -1) * (pr.pct > 50 ? 1 : (pr.pct < 50 ? -1 : 0)) === sgn(act[0] - act[1]) ? 'text-green-500 font-bold' : ''}">${pr.pct} % (${pr.side === 'H' ? 'dom' : 'ext'})</span>`);
                     th += `<details class="mt-3"><summary class="text-xs font-bold cursor-pointer text-gray-500">Détail match par match (${done.length})</summary><div class="mt-2">${rows.map(r => `<div class="text-xs flex flex-wrap gap-x-3 gap-y-0.5 justify-between border-b border-gray-100 dark:border-gray-800 py-1"><span class="font-semibold">${duelFmtD(r.d)} — ${r.h} vs ${r.a}</span><span>réel <b>${r.act[0]}–${r.act[1]}</b> · Poisson ${cell(r.pP && r.pP.s, r.act)} · Plan ${cellPm(r.pM, r.act)} · IA ${cell(r.pB, r.act)}</span></div>`).join('')}</div></details>`;
                 }
+                if (done.length) { // v2.75 : résumé par équipe (matchs avec vainqueur uniquement)
+                    const tStat = {};
+                    rows.forEach(r => { [r.h, r.a].forEach(t => { const k2 = normalize(t); if (!tStat[k2]) tStat[k2] = { name: t, poi: { n: 0, w: 0 }, pm: { n: 0, w: 0 }, bot: { n: 0, w: 0 } }; }); });
+                    rows.forEach(r => {
+                        const actSgn = sgn(r.act[0] - r.act[1]);
+                        if (actSgn === 0) return;
+                        const winH = actSgn === 1;
+                        const chk = (t, isHome, pr, kind) => {
+                            const T = tStat[normalize(t)];
+                            if (!T || !pr) return;
+                            let pw = null;
+                            if (kind === 'poi') pw = pr.w === 'H';
+                            else if (kind === 'pm') pw = pr.s ? (pr.s[0] > pr.s[1]) === isHome : (pr.pct === 50 ? null : ((pr.pct > 50) === isHome));
+                            else pw = (pr[0] > pr[1]) === isHome;
+                            if (pw === null) return;
+                            T[kind].n++;
+                            if (pw === winH) T[kind].w++;
+                        };
+                        chk(r.h, true, r.pP, 'poi'); chk(r.a, false, r.pP, 'poi');
+                        chk(r.h, true, r.pM, 'pm'); chk(r.a, false, r.pM, 'pm');
+                        chk(r.h, true, r.pB, 'bot'); chk(r.a, false, r.pB, 'bot');
+                    });
+                    const tRows = Object.values(tStat).sort((a, b) => a.name.localeCompare(b.name));
+                    th += `<details class="mt-2"><summary class="text-xs font-bold cursor-pointer text-gray-500">Résumé par équipe (matchs avec vainqueur uniquement)</summary><div class="mt-2 overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr><th class="p-2">Équipe</th><th class="p-2 text-center">Poisson</th><th class="p-2 text-center">Plan de Match</th><th class="p-2 text-center">IA</th></tr></thead><tbody class="divide-y dark:divide-gray-700">${tRows.map(T => `<tr><td class="p-2 font-semibold">${T.name}</td><td class="p-2 text-center">${T.poi.n ? T.poi.w + '/' + T.poi.n : '—'}</td><td class="p-2 text-center">${T.pm.n ? T.pm.w + '/' + T.pm.n : '—'}</td><td class="p-2 text-center">${T.bot.n ? T.bot.w + '/' + T.bot.n : '—'}</td></tr>`).join('')}</tbody></table></div></details>`;
+                }
                 const pend = upcoming.filter(m => duelPickMap[duelKey(m)]);
                 th += `<p class="text-xs mt-3 ${pend.length ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}"><b>Pronos Plan de Match en attente</b> (comptabilisés dès que le match est joué) : ${pend.length ? pend.map(m => { const p = duelPickMap[duelKey(m)]; return `${duelFmtD(m.date)} ${m.homeTeam}–${m.awayTeam} : ${p.pct != null ? p.pct + ' % (' + (p.side === 'A' ? m.awayTeam : m.homeTeam) + ')' : p.hs + '–' + p.as}`; }).join(' · ') : 'aucun'}</p>`;
                 const iaMap = duelAttrBot(upcoming); // v2.74 : analyses IA déjà publiées pour des matchs à venir
                 const iaPend = upcoming.filter(m => iaMap[duelKey(m)]);
                 th += `<p class="text-xs mt-1 ${iaPend.length ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}"><b>Pronos IA en attente</b> (analyses publiées avant le match, comptabilisées dès qu’il est joué) : ${iaPend.length ? iaPend.map(m => `${duelFmtD(m.date)} ${m.homeTeam}–${m.awayTeam} : ${iaMap[duelKey(m)].hs}–${iaMap[duelKey(m)].as}`).join(' · ') : 'aucun — lance une analyse du face-à-face, elle apparaîtra ici'}</p>`;
+                try { // v2.75 : diagnostic IA
+                    const nAna = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.filter(h => /\d{1,2}\s*[–\-—]\s*\d{1,2}/.test(String(h.analysis || h.content || ''))).length : 0;
+                    if (nAna && !Object.keys(botMap).length && !iaPend.length) th += `<p class="text-[10px] text-gray-400 mt-1">${nAna} analyse(s) IA en base, aucune attribuable automatiquement (score absent, ambigu ou plusieurs matchs possibles).</p>`;
+                } catch (e) {}
                 const adm = (!adminPassHash || adminUnlocked());
                 if (adm) {
                     let opts = '<option value="">— choisir un match —</option>';
