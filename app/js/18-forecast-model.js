@@ -594,6 +594,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     if (!t || !t.id) return;
                     if (t.id === 'duel-pick-save') { duelSavePick(); return; }
                     if (t.id === 'duel-csv-go') { try { duelImportCsv((document.getElementById('duel-csv-text') || {}).value); } catch (e) {} }
+                    if (t.id === 'duel-ia-go') { try { if (typeof lynxIaRun === 'function') lynxIaRun(true); else if (typeof showToast === 'function') showToast('Analyse IA indisponible : mets aussi le module 31 à jour.'); } catch (e) {} } // v2.76
                 });
                 sec.addEventListener('change', (ev) => {
                     const t = ev && ev.target;
@@ -610,7 +611,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
         function duelAttrBot(list) { // v2.74 : liste passée en paramètre (matchs finis ou à venir) — v2.75 : attribution robuste
             const out = {};
             try {
-                const hist = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.slice(0, 200) : [];
+                const hist = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.slice(0, 200).slice().sort((a, b) => (new Date(b.date).getTime() || 0) - (new Date(a.date).getTime() || 0)) : []; // v2.76 : la plus récente d'abord — une analyse relancée remplace l'ancienne
                 if (!hist.length) return out;
                 const done = (list || []).filter(m => new Date(m.date).getTime() > 0);
                 hist.forEach(h => {
@@ -619,7 +620,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                         const ts = new Date(h.date).getTime() || 0;
                         if (!txt || !ts) return;
                         const nTxt = normalize(txt);
-                        const allSc = [...txt.matchAll(/(\d{1,2})\s*[–\-—]\s*(\d{1,2})/g)].filter(m2 => parseInt(m2[1], 10) <= 30 && parseInt(m2[2], 10) <= 30);
+                        const allSc = [...nTxt.matchAll(/(\d{1,2})\s*[–\-—]\s*(\d{1,2})/g)].filter(m2 => parseInt(m2[1], 10) <= 30 && parseInt(m2[2], 10) <= 30); // v2.76 : positions calculées sur le texte normalisé (toutes alignées entre elles)
                         if (!allSc.length) return;
                         const cand = done.filter(m => { const mt = new Date(m.date).getTime(); return mt > ts && (mt - ts) < 10 * 24 * 3600e3 && (nTxt.includes(normalize(m.homeTeam)) || nTxt.includes(normalize(m.awayTeam))); });
                         if (!cand.length) return;
@@ -631,15 +632,33 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                         const m = sel2[0], k = duelKey(m);
                         if (out[k]) return;
                         const iH = nTxt.indexOf(normalize(m.homeTeam)), iA = nTxt.indexOf(normalize(m.awayTeam));
+                        // v2.76 : le score retenu est celui qui COLLE le plus à une mention d'équipe le précédant
+                        // (le verdict « Valence 4-3 Épinal »), pas un chiffre isolé du milieu (scénarios « nul 2-2 »,
+                        // séries, classements) qui polluait l'extraction. Égalité de distance → on prend le plus tardif.
+                        const tail0 = Math.max(0, nTxt.length - 800);
+                        let tailSc = allSc.filter(m2 => m2.index >= tail0);
+                        if (!tailSc.length) tailSc = allSc.slice(-1);
+                        const nH = normalize(m.homeTeam), nA = normalize(m.awayTeam);
+                        const distBefore = (m2) => {
+                            const before = nTxt.slice(0, m2.index);
+                            const p1 = before.lastIndexOf(nH), p2 = before.lastIndexOf(nA);
+                            const d1 = p1 >= 0 ? m2.index - (p1 + nH.length) : Infinity;
+                            const d2 = p2 >= 0 ? m2.index - (p2 + nA.length) : Infinity;
+                            return Math.min(d1, d2);
+                        };
+                        let sm = null, bestD = Infinity;
+                        tailSc.forEach(m2 => { const d = distBefore(m2); if (d <= bestD) { bestD = d; sm = m2; } });
+                        if (bestD > 80) sm = tailSc[tailSc.length - 1]; // aucune mention d'équipe collée → score de conclusion
                         const firstMention = Math.min(...[iH, iA].filter(i => i >= 0));
-                        // v2.75 : on préfère un score cité APRÈS la première équipe (« Valence 4-3 Épinal »), pas un chiffre isolé avant
-                        const sm = allSc.find(m2 => m2.index > firstMention) || allSc[0];
+                        if (!sm) sm = allSc.find(m2 => m2.index > firstMention) || allSc[0];
                         const g1 = parseInt(sm[1], 10), g2 = parseInt(sm[2], 10);
-                        const si = sm.index;
-                        const dH = (iH >= 0 && iH < si) ? si - iH : Infinity;
-                        const dA = (iA >= 0 && iA < si) ? si - iA : Infinity;
-                        if (dH === Infinity && dA === Infinity) return;
-                        out[k] = dH <= dA ? { hs: g1, as: g2 } : { hs: g2, as: g1 };
+                        // v2.76b : l'orientation suit la mention d'équipe la plus proche AVANT le score
+                        // (« Valence 4-3 Épinal » → domicile en premier), pas la première mention du texte entier
+                        const beforeS = nTxt.slice(0, sm.index);
+                        const p1 = beforeS.lastIndexOf(nH), p2 = beforeS.lastIndexOf(nA);
+                        if (p1 < 0 && p2 < 0 && iH < 0 && iA < 0) return;
+                        const homeFirst = (p1 >= 0 || p2 >= 0) ? p1 >= p2 : (iH >= 0 && (iA < 0 || iH < iA));
+                        out[k] = homeFirst ? { hs: g1, as: g2 } : { hs: g2, as: g1 };
                     } catch (e) {}
                 });
             } catch (e) {}
@@ -769,10 +788,11 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     th += `<tr><td class="p-2 font-bold whitespace-nowrap">${st.label}</td><td class="p-2 text-center">${st.n}</td><td class="p-2 text-center font-bold ${st.n && st.w / st.n >= 0.5 ? 'text-green-500' : ''}">${st.n ? st.w + ' / ' + st.n + ' (' + pc(st.w, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? st.x + ' (' + pc(st.x, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? (st.gap / st.n).toFixed(1) + unit : '—'}</td></tr>`;
                 });
                 th += '</tbody></table></div>';
-                th += '<p class="text-[10px] text-gray-400 mt-2">Vainqueur correct : bon gagnant prédit — pour Poisson, jugé sur les probabilités comme la carte fiabilité (score type nul = vainqueur désigné en prolongation) ; pour Plan de Match, celui dont le % dépasse 50. Écart moyen : différence de buts prédite vs réelle ; pour Plan de Match, écart du % avec le résultat (0 si perdu, 100 si gagné, 50 si nul), en points. Chaque modèle n’est compté que là où il a un prono (Poisson : au moins 3 matchs de recul, IA : texte avec un score clair attribué, Plan de Match : % saisi à la main).</p>';
+                th += '<p class="text-[10px] text-gray-400 mt-2">Dans le détail : <span class="text-green-500 font-bold">vert = score exact</span>, <span class="text-orange-500 font-bold">orange = bon vainqueur</span>, gris = vainqueur manqué. Vainqueur correct : bon gagnant prédit — pour Poisson, jugé sur les probabilités comme la carte fiabilité (score type nul = vainqueur désigné en prolongation) ; pour Plan de Match, celui dont le % dépasse 50. Écart moyen : différence de buts prédite vs réelle ; pour Plan de Match, écart du % avec le résultat (0 si perdu, 100 si gagné, 50 si nul), en points. Chaque modèle n’est compté que là où il a un prono (Poisson : au moins 3 matchs de recul, IA : texte avec un score clair attribué, Plan de Match : % saisi à la main).</p>';
                 if (done.length) {
-                    const cell = (pr, act) => pr ? `<span class="${pr[0] === act[0] && pr[1] === act[1] ? 'text-green-500 font-bold' : ''}">${pr[0]}–${pr[1]}</span>` : '<span class="text-gray-400">—</span>';
-                    const cellPm = (pr, act) => !pr ? '<span class="text-gray-400">—</span>' : (pr.s ? cell(pr.s, act) : `<span class="${(pr.side === 'H' ? 1 : -1) * (pr.pct > 50 ? 1 : (pr.pct < 50 ? -1 : 0)) === sgn(act[0] - act[1]) ? 'text-green-500 font-bold' : ''}">${pr.pct} % (${pr.side === 'H' ? 'dom' : 'ext'})</span>`);
+                    const cellCls = (pr, act) => (pr[0] === act[0] && pr[1] === act[1]) ? 'text-green-500 font-black' : (Math.sign(pr[0] - pr[1]) === Math.sign(act[0] - act[1]) ? 'text-orange-500 font-bold' : 'text-gray-500'); // v2.76 : vert = score exact, orange = bon vainqueur, gris = manqué
+                    const cell = (pr, act) => pr ? `<span class="${cellCls(pr, act)}">${pr[0]}–${pr[1]}</span>` : '<span class="text-gray-400">—</span>';
+                    const cellPm = (pr, act) => !pr ? '<span class="text-gray-400">—</span>' : (pr.s ? cell(pr.s, act) : `<span class="${(pr.side === 'H' ? 1 : -1) * (pr.pct > 50 ? 1 : (pr.pct < 50 ? -1 : 0)) === sgn(act[0] - act[1]) ? 'text-green-500 font-bold' : 'text-gray-500'}">${pr.pct} % (${pr.side === 'H' ? 'dom' : 'ext'})</span>`);
                     th += `<details class="mt-3"><summary class="text-xs font-bold cursor-pointer text-gray-500">Détail match par match (${done.length})</summary><div class="mt-2">${rows.map(r => `<div class="text-xs flex flex-wrap gap-x-3 gap-y-0.5 justify-between border-b border-gray-100 dark:border-gray-800 py-1"><span class="font-semibold">${duelFmtD(r.d)} — ${r.h} vs ${r.a}</span><span>réel <b>${r.act[0]}–${r.act[1]}</b> · Poisson ${cell(r.pP && r.pP.s, r.act)} · Plan ${cellPm(r.pM, r.act)} · IA ${cell(r.pB, r.act)}</span></div>`).join('')}</div></details>`;
                 }
                 if (done.length) { // v2.75 : résumé par équipe (matchs avec vainqueur uniquement)
@@ -800,6 +820,86 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     const tRows = Object.values(tStat).sort((a, b) => a.name.localeCompare(b.name));
                     th += `<details class="mt-2"><summary class="text-xs font-bold cursor-pointer text-gray-500">Résumé par équipe (matchs avec vainqueur uniquement)</summary><div class="mt-2 overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr><th class="p-2">Équipe</th><th class="p-2 text-center">Poisson</th><th class="p-2 text-center">Plan de Match</th><th class="p-2 text-center">IA</th></tr></thead><tbody class="divide-y dark:divide-gray-700">${tRows.map(T => `<tr><td class="p-2 font-semibold">${T.name}</td><td class="p-2 text-center">${T.poi.n ? T.poi.w + '/' + T.poi.n : '—'}</td><td class="p-2 text-center">${T.pm.n ? T.pm.w + '/' + T.pm.n : '—'}</td><td class="p-2 text-center">${T.bot.n ? T.bot.w + '/' + T.bot.n : '—'}</td></tr>`).join('')}</tbody></table></div></details>`;
                 }
+                if (done.length) { // v2.76 : concordance entre modèles, profils par contexte, courbe cumulée et verdict
+                    const predSgn = (r, kind) => kind === 'poi' ? (r.pP ? (r.pP.w === 'H' ? 1 : -1) : null) : (kind === 'pm' ? (r.pM ? (r.pM.s ? sgn(r.pM.s[0] - r.pM.s[1]) : (r.pM.pct === 50 ? 0 : (r.pM.pct > 50 ? 1 : -1) * (r.pM.side === 'H' ? 1 : -1))) : null) : (r.pB ? sgn(r.pB[0] - r.pB[1]) : null));
+                    const lbl = { poi: 'Poisson', pm: 'Plan de Match', bot: 'IA' };
+                    // Concordance : quand deux modèles (ou les 3) donnent le même vainqueur, ont-ils souvent raison ?
+                    const conc = {}; let a3 = { n: 0, w: 0 };
+                    rows.forEach(r => {
+                        const actS = sgn(r.act[0] - r.act[1]);
+                        if (actS === 0) return;
+                        const ps = { poi: predSgn(r, 'poi'), pm: predSgn(r, 'pm'), bot: predSgn(r, 'bot') };
+                        [['poi', 'pm'], ['poi', 'bot'], ['pm', 'bot']].forEach(([x, y]) => {
+                            if (ps[x] == null || ps[y] == null) return;
+                            const C = conc[x + '|' + y] = conc[x + '|' + y] || { ok: { n: 0, w: 0 }, ko: { n: 0, w: 0 } };
+                            const B = ps[x] === ps[y] ? C.ok : C.ko;
+                            B.n++; if (ps[x] === actS) B.w++;
+                        });
+                        const vs = [ps.poi, ps.pm, ps.bot];
+                        if (vs.every(v => v != null) && new Set(vs).size === 1) { a3.n++; if (vs[0] === actS) a3.w++; }
+                    });
+                    const pct2 = (S) => S.n ? Math.round(S.w / S.n * 100) + ' %' : '—';
+                    let concHtml = '';
+                    Object.entries(conc).forEach(([pk, C]) => {
+                        const [x, y] = pk.split('|');
+                        if (!C.ok.n && !C.ko.n) return;
+                        concHtml += `<div class="text-xs py-0.5"><b>${lbl[x]} + ${lbl[y]}</b> d’accord sur le vainqueur : <b>${C.ok.w}/${C.ok.n}</b> corrects (${pct2(C.ok)}) · en désaccord : ${C.ko.w}/${C.ko.n} (${pct2(C.ko)})</div>`;
+                    });
+                    if (a3.n) concHtml += `<div class="text-xs py-0.5"><b>Les 3 modèles unanimes</b> : <b>${a3.w}/${a3.n}</b> corrects (${pct2(a3)}) — quand ils sont tous du même avis, le signal est fort.</div>`;
+                    // Profils par contexte : qui prédit le mieux quels matchs ?
+                    const ctxs = {
+                        val: { label: 'Matchs de Valence', f: (r) => normalize(r.h).includes('valence') || normalize(r.a).includes('valence') },
+                        ser: { label: 'Matchs serrés (écart final de 1)', f: (r) => Math.abs(r.act[0] - r.act[1]) === 1 },
+                        lar: { label: 'Matchs larges (écart final de 3 ou plus)', f: (r) => Math.abs(r.act[0] - r.act[1]) >= 3 }
+                    };
+                    const stat = {}, glob = {};
+                    ['poi', 'pm', 'bot'].forEach(mk => { glob[mk] = { n: 0, w: 0 }; Object.keys(ctxs).forEach(ck => { (stat[ck] = stat[ck] || {})[mk] = { n: 0, w: 0 }; }); });
+                    rows.forEach(r => {
+                        const actS = sgn(r.act[0] - r.act[1]);
+                        if (actS === 0) return;
+                        ['poi', 'pm', 'bot'].forEach(mk => {
+                            const p = predSgn(r, mk);
+                            if (p == null) return;
+                            glob[mk].n++; if (p === actS) glob[mk].w++;
+                            Object.entries(ctxs).forEach(([ck, c]) => { if (c.f(r)) { stat[ck][mk].n++; if (p === actS) stat[ck][mk].w++; } });
+                        });
+                    });
+                    const fmtS = (S) => S.n ? S.w + '/' + S.n + ' (' + Math.round(S.w / S.n * 100) + ' %)' : '—';
+                    const rankable = ['poi', 'pm', 'bot'].filter(mk => glob[mk].n >= 4);
+                    const best = rankable.slice().sort((a, b) => glob[b].w / glob[b].n - glob[a].w / glob[a].n)[0];
+                    const worst = rankable.slice().sort((a, b) => glob[a].w / glob[a].n - glob[b].w / glob[b].n)[0];
+                    let verdict = '';
+                    if (best) {
+                        const bestIn = (ck) => ['poi', 'pm', 'bot'].filter(mk => stat[ck][mk].n >= 3).sort((a, b) => stat[ck][b].w / stat[ck][b].n - stat[ck][a].w / stat[ck][a].n)[0];
+                        verdict += `<p class="text-xs mt-2"><b>Verdict :</b> meilleur modèle tous matchs confondus : <b>${lbl[best]}</b> (${fmtS(glob[best])})` + (worst && worst !== best ? ` · à la traîne pour l’instant : <b>${lbl[worst]}</b> (${fmtS(glob[worst])})` : '') + '. ';
+                        Object.entries(ctxs).forEach(([ck, c]) => { const b2 = bestIn(ck); if (b2) verdict += `Sur <b>${c.label.toLowerCase()}</b>, c’est ${lbl[b2]} qui mène (${fmtS(stat[ck][b2])}). `; });
+                        verdict += '</p>';
+                    }
+                    const profHtml = `<div class="overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr><th class="p-2">Contexte</th><th class="p-2 text-center">Poisson</th><th class="p-2 text-center">Plan de Match</th><th class="p-2 text-center">IA</th></tr></thead><tbody class="divide-y dark:divide-gray-700"><tr><td class="p-2 font-semibold">Tous les matchs</td><td class="p-2 text-center">${fmtS(glob.poi)}</td><td class="p-2 text-center">${fmtS(glob.pm)}</td><td class="p-2 text-center">${fmtS(glob.bot)}</td></tr>` + Object.entries(ctxs).map(([ck, c]) => `<tr><td class="p-2 font-semibold">${c.label}</td><td class="p-2 text-center">${fmtS(stat[ck].poi)}</td><td class="p-2 text-center">${fmtS(stat[ck].pm)}</td><td class="p-2 text-center">${fmtS(stat[ck].bot)}</td></tr>`).join('') + '</tbody></table></div>';
+                    // Courbe : % cumulé de vainqueurs corrects, prono après prono (comme la courbe de fiabilité)
+                    const cur76 = { poi: { n: 0, w: 0 }, pm: { n: 0, w: 0 }, bot: { n: 0, w: 0 } };
+                    const series = { poi: [], pm: [], bot: [] };
+                    rows.forEach(r => {
+                        const actS = sgn(r.act[0] - r.act[1]);
+                        if (actS === 0) return;
+                        ['poi', 'pm', 'bot'].forEach(mk => { const p = predSgn(r, mk); if (p == null) return; cur76[mk].n++; if (p === actS) cur76[mk].w++; if (cur76[mk].n >= 4) series[mk].push({ x: cur76[mk].n, y: Math.round(cur76[mk].w / cur76[mk].n * 100) }); });
+                    });
+                    const colr = { poi: '#D90429', pm: '#7C3AED', bot: '#2563EB' };
+                    const W = 560, H = 140, padL = 30, padR = 46, padT = 12, padB = 18;
+                    const maxX = Math.max(1, ...Object.values(series).map(s2 => s2.length));
+                    const fx = (x) => padL + (x - 1) / Math.max(1, maxX - 1) * (W - padL - padR);
+                    const fy = (p) => padT + (100 - p) / 100 * (H - padT - padB);
+                    let g76 = `<line x1="${padL}" y1="${fy(50).toFixed(1)}" x2="${W - padR}" y2="${fy(50).toFixed(1)}" stroke="rgba(128,128,128,0.35)" stroke-dasharray="3 3"/><text x="${padL - 5}" y="${(fy(50) + 3).toFixed(1)}" font-size="9" text-anchor="end" fill="#9CA3AF">50 %</text><line x1="${padL}" y1="${fy(100).toFixed(1)}" x2="${W - padR}" y2="${fy(100).toFixed(1)}" stroke="rgba(128,128,128,0.15)" stroke-dasharray="3 3"/><text x="${padL - 5}" y="${(fy(100) + 3).toFixed(1)}" font-size="9" text-anchor="end" fill="#9CA3AF">100 %</text>`;
+                    Object.entries(series).forEach(([mk, s2]) => {
+                        if (s2.length < 2) return;
+                        g76 += `<path d="${s2.map((p, i) => (i ? 'L' : 'M') + fx(p.x).toFixed(1) + ' ' + fy(p.y).toFixed(1)).join(' ')}" fill="none" stroke="${colr[mk]}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+                        const last = s2[s2.length - 1];
+                        g76 += `<text x="${(fx(last.x) + 4).toFixed(1)}" y="${(fy(last.y) + 3).toFixed(1)}" font-size="10" font-weight="900" fill="${colr[mk]}">${last.y} %</text>`;
+                    });
+                    const hasCurve = Object.values(series).some(s2 => s2.length >= 2);
+                    const legend = `<div class="flex justify-center gap-4 text-[10px] font-bold mt-1">${Object.entries(colr).map(([mk, c2]) => `<span style="color:${c2}">■ ${lbl[mk]}</span>`).join('')}</div>`;
+                    th += `<details class="mt-2"><summary class="text-xs font-bold cursor-pointer text-gray-500">⚖️ Concordance, profils et courbe des modèles</summary><div class="mt-2 space-y-1">${concHtml || '<div class="text-xs text-gray-400 italic">Pas encore assez de matchs avec plusieurs pronos pour mesurer la concordance.</div>'}${verdict}${profHtml}${hasCurve ? `<svg viewBox="0 0 ${W} ${H}" class="w-full max-w-[560px] mx-auto h-auto mt-2">${g76}</svg>${legend}<div class="text-[10px] text-gray-400 text-center">% cumulé de vainqueurs corrects, prono après prono (un modèle entre dans la courbe après 4 pronos comptés)</div>` : ''}</div></details>`;
+                }
                 const pend = upcoming.filter(m => duelPickMap[duelKey(m)]);
                 th += `<p class="text-xs mt-3 ${pend.length ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}"><b>Pronos Plan de Match en attente</b> (comptabilisés dès que le match est joué) : ${pend.length ? pend.map(m => { const p = duelPickMap[duelKey(m)]; return `${duelFmtD(m.date)} ${m.homeTeam}–${m.awayTeam} : ${p.pct != null ? p.pct + ' % (' + (p.side === 'A' ? m.awayTeam : m.homeTeam) + ')' : p.hs + '–' + p.as}`; }).join(' · ') : 'aucun'}</p>`;
                 const iaMap = duelAttrBot(upcoming); // v2.74 : analyses IA déjà publiées pour des matchs à venir
@@ -814,7 +914,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     let opts = '<option value="">— choisir un match —</option>';
                     upcoming.forEach(m => { opts += `<option value="${duelKey(m)}">${duelFmtD(m.date)} — ${m.homeTeam} vs ${m.awayTeam}</option>`; });
                     done.filter(m => !duelPickMap[duelKey(m)]).forEach(m => { opts += `<option value="${duelKey(m)}">${duelFmtD(m.date)} — ${m.homeTeam} vs ${m.awayTeam} (à rattraper)</option>`; });
-                    th += `<div class="mt-4 p-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600"><div class="text-xs font-bold uppercase text-gray-500 mb-2">Saisie « Plan de Match » — Admin déverrouillé</div><div class="flex flex-wrap items-center gap-2"><select id="duel-pick-match" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80 max-w-full">${opts}</select><input id="duel-pick-pct" type="number" min="0" max="100" placeholder="%" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><select id="duel-pick-side" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><option value="H">% pour le domicile</option><option value="A">% pour l’extérieur</option></select><button id="duel-pick-save" class="text-xs font-bold px-3 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700">Enregistrer</button></div><p class="text-[10px] text-gray-400 mt-2">Choisis un match (à venir, ou déjà joué « à rattraper » pour recenser tes pronos passés), saisis ton % de chance de victoire et l’équipe à laquelle il s’applique (domicile par défaut), enregistre. Le duel se met à jour tout seul à chaque match fini.</p><div class="mt-3 pt-2 border-t border-gray-200 dark:border-gray-700"><div class="text-xs font-bold uppercase text-gray-500 mb-1">Import CSV (ajoute les pronos absents, remplace ceux qui existent déjà)</div><textarea id="duel-csv-text" rows="4" placeholder="Colle ici tes lignes :&#10;19/12/2026;Valence;Epinal;65;D&#10;02/01/2027;Epinal;Valence;35;E" class="w-full text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80 font-mono"></textarea><button id="duel-csv-go" class="mt-2 text-xs font-bold px-3 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700">Importer</button><p class="text-[10px] text-gray-400 mt-1">Colle les lignes brutes, séparateur point-virgule, entête facultative :<br><code>date;domicile;exterieur;pct;pour</code><br>« pct » = ton % de chance de victoire (0 à 100). « pour » = D (domicile) ou E (extérieur), colonne facultative : vide ou D ou H = domicile. Date en jj/mm/aaaa (ou aaaa-mm-jj). Les noms d’équipes sont reconnus souplement (accents et majuscules ignorés) ; une ligne introuvable ou ambiguë est ignorée et listée à la fin.</p></div></div>`;
+                    th += `<div class="mt-4 p-3 rounded-lg border border-dashed border-gray-300 dark:border-gray-600"><div class="text-xs font-bold uppercase text-gray-500 mb-2">Saisie « Plan de Match » — Admin déverrouillé</div><div class="flex flex-wrap items-center gap-2"><select id="duel-pick-match" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80 max-w-full">${opts}</select><input id="duel-pick-pct" type="number" min="0" max="100" placeholder="%" class="w-16 text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><select id="duel-pick-side" class="text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80"><option value="H">% pour le domicile</option><option value="A">% pour l’extérieur</option></select><button id="duel-pick-save" class="text-xs font-bold px-3 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700">Enregistrer</button></div><p class="text-[10px] text-gray-400 mt-2">Choisis un match (à venir, ou déjà joué « à rattraper » pour recenser tes pronos passés), saisis ton % de chance de victoire et l’équipe à laquelle il s’applique (domicile par défaut), enregistre. Le duel se met à jour tout seul à chaque match fini.</p><div class="mt-3 pt-2 border-t border-gray-200 dark:border-gray-700"><button id="duel-ia-go" class="text-xs font-bold px-3 py-2 rounded-lg bg-blue-600 text-white hover:bg-blue-700">🤖 Lancer / relancer l’analyse IA du prochain match</button><p class="text-[10px] text-gray-400 mt-1">Lance tout de suite l’analyse du prochain match de Valence (sans attendre la veille). Une nouvelle analyse remplace l’ancienne dans le duel.</p></div><div class="mt-3 pt-2 border-t border-gray-200 dark:border-gray-700"><div class="text-xs font-bold uppercase text-gray-500 mb-1">Import CSV (ajoute les pronos absents, remplace ceux qui existent déjà)</div><textarea id="duel-csv-text" rows="4" placeholder="Colle ici tes lignes :&#10;19/12/2026;Valence;Epinal;65;D&#10;02/01/2027;Epinal;Valence;35;E" class="w-full text-xs p-2 rounded-lg border border-gray-300 dark:border-gray-600 bg-white/80 dark:bg-dark-card/80 font-mono"></textarea><button id="duel-csv-go" class="mt-2 text-xs font-bold px-3 py-2 rounded-lg bg-purple-600 text-white hover:bg-purple-700">Importer</button><p class="text-[10px] text-gray-400 mt-1">Colle les lignes brutes, séparateur point-virgule, entête facultative :<br><code>date;domicile;exterieur;pct;pour</code><br>« pct » = ton % de chance de victoire (0 à 100). « pour » = D (domicile) ou E (extérieur), colonne facultative : vide ou D ou H = domicile. Date en jj/mm/aaaa (ou aaaa-mm-jj). Les noms d’équipes sont reconnus souplement (accents et majuscules ignorés) ; une ligne introuvable ou ambiguë est ignorée et listée à la fin.</p></div></div>`;
                 } else {
                     th += '<div class="mt-4 text-xs text-gray-500 italic">Saisie des pronos « Plan de Match » réservée à l’Admin déverrouillé.</div>';
                 }
