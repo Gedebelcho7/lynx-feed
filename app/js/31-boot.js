@@ -3085,7 +3085,18 @@ if (!st.finished && !st.paused) {
                         const rawBotTxt = (res.data.candidates[0].content.parts || []).map(p => p.text || '').join('');
                         const md = marked.parse(rawBotTxt);
                         try { // v2.70 : toute réponse du bot contenant un score est archivée dans bot-history → alimente la colonne IA du duel
-                            if (/\d{1,2}\s*[–\-—]\s*\d{1,2}/.test(rawBotTxt)) await setDoc(doc(collection(db, `${basePath}/bot-history`)), { date: new Date().toISOString(), analysis: rawBotTxt });
+                            if (/\d{1,2}\s*[–\-—]\s*\d{1,2}/.test(rawBotTxt)) {
+                                const doc76 = { date: new Date().toISOString(), analysis: rawBotTxt };
+                                try { // v2.76 : enrichit l'archive (équipes + score final) pour la carte « L'Œil du Coach IA » de l'accueil
+                                    const ups76 = allMatches.filter(x => x.season === activeSeason && !isMatchFinished(x) && (normalize(x.homeTeam).includes('valence') || normalize(x.awayTeam).includes('valence'))).sort((a, b) => new Date(a.date) - new Date(b.date));
+                                    const nT76 = normalize(rawBotTxt);
+                                    if (ups76.length && nT76.includes(normalize(ups76[0].homeTeam)) && nT76.includes(normalize(ups76[0].awayTeam))) {
+                                        const sc76 = lynxIaScoreOf(rawBotTxt, ups76[0]);
+                                        if (sc76) Object.assign(doc76, { matchId: duelKey(ups76[0]), homeTeam: ups76[0].homeTeam, awayTeam: ups76[0].awayTeam, predScoreHome: sc76.hs, predScoreAway: sc76.as, confidence: 50 });
+                                    }
+                                } catch (e76) {}
+                                await setDoc(doc(collection(db, `${basePath}/bot-history`)), doc76);
+                            }
                             try { if (typeof scheduleUI === 'function') scheduleUI(); } catch (e2) {} // v2.75 : rafraîchit le duel après une nouvelle analyse
                         } catch (e) {}
                         win.innerHTML += `<div class="flex justify-start"><div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 max-w-[85%] article-body text-sm">${md}</div></div>`; 
@@ -3153,22 +3164,60 @@ if (!st.finished && !st.paused) {
         // Un match de Valence dans moins de 36 h + admin déverrouillé + pas déjà faite aujourd'hui pour ce match
         // → l'analyse du face-à-face est lancée discrètement au chargement du site (sans ouvrir la fenêtre du bot),
         // archivée dans bot-history comme une analyse manuelle, et alimente la colonne IA du duel.
-        const autoIaCheck = () => {
+        // v2.76 : lynxIaRun(true) est aussi le lanceur MANUEL — bouton « 🤖 Lancer / relancer l'analyse IA » du duel (module 18).
+        function lynxIaScoreOf(txt, m) { // v2.76 : score final cité dans une analyse → { hs, as } ou null (conclusion d'abord, comme le duel)
             try {
-                if (adminPassHash && !adminUnlocked()) return;
+                const nT = normalize(String(txt || ''));
+                const nH = normalize(m.homeTeam), nA = normalize(m.awayTeam);
+                const all = [...nT.matchAll(/(\d{1,2})\s*[–\-—]\s*(\d{1,2})/g)].map(x => ({ index: x.index, g1: parseInt(x[1], 10), g2: parseInt(x[2], 10) })).filter(x => x.g1 <= 30 && x.g2 <= 30);
+                if (!all.length) return null;
+                const t0 = Math.max(0, nT.length - 800);
+                let tail = all.filter(x => x.index >= t0);
+                if (!tail.length) tail = all.slice(-1);
+                // v2.76b : le score retenu est celui qui colle le plus à une mention d'équipe le précédant (verdict final)
+                const distBefore = (x) => {
+                    const before = nT.slice(0, x.index);
+                    const p1 = before.lastIndexOf(nH), p2 = before.lastIndexOf(nA);
+                    const d1 = p1 >= 0 ? x.index - (p1 + nH.length) : Infinity;
+                    const d2 = p2 >= 0 ? x.index - (p2 + nA.length) : Infinity;
+                    return Math.min(d1, d2);
+                };
+                let s = null, bestD = Infinity;
+                tail.forEach(x => { const d = distBefore(x); if (d <= bestD) { bestD = d; s = x; } });
+                if (bestD > 80) s = tail[tail.length - 1];
+                const iH = nT.indexOf(nH), iA = nT.indexOf(nA);
+                // v2.76b : l'orientation suit la mention d'équipe la plus proche AVANT le score (« Valence 3-2 Épinal »)
+                const beforeS = nT.slice(0, s.index);
+                const p1 = beforeS.lastIndexOf(nH), p2 = beforeS.lastIndexOf(nA);
+                if (p1 < 0 && p2 < 0 && iH < 0 && iA < 0) return null;
+                const homeFirst = (p1 >= 0 || p2 >= 0) ? p1 >= p2 : (iH >= 0 && (iA < 0 || iH < iA));
+                return homeFirst ? { hs: s.g1, as: s.g2 } : { hs: s.g2, as: s.g1 };
+            } catch (e) { return null; }
+        }
+        function lynxIaRun(force) { // force=true : lancement manuel (pas de limite des 36 h, pas de garde anti-doublon)
+            try {
                 if (typeof allMatches === 'undefined' || !allMatches || !allMatches.some(m => isMatchFinished(m))) return false; // calendrier pas encore chargé
                 const nm = allMatches.filter(m => m.season === activeSeason && !isMatchFinished(m) && (normalize(m.homeTeam).includes('valence') || normalize(m.awayTeam).includes('valence'))).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
                 if (!nm) return;
-                const mt = new Date(nm.date).getTime(), now = Date.now();
-                if (mt <= now || mt - now > 36 * 3600e3) return;
-                const today = new Date().toISOString().slice(0, 10) + '|' + (nm.id || (nm.date + nm.homeTeam + nm.awayTeam));
-                if ((localStorage.getItem('lynx-auto-ia') || '') === today) return;
-                localStorage.setItem('lynx-auto-ia', today);
+                if (!force) {
+                    if (adminPassHash && !adminUnlocked()) return;
+                    const mt = new Date(nm.date).getTime(), now = Date.now();
+                    if (mt <= now || mt - now > 36 * 3600e3) return;
+                    const today = new Date().toISOString().slice(0, 10) + '|' + (nm.id || (nm.date + nm.homeTeam + nm.awayTeam));
+                    if ((localStorage.getItem('lynx-auto-ia') || '') === today) return;
+                    localStorage.setItem('lynx-auto-ia', today);
+                }
                 const inp = document.getElementById('user-input');
                 if (!inp || !document.getElementById('chat-form')) return;
                 inp.value = 'Fais-moi une analyse détaillée du face-à-face pour le match ' + nm.homeTeam + ' contre ' + nm.awayTeam + '.';
                 document.getElementById('chat-form').dispatchEvent(new Event('submit', { cancelable: true }));
-                try { if (typeof showToast === 'function') showToast('🤖 Analyse IA automatique lancée pour ' + nm.homeTeam + ' – ' + nm.awayTeam); } catch (e) {}
+                try { if (typeof showToast === 'function') showToast('🤖 Analyse IA lancée pour ' + nm.homeTeam + ' – ' + nm.awayTeam); } catch (e) {}
+            } catch (e) {}
+        }
+        const autoIaCheck = () => {
+            try {
+                if (adminPassHash && !adminUnlocked()) return;
+                return lynxIaRun(false);
             } catch (e) {}
         };
         const autoIaWait = (n) => { setTimeout(() => { try { if (autoIaCheck() === false && n < 24) autoIaWait(n + 1); } catch (e) {} }, 5000); };
