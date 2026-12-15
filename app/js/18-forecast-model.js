@@ -631,7 +631,8 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                         const nTxt = normalize(txt);
                         const allSc = [...nTxt.matchAll(/(\d{1,2})\s*[–\-—]\s*(\d{1,2})/g)].filter(m2 => parseInt(m2[1], 10) <= 30 && parseInt(m2[2], 10) <= 30); // v2.76 : positions calculées sur le texte normalisé (toutes alignées entre elles)
                         if (!allSc.length) return;
-                        const cand = done.filter(m => { const mt = new Date(m.date).getTime(); return mt > ts && (mt - ts) < 10 * 24 * 3600e3 && (nTxt.includes(normalize(m.homeTeam)) || nTxt.includes(normalize(m.awayTeam))); });
+                        // v2.81 : fenêtre normale (match dans les 10 jours après l'analyse) OU match reporté (daté avant l'analyse mais pas joué, jusqu'à 30 jours avant)
+                        const cand = done.filter(m => { const mt = new Date(m.date).getTime(); const teams = nTxt.includes(normalize(m.homeTeam)) || nTxt.includes(normalize(m.awayTeam)); if (!teams) return false; if (mt > ts) return (mt - ts) < 10 * 24 * 3600e3; return !isMatchFinished(m) && (ts - mt) < 30 * 24 * 3600e3; });
                         if (!cand.length) return;
                         // v2.75 : si plusieurs matchs possibles, on garde ceux dont les DEUX équipes sont citées, puis le plus proche
                         let sel2 = cand.filter(m => nTxt.includes(normalize(m.homeTeam)) && nTxt.includes(normalize(m.awayTeam)));
@@ -947,9 +948,11 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     const nAna = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.filter(h => /\d{1,2}\s*[–\-—]\s*\d{1,2}/.test(String(h.analysis || h.content || ''))).length : 0;
                     if (nAna && !Object.keys(botMap).length && !iaPend.length) th += `<p class="text-[10px] text-gray-400 mt-1">${nAna} analyse(s) IA en base, aucune attribuable automatiquement (score absent, ambigu ou plusieurs matchs possibles).</p>`;
                 } catch (e) {}
-                if (upcoming.length) { // v2.77 : les pronos des 3 modèles pour les prochains matchs, côte à côte
+                if (upcoming.length) { // v2.77/81 : pronos des 3 modèles — le prochain match des Lynx toujours en tête, les vieux reportés écartés du bloc
                     const iaUp = duelAttrBot(upcoming);
-                    const nxt = upcoming.slice(0, 6);
+                    const valNext = upcoming.find(m => normalize(m.homeTeam).includes('valence') || normalize(m.awayTeam).includes('valence'));
+                    const fut = upcoming.filter(m => m !== valNext && new Date(m.date).getTime() > Date.now() - 36 * 3600e3);
+                    const nxt = (valNext ? [valNext] : []).concat(fut).slice(0, 6);
                     const dash = '<span class="text-gray-400">—</span>';
                     th += `<details class="mt-3" open><summary class="text-xs font-bold cursor-pointer text-gray-500">🔮 Pronos des 3 modèles — prochains matchs</summary><div class="mt-2">` + nxt.map(m => {
                         let pi = null; try { pi = getMatchPredInfo(m); } catch (e) {}
