@@ -607,12 +607,12 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
             duelLoadPicks();
         }
 
-        function duelAttrBot() {
+        function duelAttrBot(list) { // v2.74 : liste passée en paramètre (matchs finis ou à venir)
             const out = {};
             try {
                 const hist = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.slice(0, 200) : [];
                 if (!hist.length) return out;
-                const done = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m) && new Date(m.date).getTime() > 0);
+                const done = (list || []).filter(m => new Date(m.date).getTime() > 0);
                 hist.forEach(h => {
                     try {
                         const txt = String(h.analysis || h.content || '');
@@ -707,7 +707,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                 const done = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && isMatchFinished(m)).sort((a, b) => new Date(a.date) - new Date(b.date));
                 const upcoming = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && !isMatchFinished(m)).sort((a, b) => new Date(a.date) - new Date(b.date));
                 duelPickMap = {}; (duelPicks || []).forEach(p => { if (p && p.matchKey) duelPickMap[p.matchKey] = p; });
-                const botMap = duelAttrBot();
+                const botMap = duelAttrBot(done);
                 const models = {
                     poi: { label: '📊 Moteur Poisson (site)', n: 0, w: 0, x: 0, gap: 0 },
                     pm: { label: '✍️ Plan de Match (manuel)', n: 0, w: 0, x: 0, gap: 0 },
@@ -717,21 +717,28 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                 const rows = [];
                 done.forEach(m => {
                     const k = duelKey(m);
-                    let pP = null; try { const p = pastPredOnTheFly(m); pP = p ? p.s : null; } catch (e) {}
+                    let pP = null; try { const p = pastPredOnTheFly(m); pP = p ? { s: p.s, w: p.w } : null; } catch (e) {} // v2.74 : w = vainqueur selon les probabilités
                     const pk = duelPickMap[k];
                     const pM = pk && isValidScore(pk.hs) && isValidScore(pk.as) ? { s: [Number(pk.hs), Number(pk.as)] } : (pk && pk.pct != null ? { pct: Number(pk.pct), side: pk.side === 'A' ? 'A' : 'H' } : null);
                     const b = botMap[k];
                     const pB = b ? [b.hs, b.as] : null;
                     const act = [Number(m.scoreHome), Number(m.scoreAway)];
                     rows.push({ d: m.date, h: m.homeTeam, a: m.awayTeam, act, pP, pM, pB, at: !!(pk && pk.at) });
-                    [['poi', pP], ['bot', pB]].forEach(([mk, pr]) => {
-                        if (!pr) return;
-                        const st = models[mk];
+                    if (pP) { // v2.74 : vainqueur jugé sur les probabilités (comme la carte fiabilité), plus le signe du score type
+                        const st = models.poi;
                         st.n++;
-                        if (sgn(pr[0] - pr[1]) === sgn(act[0] - act[1])) st.w++;
-                        if (pr[0] === act[0] && pr[1] === act[1]) st.x++;
-                        st.gap += Math.abs((pr[0] - pr[1]) - (act[0] - act[1]));
-                    });
+                        const actSgn = sgn(act[0] - act[1]);
+                        if ((pP.w === 'H' ? 1 : -1) === actSgn) st.w++;
+                        if (pP.s[0] === act[0] && pP.s[1] === act[1]) st.x++;
+                        st.gap += Math.abs((pP.s[0] - pP.s[1]) - (act[0] - act[1]));
+                    }
+                    if (pB) {
+                        const st = models.bot;
+                        st.n++;
+                        if (sgn(pB[0] - pB[1]) === sgn(act[0] - act[1])) st.w++;
+                        if (pB[0] === act[0] && pB[1] === act[1]) st.x++;
+                        st.gap += Math.abs((pB[0] - pB[1]) - (act[0] - act[1]));
+                    }
                     if (pM) { // v2.69 : Plan de Match = % de victoire (score accepté pour les vieux pronos)
                         const st = models.pm;
                         st.n++;
@@ -755,14 +762,17 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                     th += `<tr><td class="p-2 font-bold whitespace-nowrap">${st.label}</td><td class="p-2 text-center">${st.n}</td><td class="p-2 text-center font-bold ${st.n && st.w / st.n >= 0.5 ? 'text-green-500' : ''}">${st.n ? st.w + ' / ' + st.n + ' (' + pc(st.w, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? st.x + ' (' + pc(st.x, st.n) + ')' : '—'}</td><td class="p-2 text-center">${st.n ? (st.gap / st.n).toFixed(1) + unit : '—'}</td></tr>`;
                 });
                 th += '</tbody></table></div>';
-                th += '<p class="text-[10px] text-gray-400 mt-2">Vainqueur correct : bon gagnant prédit (match nul compté si prédiction d’égalité et match nul réel ; pour Plan de Match, le vainqueur prédit est celui dont le % dépasse 50). Écart moyen : différence de buts prédite vs réelle ; pour Plan de Match, écart du % avec le résultat (0 si perdu, 100 si gagné, 50 si nul), en points. Chaque modèle n’est compté que là où il a un prono (Poisson : au moins 3 matchs de recul, IA : texte avec un score clair attribué, Plan de Match : % saisi à la main).</p>';
+                th += '<p class="text-[10px] text-gray-400 mt-2">Vainqueur correct : bon gagnant prédit — pour Poisson, jugé sur les probabilités comme la carte fiabilité (score type nul = vainqueur désigné en prolongation) ; pour Plan de Match, celui dont le % dépasse 50. Écart moyen : différence de buts prédite vs réelle ; pour Plan de Match, écart du % avec le résultat (0 si perdu, 100 si gagné, 50 si nul), en points. Chaque modèle n’est compté que là où il a un prono (Poisson : au moins 3 matchs de recul, IA : texte avec un score clair attribué, Plan de Match : % saisi à la main).</p>';
                 if (done.length) {
                     const cell = (pr, act) => pr ? `<span class="${pr[0] === act[0] && pr[1] === act[1] ? 'text-green-500 font-bold' : ''}">${pr[0]}–${pr[1]}</span>` : '<span class="text-gray-400">—</span>';
                     const cellPm = (pr, act) => !pr ? '<span class="text-gray-400">—</span>' : (pr.s ? cell(pr.s, act) : `<span class="${(pr.side === 'H' ? 1 : -1) * (pr.pct > 50 ? 1 : (pr.pct < 50 ? -1 : 0)) === sgn(act[0] - act[1]) ? 'text-green-500 font-bold' : ''}">${pr.pct} % (${pr.side === 'H' ? 'dom' : 'ext'})</span>`);
-                    th += `<details class="mt-3"><summary class="text-xs font-bold cursor-pointer text-gray-500">Détail match par match (${done.length})</summary><div class="mt-2">${rows.map(r => `<div class="text-xs flex flex-wrap gap-x-3 gap-y-0.5 justify-between border-b border-gray-100 dark:border-gray-800 py-1"><span class="font-semibold">${duelFmtD(r.d)} — ${r.h} vs ${r.a}</span><span>réel <b>${r.act[0]}–${r.act[1]}</b> · Poisson ${cell(r.pP, r.act)} · Plan ${cellPm(r.pM, r.act)} · IA ${cell(r.pB, r.act)}</span></div>`).join('')}</div></details>`;
+                    th += `<details class="mt-3"><summary class="text-xs font-bold cursor-pointer text-gray-500">Détail match par match (${done.length})</summary><div class="mt-2">${rows.map(r => `<div class="text-xs flex flex-wrap gap-x-3 gap-y-0.5 justify-between border-b border-gray-100 dark:border-gray-800 py-1"><span class="font-semibold">${duelFmtD(r.d)} — ${r.h} vs ${r.a}</span><span>réel <b>${r.act[0]}–${r.act[1]}</b> · Poisson ${cell(r.pP && r.pP.s, r.act)} · Plan ${cellPm(r.pM, r.act)} · IA ${cell(r.pB, r.act)}</span></div>`).join('')}</div></details>`;
                 }
                 const pend = upcoming.filter(m => duelPickMap[duelKey(m)]);
                 th += `<p class="text-xs mt-3 ${pend.length ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}"><b>Pronos Plan de Match en attente</b> (comptabilisés dès que le match est joué) : ${pend.length ? pend.map(m => { const p = duelPickMap[duelKey(m)]; return `${duelFmtD(m.date)} ${m.homeTeam}–${m.awayTeam} : ${p.pct != null ? p.pct + ' % (' + (p.side === 'A' ? m.awayTeam : m.homeTeam) + ')' : p.hs + '–' + p.as}`; }).join(' · ') : 'aucun'}</p>`;
+                const iaMap = duelAttrBot(upcoming); // v2.74 : analyses IA déjà publiées pour des matchs à venir
+                const iaPend = upcoming.filter(m => iaMap[duelKey(m)]);
+                th += `<p class="text-xs mt-1 ${iaPend.length ? 'text-gray-600 dark:text-gray-300' : 'text-gray-400'}"><b>Pronos IA en attente</b> (analyses publiées avant le match, comptabilisées dès qu’il est joué) : ${iaPend.length ? iaPend.map(m => `${duelFmtD(m.date)} ${m.homeTeam}–${m.awayTeam} : ${iaMap[duelKey(m)].hs}–${iaMap[duelKey(m)].as}`).join(' · ') : 'aucun — lance une analyse du face-à-face, elle apparaîtra ici'}</p>`;
                 const adm = (!adminPassHash || adminUnlocked());
                 if (adm) {
                     let opts = '<option value="">— choisir un match —</option>';
