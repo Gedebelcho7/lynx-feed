@@ -14,6 +14,7 @@
                 }
             home.querySelectorAll('h3').forEach(h => {
                 if (h.dataset.foldInit) return;
+                if (h.closest('.article-body')) return; // v2.77 : les titres markdown de l'analyse du bot (dans la carte du coach) ne sont pas des sections repliables — ils héritaient d'un chevron et repliaient la carte au clic
                 const card = h.closest('div[class*="rounded-xl"]');
                 if (!card) return;
                 // le bandeau-titre = l'ancêtre du titre qui est enfant direct de la carte
