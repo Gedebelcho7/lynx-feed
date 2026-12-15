@@ -3222,5 +3222,22 @@ if (!st.finished && !st.paused) {
                 return lynxIaRun(false);
             } catch (e) {}
         };
+        function lynxIaBatch(keys) { // v2.78 : lance une série d'analyses IA — la suivante part quand la précédente est archivée (ou après 3 min de silence)
+            const runNext = () => {
+                if (!keys || !keys.length) { try { if (typeof showToast === 'function') showToast('✅ Toutes les analyses IA sont lancées.'); } catch (e) {} return; }
+                const k = keys.shift();
+                const before = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.length : 0;
+                lynxIaRun(true, k);
+                let tries = 0;
+                const poll = () => {
+                    tries++;
+                    const now = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.length : 0;
+                    if (now > before || tries > 36) setTimeout(runNext, 5000);
+                    else setTimeout(poll, 5000);
+                };
+                setTimeout(poll, 15000);
+            };
+            runNext();
+        }
         const autoIaWait = (n) => { setTimeout(() => { try { if (autoIaCheck() === false && n < 24) autoIaWait(n + 1); } catch (e) {} }, 5000); };
         autoIaWait(0);
