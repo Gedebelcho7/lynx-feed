@@ -3087,12 +3087,14 @@ if (!st.finished && !st.paused) {
                         try { // v2.70 : toute réponse du bot contenant un score est archivée dans bot-history → alimente la colonne IA du duel
                             if (/\d{1,2}\s*[–\-—]\s*\d{1,2}/.test(rawBotTxt)) {
                                 const doc76 = { date: new Date().toISOString(), analysis: rawBotTxt };
-                                try { // v2.76 : enrichit l'archive (équipes + score final) pour la carte « L'Œil du Coach IA » de l'accueil
-                                    const ups76 = allMatches.filter(x => x.season === activeSeason && !isMatchFinished(x) && (normalize(x.homeTeam).includes('valence') || normalize(x.awayTeam).includes('valence'))).sort((a, b) => new Date(a.date) - new Date(b.date));
+                                try { // v2.76/77 : enrichit l'archive (équipes + score final) pour la carte « L'Œil du Coach IA » — match choisi : ceux dont les DEUX équipes sont citées, sinon celui qui cite une équipe, le plus proche
+                                    const ups76 = allMatches.filter(x => x.season === activeSeason && !isMatchFinished(x)).sort((a, b) => new Date(a.date) - new Date(b.date));
                                     const nT76 = normalize(rawBotTxt);
-                                    if (ups76.length && nT76.includes(normalize(ups76[0].homeTeam)) && nT76.includes(normalize(ups76[0].awayTeam))) {
-                                        const sc76 = lynxIaScoreOf(rawBotTxt, ups76[0]);
-                                        if (sc76) Object.assign(doc76, { matchId: duelKey(ups76[0]), homeTeam: ups76[0].homeTeam, awayTeam: ups76[0].awayTeam, predScoreHome: sc76.hs, predScoreAway: sc76.as, confidence: 50 });
+                                    const both76 = ups76.filter(x => nT76.includes(normalize(x.homeTeam)) && nT76.includes(normalize(x.awayTeam)));
+                                    const pick76 = both76[0] || ups76.find(x => nT76.includes(normalize(x.homeTeam)) || nT76.includes(normalize(x.awayTeam)));
+                                    if (pick76) {
+                                        const sc76 = lynxIaScoreOf(rawBotTxt, pick76);
+                                        if (sc76) Object.assign(doc76, { matchId: duelKey(pick76), homeTeam: pick76.homeTeam, awayTeam: pick76.awayTeam, predScoreHome: sc76.hs, predScoreAway: sc76.as, confidence: 50 });
                                     }
                                 } catch (e76) {}
                                 await setDoc(doc(collection(db, `${basePath}/bot-history`)), doc76);
@@ -3194,10 +3196,10 @@ if (!st.finished && !st.paused) {
                 return homeFirst ? { hs: s.g1, as: s.g2 } : { hs: s.g2, as: s.g1 };
             } catch (e) { return null; }
         }
-        function lynxIaRun(force) { // force=true : lancement manuel (pas de limite des 36 h, pas de garde anti-doublon)
+        function lynxIaRun(force, matchKey) { // force=true : lancement manuel (pas de limite des 36 h, pas de garde anti-doublon) ; matchKey : analyse un match précis (v2.77), sinon le prochain match de Valence
             try {
                 if (typeof allMatches === 'undefined' || !allMatches || !allMatches.some(m => isMatchFinished(m))) return false; // calendrier pas encore chargé
-                const nm = allMatches.filter(m => m.season === activeSeason && !isMatchFinished(m) && (normalize(m.homeTeam).includes('valence') || normalize(m.awayTeam).includes('valence'))).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+                const nm = matchKey ? allMatches.find(x => !isMatchFinished(x) && duelKey(x) === matchKey) : allMatches.filter(m => m.season === activeSeason && !isMatchFinished(m) && (normalize(m.homeTeam).includes('valence') || normalize(m.awayTeam).includes('valence'))).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
                 if (!nm) return;
                 if (!force) {
                     if (adminPassHash && !adminUnlocked()) return;
