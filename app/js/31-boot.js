@@ -3046,6 +3046,7 @@ if (!st.finished && !st.paused) {
                 2. RÈGLE ANTI-INVENTION (LA PLUS IMPORTANTE) : pour tout ce qui touche aux scores, résultats, matchs, joueurs, gardiens, blessures, classements, stats, séries ou calendrier (Lynx, adversaires, ligue), les DONNÉES fournies ci-dessous font foi et sont tes SEULES sources. N’utilise JAMAIS la recherche web pour ces sujets, n’invente JAMAIS un score, une date, un joueur, une blessure, une météo ou un chiffre, même si tu crois t’en souvenir. Si l’information n’est pas dans les données, dis simplement que tu ne l’as pas. La recherche web reste possible uniquement pour du contexte général sans rapport avec les statistiques (règles du hockey, histoire lointaine du hockey français).
                 3. AUTO-ANALYSE : Consulte ton propre historique de pronostics ci-dessous. Si tu as prédit des victoires qui se sont soldées par des défaites (vérifie les résultats dans le calendrier), sois plus prudent. Si tu as été trop pessimiste, sois plus optimiste.
                 4. FICHE JOUEUR : si une FICHE DU JOUEUR est fournie plus bas, réponds à partir d'elle en priorité pour tout ce qui concerne ce joueur.
+                5. PRONO PROPRE : quand on te demande une analyse ou un prono de match, termine TOUJOURS par ton propre score exact au format « Équipe domicile X-Y Équipe extérieur », un SEUL score (pas d'alternative « ou 3-2 »), basé sur ton analyse des données fournies. Tu peux tout à fait diverger du score type du site si ton analyse le justifie — ton indépendance fait justement l'intérêt du duel des modèles.
                 
                 DONNÉES SAISON ${activeSeason}:
                 - Classement Poule B: ${rankSummary}
@@ -3085,6 +3086,7 @@ if (!st.finished && !st.paused) {
                         const md = marked.parse(rawBotTxt);
                         try { // v2.70 : toute réponse du bot contenant un score est archivée dans bot-history → alimente la colonne IA du duel
                             if (/\d{1,2}\s*[–\-—]\s*\d{1,2}/.test(rawBotTxt)) await setDoc(doc(collection(db, `${basePath}/bot-history`)), { date: new Date().toISOString(), analysis: rawBotTxt });
+                            try { if (typeof scheduleUI === 'function') scheduleUI(); } catch (e2) {} // v2.75 : rafraîchit le duel après une nouvelle analyse
                         } catch (e) {}
                         win.innerHTML += `<div class="flex justify-start"><div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 max-w-[85%] article-body text-sm">${md}</div></div>`; 
                         if(res.data.candidates[0].groundingMetadata?.groundingChunks) {
@@ -3146,3 +3148,28 @@ if (!st.finished && !st.paused) {
         // FIX (modularisation) : dans le monolithe, l'« await » de plus haut niveau garantissait que le SDK Firebase
         // était prêt avant bootApp. Ici, c'est la promesse window.__firebaseReady (définie dans 02-db.js) qui joue ce rôle.
         window.__firebaseReady.then(() => { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootApp); else bootApp(); });
+
+        // ==================== v2.75 : ANALYSE IA AUTOMATIQUE DE LA VEILLE ====================
+        // Un match de Valence dans moins de 36 h + admin déverrouillé + pas déjà faite aujourd'hui pour ce match
+        // → l'analyse du face-à-face est lancée discrètement au chargement du site (sans ouvrir la fenêtre du bot),
+        // archivée dans bot-history comme une analyse manuelle, et alimente la colonne IA du duel.
+        const autoIaCheck = () => {
+            try {
+                if (adminPassHash && !adminUnlocked()) return;
+                if (typeof allMatches === 'undefined' || !allMatches || !allMatches.some(m => isMatchFinished(m))) return false; // calendrier pas encore chargé
+                const nm = allMatches.filter(m => m.season === activeSeason && !isMatchFinished(m) && (normalize(m.homeTeam).includes('valence') || normalize(m.awayTeam).includes('valence'))).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
+                if (!nm) return;
+                const mt = new Date(nm.date).getTime(), now = Date.now();
+                if (mt <= now || mt - now > 36 * 3600e3) return;
+                const today = new Date().toISOString().slice(0, 10) + '|' + (nm.id || (nm.date + nm.homeTeam + nm.awayTeam));
+                if ((localStorage.getItem('lynx-auto-ia') || '') === today) return;
+                localStorage.setItem('lynx-auto-ia', today);
+                const inp = document.getElementById('user-input');
+                if (!inp || !document.getElementById('chat-form')) return;
+                inp.value = 'Fais-moi une analyse détaillée du face-à-face pour le match ' + nm.homeTeam + ' contre ' + nm.awayTeam + '.';
+                document.getElementById('chat-form').dispatchEvent(new Event('submit', { cancelable: true }));
+                try { if (typeof showToast === 'function') showToast('🤖 Analyse IA automatique lancée pour ' + nm.homeTeam + ' – ' + nm.awayTeam); } catch (e) {}
+            } catch (e) {}
+        };
+        const autoIaWait = (n) => { setTimeout(() => { try { if (autoIaCheck() === false && n < 24) autoIaWait(n + 1); } catch (e) {} }, 5000); };
+        autoIaWait(0);
