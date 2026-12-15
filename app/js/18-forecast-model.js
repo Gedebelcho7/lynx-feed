@@ -599,7 +599,7 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
                         try {
                             const lot = (typeof duelNextLot === 'function') ? duelNextLot() : [];
                             if (!lot.length) { if (typeof showToast === 'function') showToast('Aucun match à venir à analyser.'); return; }
-                            const go = () => { if (typeof lynxIaBatch === 'function') lynxIaBatch(lot.map(m => duelKey(m))); else if (typeof showToast === 'function') showToast('Série d’analyses indisponible : mets aussi le module 31 à jour.'); };
+                            const go = () => { duelIaBatch(lot.map(m => duelKey(m))); };
                             if (typeof appConfirm === 'function') appConfirm('Lancer ' + lot.length + ' analyse(s) IA pour la prochaine journée ? (la suivante démarre quand la précédente est terminée)', go);
                             else go();
                         } catch (e) {}
@@ -735,13 +735,33 @@ const shotH = totS > 0 ? (H - padB - 6) * 0.15 : 0;
             } catch (e) { alert('Erreur import CSV : ' + (e && e.message || e)); }
         }
 
-        function duelNextLot() { // v2.78b : le lot à analyser = les matchs de la PROCHAINE journée uniquement (le plus proche), pas tout ce qui reste
+        function duelNextLot() { // v2.80 : le lot = la journée du PROCHAIN MATCH DE VALENCE (un match reporté ne peut plus la détourner)
             const ups = allMatches.filter(m => m.season === activeSeason && (!m.type || m.type === 'Saison') && !isMatchFinished(m)).sort((a, b) => new Date(a.date) - new Date(b.date));
             if (!ups.length) return [];
-            const firstJ = ups.find(m => m.journee != null && m.journee !== '');
-            if (firstJ) return ups.filter(m => String(m.journee) === String(firstJ.journee));
-            const t0 = new Date(ups[0].date).getTime();
-            return ups.filter(m => new Date(m.date).getTime() <= t0 + 7 * 864e5); // sans numéros de journée : le prochain créneau de 7 jours
+            const anchor = ups.find(m => normalize(m.homeTeam).includes('valence') || normalize(m.awayTeam).includes('valence')) || ups[0];
+            if (anchor.journee != null && anchor.journee !== '') {
+                const lot = ups.filter(m => String(m.journee) === String(anchor.journee));
+                if (lot.length) return lot;
+            }
+            return ups.filter(m => Math.abs(new Date(m.date).getTime() - new Date(anchor.date).getTime()) <= 4 * 864e5); // repli : créneau de 4 jours autour du match
+        }
+
+        function duelIaBatch(keys) { // v2.80 : file d'analyses IA gérée ici (plus de dépendance à la version du module 31) — la suivante part quand la précédente est archivée, ou après 3 min de silence
+            const runNext = () => {
+                if (!keys || !keys.length) { try { if (typeof showToast === 'function') showToast('✅ Toutes les analyses IA sont lancées.'); } catch (e) {} return; }
+                const k = keys.shift();
+                const before = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.length : 0;
+                try { if (typeof lynxIaRun === 'function') lynxIaRun(true, k); else if (typeof showToast === 'function') showToast('Analyse IA indisponible : mets aussi le module 31 à jour (v2.77 ou plus).'); } catch (e) {}
+                let tries = 0;
+                const poll = () => {
+                    tries++;
+                    const now = (typeof botHistory !== 'undefined' && botHistory) ? botHistory.length : 0;
+                    if (now > before || tries > 36) setTimeout(runNext, 5000);
+                    else setTimeout(poll, 5000);
+                };
+                setTimeout(poll, 15000);
+            };
+            runNext();
         }
 
         function duelRenderTable() {
