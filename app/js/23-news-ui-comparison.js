@@ -153,7 +153,22 @@
             const card = document.getElementById('home-bot-card');
             if(!botHistory.length) { card.classList.add('hidden'); return; }
             
-            const latest = botHistory[0]; // Sorted by listener
+            let latest = botHistory[0]; // trié du plus récent au plus ancien
+            try { // v2.81 : priorité à l'analyse du PROCHAIN MATCH DE VALENCE, sinon celle du prochain match à venir, sinon la plus récente
+                const ups = allMatches.filter(x => x.season === activeSeason && !isMatchFinished(x) && (normalize(x.homeTeam).includes('valence') || normalize(x.awayTeam).includes('valence'))).sort((a, b) => new Date(a.date) - new Date(b.date));
+                const prioOf = (h) => {
+                    if (h.matchId) {
+                        const m = allMatches.find(x => duelKey(x) === h.matchId);
+                        if (m && !isMatchFinished(m)) return (ups.length && duelKey(m) === duelKey(ups[0])) ? 0 : 1;
+                        return 2;
+                    }
+                    if (ups.length) { const nm = ups[0]; const nT = normalize(String(h.analysis || h.content || '')); if (nT.includes(normalize(nm.homeTeam)) && nT.includes(normalize(nm.awayTeam))) return 0; }
+                    return 2;
+                };
+                const p0 = botHistory.find(h => prioOf(h) === 0);
+                if (p0) latest = p0;
+                else { const p1 = botHistory.find(h => prioOf(h) === 1); if (p1) latest = p1; }
+            } catch (e81) {}
             if(!latest) { card.classList.add('hidden'); return; }
             
             card.classList.remove('hidden');
