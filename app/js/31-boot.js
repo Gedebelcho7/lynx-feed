@@ -1,5 +1,6 @@
 // v2.14 : ouverture directe du fichier (file://) → le navigateur bloque l'auth Firebase et les notifications : bandeau d'explication
-            if (location.protocol === 'file:') {
+            const bootApp = async () => {
+                        if (location.protocol === 'file:') {
                 try {
                     const fbw = document.createElement('div');
                     fbw.className = 'fixed bottom-3 left-3 right-3 md:left-auto md:right-3 md:w-96 z-[9999] bg-amber-100 border-2 border-amber-500 text-amber-900 text-xs font-bold rounded-xl p-3 shadow-2xl';
