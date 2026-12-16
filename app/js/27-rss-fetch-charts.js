@@ -1,36 +1,249 @@
-//        ===== LECTEUR RSS (hashId, proxies, filtrage) + STATS VISUELLES (graphiques, supériorités, classement, chauds du moment) =====
-        // NB : hashId (util de hachage utilisé aussi par l export .ics et le push) est déclaré ici, comme dans le monolithe.
-        // ==================== LECTEUR RSS (filtrage par mots-clés Lynx) ====================
+//        ===== LECTEUR RSS (hashId, proxies anti-bot, parseur hybride) + STATS VISUELLES (graphiques, supériorités, classement, chauds du moment) =====
+        // NB : hashId (outil de hachage utilisé aussi par l'export .ics et le push) est déclaré ici, comme dans le monolithe.
+        // ==================== LECTEUR RSS (filtrage par mots-clés Lynx & contournement Anti-Bot BANGER) ====================
         const hashId = (s) => { let h = 5381; const str = String(s); for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) >>> 0; return 'h' + h.toString(36); };
-        const RSS_PROXIES = [
-            (u) => u, // essai direct : certains flux (Bluesky, forums...) autorisent déjà le CORS
-            (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
-            (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`,
-            (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
-            (u) => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`, // variante JSON {contents} — gérée plus bas
-            (u) => `https://r.jina.ai/${u}` // extracteur de page : passe souvent là où les sites bloquent les proxys classiques
+
+        // Mémoire persistante des meilleures passerelles par domaine (évite de perdre du temps sur les proxys bloqués)
+        const RSS_MEM_KEY = 'lynx_rss_best_strat_v1';
+        const getBestStratMap = () => { try { return JSON.parse(localStorage.getItem(RSS_MEM_KEY) || '{}'); } catch (e) { return {}; } };
+        const saveBestStrat = (domain, stratName) => {
+            try { const m = getBestStratMap(); m[domain] = stratName; localStorage.setItem(RSS_MEM_KEY, JSON.stringify(m)); } catch (e) {}
+        };
+
+        // Cache mémoire court terme (20 min) pour éviter le ban IP en cas de rechargements rapprochés (ignoré si refresh manuel)
+        const _rssMemCache = new Map();
+
+        // Stratégies de récupération classées par technologie de contournement
+        const RSS_STRATEGIES = [
+            // Tier 1 : Direct & Convertisseurs RSS->JSON dédiés (IPs serveurs souvent whitelistées)
+            { name: 'direct', tier: 1, build: (u) => u, type: 'raw' },
+            { name: 'rss2json', tier: 1, build: (u) => `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(u)}`, type: 'rss2json' },
+            { name: 'feed2json', tier: 1, build: (u) => `https://feed2json.org/convert?url=${encodeURIComponent(u)}`, type: 'feed2json' },
+            // Tier 2 : Proxys CORS / Edge Workers
+            { name: 'allorigins-raw', tier: 2, build: (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`, type: 'raw' },
+            { name: 'corsproxy', tier: 2, build: (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}`, type: 'raw' },
+            { name: 'codetabs', tier: 2, build: (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`, type: 'raw' },
+            { name: 'allorigins-json', tier: 2, build: (u) => `https://api.allorigins.win/get?url=${encodeURIComponent(u)}`, type: 'allorigins' },
+            // Tier 3 : Navigateurs Headless / Extracteurs IA (contournent Cloudflare JS Challenge & Datadome)
+            { name: 'jina', tier: 3, build: (u) => `https://r.jina.ai/${u}`, type: 'jina' },
+            { name: 'jina-nocache', tier: 3, build: (u) => `https://r.jina.ai/${u}${u.includes('?') ? '&' : '?'}_cb=${Date.now()}`, type: 'jina' }
         ];
-        async function fetchFeedText(url) {
-            for (const mk of RSS_PROXIES) {
-                try {
-                    const r = await fetch(mk(url), { signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
-                    if (r.ok) { let t = await r.text(); if (t && t.length > 60) { try { const j = JSON.parse(t); if (j && typeof j.contents === 'string' && j.contents.length > 60) t = j.contents; } catch (e) {} return t; } }
-                } catch (e) { /* proxy suivant */ }
-            }
-            throw new Error('Flux inaccessible (CORS/proxy)');
+
+        // Détection fine des pages de blocage anti-bot (Cloudflare, Datadome, Akamai, Captcha)
+        function detectBlockReason(text) {
+            if (!text || text.length < 60) return 'Réponse vide';
+            const head = text.slice(0, 2000).toLowerCase();
+            if (head.includes('just a moment...') || head.includes('cf-browser-verification') || head.includes('attention required! | cloudflare') || head.includes('cf-challenge')) return 'Cloudflare';
+            if (head.includes('datadome') || head.includes('captcha-delivery') || head.includes('geo.captcha-delivery')) return 'Datadome/Captcha';
+            if (head.includes('access denied') && (head.includes('ray id') || head.includes('edgesuite') || head.includes('reference #'))) return 'WAF/Akamai';
+            if (head.includes('enable javascript and cookies to continue')) return 'JS Challenge';
+            return null;
         }
-        function parseFeedXml(xmlText, feedName) {
-            let d = new DOMParser().parseFromString(xmlText, 'text/xml');
-            if (d.querySelector('parsererror')) d = new DOMParser().parseFromString(xmlText, 'text/html');
+
+        // Parseur spécialisé pour la sortie Markdown de r.jina.ai (lorsque le flux est converti en texte/liens)
+        function parseJinaFallback(text, feedName) {
+            const items = [];
+            const mdLinkRegex = /\[([^\]]{12,200})\]\((https?:\/\/[^\s)]+)\)/g;
+            let match;
+            const seen = new Set();
+            while ((match = mdLinkRegex.exec(text)) !== null) {
+                const title = match[1].replace(/\s+/g, ' ').trim();
+                const link = match[2].trim();
+                // Filtrer les ressources statiques et liens de navigation génériques
+                if (/\.(png|jpg|jpeg|gif|svg|css|js|ico|woff2?)(\?|$)/i.test(link)) continue;
+                if (/^(accueil|home|menu|connexion|login|inscription|contact|mentions|cookies|rss|feed|suivant|précédent)$/i.test(title)) continue;
+                if (seen.has(link)) continue;
+                seen.add(link);
+
+                const start = Math.max(0, match.index - 120);
+                const end = Math.min(text.length, match.index + match[0].length + 280);
+                const snippet = text.slice(start, end).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/[#*_`>|]/g, ' ').replace(/\s+/g, ' ').trim();
+                items.push({ title, link, pubDate: new Date().toISOString(), description: snippet, source: feedName });
+            }
+            return items;
+        }
+
+        // Parseur universel : XML (RSS/Atom/RDF), JSON (rss2json/feed2json/Bluesky) et Markdown (Jina AI)
+        function parseFeedData(payload, feedName, strategyType = 'raw') {
+            if (!payload) return [];
+
+            // Cas 1 : Réponse JSON structurée (rss2json ou feed2json)
+            if (typeof payload === 'object' && Array.isArray(payload.items)) {
+                return payload.items.map(it => ({
+                    title: (it.title || '').trim(),
+                    link: (it.link || it.url || '').trim(),
+                    pubDate: it.pubDate || it.date_published || it.date_modified || '',
+                    description: (it.description || it.content || it.content_html || it.summary || '').trim(),
+                    source: feedName
+                })).filter(it => it.title || it.link);
+            }
+
+            const rawText = String(payload);
+
+            // Cas 2 : Extraction Jina AI en Markdown brut
+            if (strategyType === 'jina' && !rawText.trim().startsWith('<')) {
+                return parseJinaFallback(rawText, feedName);
+            }
+
+            // Cas 3 : XML standard (RSS 2.0 / Atom / RDF) avec nettoyage préventif des caractères illégaux
+            const cleaned = rawText.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '').replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+            let d = new DOMParser().parseFromString(cleaned, 'text/xml');
+            if (d.querySelector('parsererror')) {
+                d = new DOMParser().parseFromString(cleaned, 'text/html');
+            }
+
             const items = [...d.querySelectorAll('item'), ...d.querySelectorAll('entry')];
-            return items.map(it => {
+            const parsed = items.map(it => {
                 const g = (sel) => { const el = it.querySelector(sel); return el ? el.textContent.trim() : ''; };
                 let link = g('link');
-                const linkEl = it.querySelector('link');
-                if (linkEl && linkEl.getAttribute && linkEl.getAttribute('href')) link = linkEl.getAttribute('href');
-                return { title: g('title'), link, pubDate: g('pubDate') || g('updated') || g('published'), description: g('description') || g('summary') || g('content'), source: feedName };
-            });
+                const linkEl = it.querySelector('link[href]') || it.querySelector('link');
+                if (linkEl && linkEl.getAttribute && linkEl.getAttribute('href')) {
+                    link = linkEl.getAttribute('href').trim();
+                }
+                if (!link || !link.startsWith('http')) {
+                    const guid = g('guid');
+                    if (guid.startsWith('http')) link = guid;
+                }
+                // Certains flux (Bluesky, Google Alerts) n'ont parfois qu'une description sans titre explicite
+                let title = g('title');
+                const desc = g('description') || g('summary') || g('content') || g('content\\:encoded');
+                if (!title && desc) {
+                    title = desc.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 110);
+                }
+                return {
+                    title,
+                    link,
+                    pubDate: g('pubDate') || g('updated') || g('published') || g('dc\\:date') || g('date'),
+                    description: desc,
+                    source: feedName
+                };
+            }).filter(it => it.title || it.link);
+
+            if (!parsed.length && strategyType === 'jina') {
+                return parseJinaFallback(rawText, feedName);
+            }
+            return parsed;
         }
+
+        // Exécute une stratégie unique avec timeout et vérification anti-bot
+        async function trySingleStrategy(strat, cleanUrl, feedName) {
+            const targetUrl = strat.build(cleanUrl);
+            const r = await fetch(targetUrl, {
+                signal: AbortSignal.timeout ? AbortSignal.timeout(11000) : undefined,
+                headers: strat.type === 'direct' ? { 'Accept': 'application/rss+xml, application/xml, text/xml, */*' } : undefined
+            });
+            if (!r.ok) throw new Error(`HTTP ${r.status}`);
+
+            const text = await r.text();
+            const blockReason = detectBlockReason(text);
+            if (blockReason) throw new Error(blockReason);
+
+            let items = [];
+            if (strat.type === 'rss2json') {
+                const j = JSON.parse(text);
+                if (j && j.status === 'ok' && Array.isArray(j.items)) items = parseFeedData(j, feedName, 'rss2json');
+            } else if (strat.type === 'feed2json') {
+                const j = JSON.parse(text);
+                if (j && Array.isArray(j.items)) items = parseFeedData(j, feedName, 'feed2json');
+            } else if (strat.type === 'allorigins') {
+                const j = JSON.parse(text);
+                if (j && typeof j.contents === 'string') {
+                    const innerBlock = detectBlockReason(j.contents);
+                    if (innerBlock) throw new Error(innerBlock);
+                    items = parseFeedData(j.contents, feedName, 'raw');
+                }
+            } else {
+                items = parseFeedData(text, feedName, strat.type);
+            }
+
+            if (!items || !items.length) throw new Error('0 article extrait');
+            return { items, stratName: strat.name };
+        }
+
+        // Plan B : Si le flux RSS d'un site ultra-protégé (ex: EliteProspects) est bloqué, on tente la page web publique via Jina
+        function getHtmlFallbackUrl(rssUrl) {
+            if (/eliteprospects\.com\/rss\/team\/1236\/valence/i.test(rssUrl)) {
+                return 'https://www.eliteprospects.com/team/1236/valence';
+            }
+            if (/eliteprospects\.com\/rss\/league\/france2/i.test(rssUrl)) {
+                return 'https://www.eliteprospects.com/league/france2/transfers';
+            }
+            if (/eliteprospects\.com\/rss\/league\/france3/i.test(rssUrl)) {
+                return 'https://www.eliteprospects.com/league/france3/transfers';
+            }
+            return null;
+        }
+
+        async function fetchAndParseFeed(url, feedName, forceRefresh = false) {
+            const cleanUrl = String(url || '').trim();
+            if (!cleanUrl) throw new Error('URL vide');
+
+            // 1. Vérification du cache mémoire (20 minutes) si pas de rafraîchissement manuel
+            const cached = _rssMemCache.get(cleanUrl);
+            if (!forceRefresh && cached && (Date.now() - cached.ts < 20 * 60 * 1000)) {
+                return cached.data;
+            }
+
+            let domain = 'default';
+            try { domain = new URL(cleanUrl).hostname; } catch (e) {}
+
+            // 2. Réordonner les stratégies pour tester en priorité celle qui a fonctionné la dernière fois sur ce domaine
+            const bestMap = getBestStratMap();
+            const preferredName = bestMap[domain];
+            const ordered = [...RSS_STRATEGIES];
+            if (preferredName) {
+                const idx = ordered.findIndex(s => s.name === preferredName);
+                if (idx > 0) { const [fav] = ordered.splice(idx, 1); ordered.unshift(fav); }
+            }
+
+            let lastError = 'Anti-bot';
+
+            // 3. Si on a une stratégie favorite mémorisée, on la tente en solo ultra-rapide d'abord
+            if (preferredName) {
+                try {
+                    const res = await trySingleStrategy(ordered[0], cleanUrl, feedName);
+                    const out = { items: res.items, via: res.stratName };
+                    _rssMemCache.set(cleanUrl, { ts: Date.now(), data: out });
+                    return out;
+                } catch (e) {
+                    lastError = e.message || lastError;
+                }
+            }
+
+            // 4. Course parallèle par vagues (Tier 1 -> Tier 2 -> Tier 3) via Promise.any : le premier qui passe gagne !
+            const remaining = preferredName ? ordered.slice(1) : ordered;
+            const tiers = [1, 2, 3];
+            for (const t of tiers) {
+                const wave = remaining.filter(s => s.tier === t);
+                if (!wave.length) continue;
+                try {
+                    const winner = await Promise.any(wave.map(strat => trySingleStrategy(strat, cleanUrl, feedName)));
+                    saveBestStrat(domain, winner.stratName);
+                    const out = { items: winner.items, via: winner.stratName };
+                    _rssMemCache.set(cleanUrl, { ts: Date.now(), data: out });
+                    return out;
+                } catch (aggErr) {
+                    if (aggErr && Array.isArray(aggErr.errors) && aggErr.errors.length) {
+                        lastError = aggErr.errors[aggErr.errors.length - 1].message || lastError;
+                    }
+                }
+            }
+
+            // 5. Ultime recours : Scraping de la page HTML équivalente via Jina AI (pour EliteProspects notamment)
+            const fallbackPage = getHtmlFallbackUrl(cleanUrl);
+            if (fallbackPage) {
+                try {
+                    const jinaStrat = { name: 'jina-html-fallback', build: (u) => `https://r.jina.ai/${u}`, type: 'jina' };
+                    const res = await trySingleStrategy(jinaStrat, fallbackPage, feedName);
+                    const out = { items: res.items, via: 'HTML-Fallback' };
+                    _rssMemCache.set(cleanUrl, { ts: Date.now(), data: out });
+                    return out;
+                } catch (e) {}
+            }
+
+            throw new Error(lastError);
+        }
+
         // v2.18 : tous les mots-clés reconnus pour une équipe — son nom complet (avec et sans article)
         // et les alias saisis en Admin (ex. « les Corsaires de Nantes » → aussi « nantes »).
         function teamKwList(teamName) {
@@ -46,6 +259,7 @@
             }
             return [...out].filter(Boolean);
         }
+
         // v2.18 : filtre automatique « prochain adversaire » — ses mots-clés s'ajoutent à TOUS les flux
         // jusqu'à 3 h après le coup d'envoi, puis suivent le match suivant.
         function refreshRssDynKws() {
@@ -59,18 +273,23 @@
                 rssDynKws = opp ? teamKwList(opp) : [];
             } catch (e) { rssDynKws = []; }
         }
+
         function keywordMatch(item, feed) {
             const fk = feed && feed.kws ? String(feed.kws).split(/[;,]/).map(s => s.trim()).filter(Boolean) : null;
             // v2.22 : les mots-clés « prochain adversaire » ne passent PLUS sur les flux qui ont leurs propres
             // restrictions (kws) — ils ne s'ajoutent qu'aux flux au filtre global, sinon les restrictions
             // individuelles étaient ignorées pour ces articles.
             const kws = [...(fk && fk.length ? fk : rssKeywords), ...((fk && fk.length) ? [] : rssDynKws)];
+            // Joker "*" : accepte tout le flux sans filtrer (pratique pour les flux dédiés Lynx)
+            if (kws.includes('*')) return ['tout'];
             const hay = normalize(item.title + ' ' + (item.description || '').replace(/<[^>]*>/g, ' '));
             return kws.filter(k => k && k.trim() && hay.includes(normalize(k)));
         }
+
         async function saveRssSettings(feeds, keywords) {
             await setDoc(doc(db, `${basePath}/settings/general`), { rssFeeds: feeds, rssKeywords: keywords, rssTeamAliases }, { merge: true });
         }
+
         let rssRefreshing = false; let lastRssRefresh = 0;
         async function refreshRss(manual) {
             if (rssRefreshing) return;
@@ -79,37 +298,53 @@
             rssRefreshing = true; lastRssRefresh = now;
             refreshRssDynKws(); // v2.18 : mots-clés du prochain adversaire à jour avant l'analyse
             const setStat = (t) => { const el = document.getElementById('rss-refresh-status'); if (el) el.innerHTML = t; };
-            setStat('<i class="fa-solid fa-spinner fa-spin mr-1"></i>Analyse des flux RSS en cours...');
+            setStat('<i class="fa-solid fa-spinner fa-spin mr-1"></i>Analyse parallèle des flux RSS (mode anti-bot actif)...');
             const existing = new Set(rssItems.map(i => (i.link || i.title || '').trim().toLowerCase()));
             let saved = 0, okFeeds = 0; const failed = [];
-            for (const feed of rssFeeds) {
-                try {
-                    const xml = await fetchFeedText(feed.url);
-                    const items = parseFeedXml(xml, feed.name);
-                    for (const it of items) {
-                        const hits = keywordMatch(it, feed);
-                        if (!hits.length) continue;
-                        const key = (it.link || it.title || '').trim().toLowerCase();
-                        if (!key || existing.has(key)) continue;
-                        existing.add(key);
-                        let d = it.pubDate ? new Date(it.pubDate) : new Date();
-                        if (isNaN(d.getTime())) d = new Date();
-                        await setDoc(doc(db, `${basePath}/rss-items/${hashId(key)}`), {
-                            title: it.title, link: it.link || '',
-                            description: (it.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400),
-                            source: feed.name, keywords: hits.join(', '),
-                            pubDate: d.toISOString(), fetchedAt: new Date().toISOString()
-                        }, { merge: true });
-                        saved++;
+
+            // Traitement par lots de 4 flux en parallèle pour une vitesse maximale
+            const CONCURRENCY = 4;
+            for (let i = 0; i < rssFeeds.length; i += CONCURRENCY) {
+                const batch = rssFeeds.slice(i, i + CONCURRENCY);
+                await Promise.all(batch.map(async (feed) => {
+                    try {
+                        const { items, via } = await fetchAndParseFeed(feed.url, feed.name, !!manual);
+                        for (const it of items) {
+                            const hits = keywordMatch(it, feed);
+                            if (!hits.length) continue;
+                            const key = (it.link || it.title || '').trim().toLowerCase();
+                            if (!key || existing.has(key)) continue;
+                            existing.add(key);
+                            let d = it.pubDate ? new Date(it.pubDate) : new Date();
+                            if (isNaN(d.getTime())) d = new Date();
+                            await setDoc(doc(db, `${basePath}/rss-items/${hashId(key)}`), {
+                                title: it.title,
+                                link: it.link || '',
+                                description: (it.description || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400),
+                                source: feed.name,
+                                keywords: hits.join(', '),
+                                pubDate: d.toISOString(),
+                                fetchedAt: new Date().toISOString()
+                            }, { merge: true });
+                            saved++;
+                        }
+                        feed._ok = true;
+                        feed._via = via;
+                        okFeeds++;
+                    } catch (e) {
+                        feed._ok = false;
+                        feed._err = e.message || 'Bloqué';
+                        failed.push(`${feed.name} (${feed._err})`);
                     }
-                    feed._ok = true; okFeeds++;
-                } catch (e) { feed._ok = false; failed.push(feed.name); }
+                }));
                 renderRssAdmin();
             }
-            setStat(`Analyse terminée : ${saved} nouvel(s) article(s) Lynx enregistré(s). Flux OK : ${okFeeds}/${rssFeeds.length}${failed.length ? ' — échecs : ' + failed.join(', ') : ''}.`);
+
+            setStat(`Analyse terminée : <strong>${saved}</strong> nouvel(s) article(s) Lynx enregistré(s). Flux OK : <strong>${okFeeds}/${rssFeeds.length}</strong>${failed.length ? ' — échecs : ' + failed.join(', ') : ''}.`);
             rssRefreshing = false;
             renderRssSection();
         }
+
         // ==================== STATS VISUELLES (graphiques) ====================
         function chartBarRow(label, value, max, hl) {
             const pct = max > 0 ? Math.max(3, Math.round(value / max * 100)) : 0;
