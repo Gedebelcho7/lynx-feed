@@ -1,5 +1,26 @@
 // ===== TABLEAU DE TOUTES LES ÉQUIPES + FICHE DÉTAILLÉE (title-chip / at-sort-th) =====
         let _atSort = { k: "pts", dir: -1 };
+        // v2.82 : stats du CALENDRIER OFFICIEL (tous les matchs finis de la saison) — MJ, points, bilan, buts.
+        // Avant, le tableau et la fiche affichaient ces compteurs depuis les seuls déroulés archivés avec
+        // événements (souvent une fraction de la saison) : « MJ 3 » pour une équipe à 14 matchs officiels,
+        // en désaccord total avec le classement et le dossier avant-match.
+        function atCalStats() {
+            const m = {};
+            const get = (nm) => { const k = normalize(nm || '?'); if (!m[k]) m[k] = { name: nm || '?', mj: 0, w: 0, wot: 0, n: 0, l: 0, lot: 0, gf: 0, ga: 0, pts: 0 }; return m[k]; };
+            (allMatches || []).forEach(x => {
+                if (!x || x.season !== activeSeason || (x.type && x.type !== 'Saison') || !isMatchFinished(x) || x.scoreHome == null || x.scoreAway == null) return;
+                const prol = !!x.isProl, sh = Number(x.scoreHome), sa = Number(x.scoreAway);
+                const ptsOf = (s, o) => s > o ? (prol ? 2 : 3) : (s < o ? (prol ? 1 : 0) : 1);
+                [[x.homeTeam, sh, sa], [x.awayTeam, sa, sh]].forEach(([nm, s, o]) => {
+                    const t = get(nm);
+                    t.mj++; t.gf += s; t.ga += o; t.pts += ptsOf(s, o);
+                    if (s > o) { if (prol) t.wot++; else t.w++; }
+                    else if (s < o) { if (prol) t.lot++; else t.l++; }
+                    else t.n++;
+                });
+            });
+            return m;
+        }
         async function renderAllTeams() {
             const anchor = document.getElementById("home-extremes-container");
             if (!anchor) return;
@@ -16,7 +37,10 @@
                 el.className = "bg-white/70 dark:bg-dark-card/70 backdrop-blur-lg p-4 rounded-xl shadow-xl mt-4";
                 anchor.parentNode.insertBefore(el, anchor.nextSibling);
             }
-            const ts = (S.teams || []).filter(t => t && t.name && (t.mj || t.rep));
+            const ts = (S.teams || []).filter(t => t && t.name && (t.mj || t.rep || t.realPts)); // v2.82 : une équipe du calendrier sans déroulé reste dans la table
+            const cal = atCalStats();
+            const ck = (t) => cal[normalize(t.name)] || { mj: 0, w: 0, wot: 0, n: 0, l: 0, lot: 0, gf: 0, ga: 0, pts: 0 };
+            const calCell = (t, which) => { const c2 = ck(t); return which === 'b' ? `${c2.w}-${c2.l}${c2.n ? '-' + c2.n : ''}${(c2.wot || c2.lot) ? ' <span class="text-[10px] text-gray-400">(' + (c2.wot || 0) + 'pp/' + (c2.lot || 0) + 'po)</span>' : ''}` : `${c2.gf}:${c2.ga}`; };
             if (!ts.length) { el.innerHTML = ""; return; }
             const cols = [
                 ["Équipe", "name", 0], ["MJ", "mj", -1], ["Pts", "pts", -1], ["Bilan", null, 0], ["Buts", null, 0], ["PP%", "ppr", -1], ["PK%", "pkr", -1],
@@ -33,13 +57,16 @@
             const k = _atSort.k;
             ts.sort((a, b) => {
                 if (k === "name") return _atSort.dir * String(a.name).localeCompare(String(b.name));
-                if (k === null || a[k] == null || b[k] == null) return (b.pts - a.pts) || (b.gf - b.ga) - (a.gf - a.ga);
+                if (k === "mj" || k === "pts") return _atSort.dir * (ck(b)[k] - ck(a)[k]); // v2.82 : MJ et Pts = calendrier officiel
+                if (k === null || a[k] == null || b[k] == null) return (ck(b).pts - ck(a).pts) || (ck(b).gf - ck(b).ga) - (ck(a).gf - ck(a).ga);
                 return _atSort.dir * (b[k] - a[k]);
             });
             const cell = (t, c) => {
                 switch (c[1]) {
                     case "name": return `<td class="py-2 px-2 font-bold text-left cursor-pointer team-detail-open hover:text-lynx-red" data-team="${xmlEsc(t.name)}">${xmlEsc(t.name)}</td>`;
-                    case null: return c[0] === "Bilan" ? `<td class="py-2 px-2 whitespace-nowrap">${t.w}-${t.l}${(t.wot || t.lot) ? ` <span class="text-[10px] text-gray-400">(${t.wot || 0}pp/${t.lot || 0}po)</span>` : ""}</td>` : `<td class="py-2 px-2 whitespace-nowrap">${t.gf}:${t.ga}</td>`;
+                    case "mj": return `<td class="py-2 px-2">${ck(t).mj}</td>`; // v2.82 : calendrier officiel
+                    case "pts": return `<td class="py-2 px-2">${ck(t).pts}</td>`; // v2.82 : calendrier officiel
+                    case null: return c[0] === "Bilan" ? `<td class="py-2 px-2 whitespace-nowrap">${calCell(t, 'b')}</td>` : `<td class="py-2 px-2 whitespace-nowrap">${calCell(t, 'g')}</td>`;
                     case "ppr": return `<td class="py-2 px-2">${t.ppOcc ? Math.round(t.ppr * 100) + "%" : "—"}</td>`;
                     case "pkr": return `<td class="py-2 px-2">${t.penN ? Math.round(t.pkr * 100) + "%" : "—"}</td>`;
                     case "shm": return `<td class="py-2 px-2">${t.shotsN ? t.shm.toFixed(1) : "—"}</td>`;
@@ -50,12 +77,13 @@
                     default: return `<td class="py-2 px-2">${t[c[1]] != null ? t[c[1]] : "—"}</td>`;
                 }
             };
-            el.innerHTML = `<div class="flex items-center justify-between mb-2 flex-wrap gap-1"><h3 class="text-sm font-bold uppercase text-gray-500 tracking-widest">📊 Toutes les équipes — la saison en chiffres</h3><span class="text-[10px] text-gray-400">Clique sur un nom pour la fiche complète · clique sur un titre de colonne pour trier</span></div><div class="overflow-x-auto"><table class="w-full text-xs text-center min-w-[760px]"><thead><tr class="text-[10px] uppercase text-gray-400 border-b dark:border-gray-700">${cols.map(c => `<th class="py-2 px-2 cursor-pointer hover:text-lynx-red at-sort-th" data-k="${c[1] || ""}" data-lab="${c[0]}">${c[0]}${_atSort.k === c[1] ? (_atSort.dir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>${ts.map(t => `<tr class="border-b dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50">${cols.map(c => cell(t, c)).join("")}</tr>`).join("")}</tbody></table></div>`;
+            el.innerHTML = `<div class="flex items-center justify-between mb-2 flex-wrap gap-1"><h3 class="text-sm font-bold uppercase text-gray-500 tracking-widest">📊 Toutes les équipes — la saison en chiffres</h3><span class="text-[10px] text-gray-400">Clique sur un nom pour la fiche complète · clique sur un titre de colonne pour trier · MJ, Pts, Bilan, Buts : calendrier officiel — PP%, PK%, tirs, pénalités, 1er but, points mérités : déroulés archivés</span></div><div class="overflow-x-auto"><table class="w-full text-xs text-center min-w-[760px]"><thead><tr class="text-[10px] uppercase text-gray-400 border-b dark:border-gray-700">${cols.map(c => `<th class="py-2 px-2 cursor-pointer hover:text-lynx-red at-sort-th" data-k="${c[1] || ""}" data-lab="${c[0]}">${c[0]}${_atSort.k === c[1] ? (_atSort.dir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>${ts.map(t => `<tr class="border-b dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800/50">${cols.map(c => cell(t, c)).join("")}</tr>`).join("")}</tbody></table></div>`;
         }
         async function openTeamDetail(name) {
             let S; try { S = await seasonLiveStats(); } catch (e) { return; }
             const t = (S.teams || []).find(x => normalize(x.name) === normalize(name));
             if (!t) return;
+            const c = atCalStats()[normalize(t.name)] || { mj: 0, w: 0, wot: 0, n: 0, l: 0, lot: 0, gf: 0, ga: 0, pts: 0 }; // v2.82
             const T = computeTitles(S).filter(x => normalize(x.team) === normalize(name));
             const h = titlesHistory();
             const sn = String(activeSeason || "?");
@@ -77,7 +105,7 @@
                 modal.querySelector("#team-detail-close").onclick = () => toggleModal("team-detail-modal", false);
             }
             const dots = (t.form || []).slice(-5).map(f => `<span class="form-dot ${String(f)[0] === "V" ? "form-win" : (String(f)[0] === "D" ? "form-loss" : "form-draw")}" title="${f}"></span>`).join("");
-            document.getElementById("team-detail-content").innerHTML = `<h2 class="text-2xl font-black mb-1">${xmlEsc(t.name)}</h2><div class="flex items-center gap-2 mb-3">${dots}<span class="text-[10px] text-gray-400">forme (5 derniers)</span></div>${T.length ? `<div class="flex flex-wrap gap-1.5 mb-4">${T.map(x => `<span class="text-[10px] font-bold px-2 py-1 rounded-full bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">${x.icon} ${xmlEsc(x.label)} · ${xmlEsc(x.val)}</span>`).join("")}</div>` : ""}<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 text-sm"><div class="col-span-full text-[10px] text-gray-400 mb-1">⚖️ Séries, points « saison », matchs serrés, rebond, repos : calendrier officiel complet · buts, tirs, pénalités, buteurs : déroulés archivés</div>${row("Déroulés archivés", t.mj) + row("Points (déroulés)", t.pts) + row("Points (saison)", t.realPts + (t.xN ? " (mérités : " + Math.round(t.xPts) + ")" : "")) + row("Bilan", t.w + " V · " + (t.wot || 0) + " Vp · " + (t.lot || 0) + " Dp · " + t.l + " D") + row("Buts", t.gf + " pour / " + t.ga + " contre") + row("Supériorité", pp + " (" + t.supG + "/" + t.ppOcc + ")") + row("Infériorité", pk + " (" + t.infGa + " encaissés/" + t.penN + ")") + row("Tirs", (t.shotsN ? (t.shotsF / t.shotsN).toFixed(1) + " pour / match" : "—") + (t.shotsN ? " · " + (t.shotsAg / t.shotsN).toFixed(1) + " concédés" : "")) + row("Pénalités", (t.rep ? (t.penMin / t.rep).toFixed(1) + " min/match" : "—") + (t.pen5 ? " · " + t.pen5 + " en fin de match" : "")) + row("1er but", (t.fbN ? Math.round(t.fbW / t.fbN * 100) + "% (" + t.fbW + "/" + t.fbN + ")" : "—")) + row("Matchs serrés", t.closeN + " joués · " + t.closeW + " gagnés") + row("Remontées", t.behind2N + " mené après 2 tiers · " + t.behind2W + " gagné(s)") + row("Égalisations", t.eq + " dont " + t.eqW + " suivies d\'une victoire") + row("Fin de match", t.late + " buts après la 58e · " + t.lateGa + " encaissés") + row("Rebond après défaite", (t.bounceN ? Math.round(t.bounceW / t.bounceN * 100) + "% (" + t.bounceW + "/" + t.bounceN + ")" : "—")) + row("Meilleure série", (t.bestW ? t.bestW + " victoires" : "—") + (t.bestL ? " / " + t.bestL + " défaites" : "")) + row("Repos", "≤2j : " + (t.rest.a[0] ? (t.rest.a[1] / t.rest.a[0]).toFixed(2) + " pts/m" : "—") + " · 3-6j : " + (t.rest.b[0] ? (t.rest.b[1] / t.rest.b[0]).toFixed(2) + " pts/m" : "—") + " · >6j : " + (t.rest.c[0] ? (t.rest.c[1] / t.rest.c[0]).toFixed(2) + " pts/m" : "—"))}</div>${scorers.length ? `<div class="mt-4"><div class="text-[10px] font-black uppercase text-gray-400 mb-1">Buteurs (déroulés archivés)</div>${scorers.map(s => `<div class="flex justify-between text-sm py-0.5"><span>${xmlEsc(s)}</span><span class="font-bold">${t.scorers[s]}</span></div>`).join("")}${t.topDuo ? `<div class="text-[10px] text-gray-400 mt-1">Meilleur duo : ${xmlEsc(t.topDuo.label)} (${t.topDuo.n} fois)</div>` : ""}${t.topDec ? `<div class="text-[10px] text-gray-400">Buts décisifs : ${xmlEsc(t.topDec)}</div>` : ""}</div>` : ""}${past.length ? `<div class="mt-4"><div class="text-[10px] font-black uppercase text-gray-400 mb-1">Historique des titres (cette saison, sur cet appareil)</div><div class="text-xs text-gray-500 space-y-0.5">${past.map(p => `<div>🎖️ ${xmlEsc(p)}</div>`).join("")}</div></div>` : ""}`;
+            document.getElementById("team-detail-content").innerHTML = `<h2 class="text-2xl font-black mb-1">${xmlEsc(t.name)}</h2><div class="flex items-center gap-2 mb-3">${dots}<span class="text-[10px] text-gray-400">forme (5 derniers)</span></div>${T.length ? `<div class="flex flex-wrap gap-1.5 mb-4">${T.map(x => `<span class="text-[10px] font-bold px-2 py-1 rounded-full bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300">${x.icon} ${xmlEsc(x.label)} · ${xmlEsc(x.val)}</span>`).join("")}</div>` : ""}<div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 text-sm"><div class="col-span-full text-[10px] text-gray-400 mb-1">⚖️ Matchs, points, bilan, buts : calendrier officiel (${c.mj} matchs) · stats détaillées : déroulés archivés avec événements (${t.rep} matchs — le dossier avant-match compte tous les déroulés avec score, d'où des bases différentes)</div>${row("Matchs (calendrier officiel)", c.mj) + row("Points (saison)", t.realPts + (t.xN ? " (mérités : " + Math.round(t.xPts) + ")" : "")) + row("Bilan (calendrier officiel)", c.w + " V · " + c.wot + " Vp · " + c.n + " N · " + c.lot + " Dp · " + c.l + " D") + row("Buts (calendrier officiel)", c.gf + " pour / " + c.ga + " contre") + row("Supériorité", pp + " (" + t.supG + "/" + t.ppOcc + ")") + row("Infériorité", pk + " (" + t.infGa + " encaissés/" + t.penN + ")") + row("Tirs", (t.shotsN ? (t.shotsF / t.shotsN).toFixed(1) + " pour / match" : "—") + (t.shotsN ? " · " + (t.shotsAg / t.shotsN).toFixed(1) + " concédés" : "")) + row("Pénalités", (t.rep ? (t.penMin / t.rep).toFixed(1) + " min/match" : "—") + (t.pen5 ? " · " + t.pen5 + " en fin de match" : "")) + row("1er but", (t.fbN ? Math.round(t.fbW / t.fbN * 100) + "% (" + t.fbW + "/" + t.fbN + ")" : "—")) + row("Matchs serrés", t.closeN + " joués · " + t.closeW + " gagnés") + row("Remontées", t.behind2N + " mené après 2 tiers · " + t.behind2W + " gagné(s)") + row("Égalisations", t.eq + " dont " + t.eqW + " suivies d\'une victoire") + row("Fin de match", t.late + " buts après la 58e · " + t.lateGa + " encaissés") + row("Rebond après défaite", (t.bounceN ? Math.round(t.bounceW / t.bounceN * 100) + "% (" + t.bounceW + "/" + t.bounceN + ")" : "—")) + row("Meilleure série", (t.bestW ? t.bestW + " victoires" : "—") + (t.bestL ? " / " + t.bestL + " défaites" : "")) + row("Repos", "≤2j : " + (t.rest.a[0] ? (t.rest.a[1] / t.rest.a[0]).toFixed(2) + " pts/m" : "—") + " · 3-6j : " + (t.rest.b[0] ? (t.rest.b[1] / t.rest.b[0]).toFixed(2) + " pts/m" : "—") + " · >6j : " + (t.rest.c[0] ? (t.rest.c[1] / t.rest.c[0]).toFixed(2) + " pts/m" : "—"))}</div>${scorers.length ? `<div class="mt-4"><div class="text-[10px] font-black uppercase text-gray-400 mb-1">Buteurs (déroulés archivés)</div>${scorers.map(s => `<div class="flex justify-between text-sm py-0.5"><span>${xmlEsc(s)}</span><span class="font-bold">${t.scorers[s]}</span></div>`).join("")}${t.topDuo ? `<div class="text-[10px] text-gray-400 mt-1">Meilleur duo : ${xmlEsc(t.topDuo.label)} (${t.topDuo.n} fois)</div>` : ""}${t.topDec ? `<div class="text-[10px] text-gray-400">Buts décisifs : ${xmlEsc(t.topDec)}</div>` : ""}</div>` : ""}${past.length ? `<div class="mt-4"><div class="text-[10px] font-black uppercase text-gray-400 mb-1">Historique des titres (cette saison, sur cet appareil)</div><div class="text-xs text-gray-500 space-y-0.5">${past.map(p => `<div>🎖️ ${xmlEsc(p)}</div>`).join("")}</div></div>` : ""}`;
             toggleModal("team-detail-modal", true);
         }
         document.addEventListener("click", (ev) => {
