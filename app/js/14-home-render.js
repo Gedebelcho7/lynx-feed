@@ -1,17 +1,23 @@
 // ===== RENDU DE L'ACCUEIL : accordion, scores FFHG du jour, classement vivant, rivaux, trajectoire, séries & records, jour de match =====
-        // v2.22 : cases de l'accueil réductibles — un chevron sur chaque titre replie/déplie la carte (mémorisé par appareil)
+        // v2.22 : cases réductibles — un chevron sur chaque titre replie/déplie la carte (mémorisé par appareil)
+        // v2.82 : GÉNÉRALISÉ À TOUTES LES PAGES — chaque onglet (section) est couvert, pas seulement l'accueil.
+        // Clé mémorisée = id de section + titre (évite les collisions de titres entre onglets), les anciennes clés
+        // de l'accueil restent lues. Garde renforcée : seul un VRAI titre de carte est repliable (le h3 doit être
+        // le bandeau lui-même ou son enfant direct) — avant, le titre d'un article à la une dans les actus
+        // héritait d'un chevron : un clic sur l'article cachait durablement la ligne « Actualités » de la carte
+        // (c'était la grande carte vide de l'accueil sur mobile). Un clic sur un bouton, un champ ou un tri de
+        // colonne ne replie plus la carte non plus.
         function initHomeCollapse() {
-            // v2.30 : plusieurs zones (accueil + bloc « Toutes les équipes ») ET re-branchement automatique à chaque
-            // re-rendu (avant : un seul passage au boot, perdu dès que l'accueil se redessine → cases non réductibles).
-            const zones = ['home-summary', 'all-teams-block', 'home-extremes-container'].map(id => document.getElementById(id)).filter(Boolean);
-            if (!zones.length) return;
             let saved = {};
             try { saved = JSON.parse(localStorage.getItem('lynx_home_fold') || '{}'); } catch (e) {}
+            const root = document.body;
+            if (!root._foldObserver && window.MutationObserver) {
+                root._foldObserver = new MutationObserver(() => { try { initHomeCollapse(); } catch (e) {} });
+                root._foldObserver.observe(root, { childList: true, subtree: true });
+            }
+            const zones = [...document.querySelectorAll('section.main-content-section')];
+            ['home-summary', 'all-teams-block', 'home-extremes-container'].forEach(id => { const z = document.getElementById(id); if (z && !z.closest('section.main-content-section')) zones.push(z); });
             zones.forEach(home => {
-                if (!home._foldObserver && window.MutationObserver) {
-                    home._foldObserver = new MutationObserver(() => { try { initHomeCollapse(); } catch (e) {} });
-                    home._foldObserver.observe(home, { childList: true, subtree: true });
-                }
             home.querySelectorAll('h3').forEach(h => {
                 if (h.dataset.foldInit) return;
                 if (h.closest('.article-body')) return; // v2.77 : les titres markdown de l'analyse du bot (dans la carte du coach) ne sont pas des sections repliables — ils héritaient d'un chevron et repliaient la carte au clic
@@ -20,10 +26,13 @@
                 // le bandeau-titre = l'ancêtre du titre qui est enfant direct de la carte
                 let header = h;
                 while (header.parentElement && header.parentElement !== card) header = header.parentElement;
+                if (h !== header && h.parentElement !== header) return; // v2.82 : uniquement un vrai titre de carte (sinon le titre d'une actu repliait la carte au clic)
                 const body = [...card.children].filter(c => c !== header && !header.contains(c));
                 if (!body.length) return;
                 h.dataset.foldInit = '1';
-                const key = normalize(h.textContent).replace(/[^a-z0-9]/g, '').slice(0, 20) || 'case';
+                const pageId = (h.closest('section.main-content-section') || {}).id || 'x';
+                const baseKey = normalize(h.textContent).replace(/[^a-z0-9]/g, '').slice(0, 20) || 'case';
+                const key = pageId + ':' + baseKey;
                 const btn = document.createElement('button');
                 btn.type = 'button';
                 btn.className = 'home-fold-btn ml-auto shrink-0 w-7 h-7 rounded-full text-gray-400 hover:text-lynx-red hover:bg-gray-100 dark:hover:bg-gray-800 transition text-xs';
@@ -33,12 +42,17 @@
                     btn.textContent = open ? '▴' : '▾';
                     if (persist) { saved[key] = open ? 0 : 1; try { localStorage.setItem('lynx_home_fold', JSON.stringify(saved)); } catch (e) {} }
                 };
-                const toggle = (e) => { e.stopPropagation(); setOpen(body[0].style.display === 'none', true); };
+                const toggle = (e) => {
+                    if (e.target.closest('button:not(.home-fold-btn), select, input, textarea, a, label, th')) return; // v2.82 : un champ ou un tri ne doit pas replier la carte
+                    e.stopPropagation();
+                    setOpen(body[0].style.display === 'none', true);
+                };
                 btn.onclick = toggle;
                 header.classList.add('cursor-pointer', 'select-none');
                 header.appendChild(btn);
                 header.onclick = toggle;
-                setOpen(!(saved[key] === 1), false);
+                const st = (saved[key] !== undefined) ? saved[key] : (pageId === 'home-summary' ? saved[baseKey] : undefined); // reprend les anciens états de l'accueil
+                setOpen(!(st === 1), false);
             });
             });
         }
