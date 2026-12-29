@@ -3,6 +3,7 @@
         // ==================== ARTICLES AUTO (résultats & pronostics) + FLUX RSS + NOTIFICATIONS ====================
         const xmlEsc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const resolveGeminiKey = () => (typeof getLynxAiKey === 'function' ? getLynxAiKey() : (typeof apiKey !== 'undefined' ? apiKey : ''));
+        const resolveMistralKey = () => (typeof getLynxMistralKey === 'function' ? getLynxMistralKey() : (typeof mistralApiKey !== 'undefined' ? mistralApiKey : ''));
 
         // ===== APPEL GEMINI AVEC REPLI AUTOMATIQUE DE MODÈLE =====
         // Google retire régulièrement ses modèles "preview" : on essaie plusieurs modèles stables,
@@ -19,13 +20,14 @@
         let mistralCandidates = null;
         const AI_MISTRAL_MODELS = ['mistral-small-latest', 'ministral-3b-latest', 'open-mistral-nemo', 'mistral-tiny-latest'];
         async function callMistral(body) {
-            if (!mistralApiKey) return { ok: false, error: 'Aucune clé Mistral renseignée.' };
+            const activeMistralKey = resolveMistralKey();
+            if (!activeMistralKey) return { ok: false, error: 'Aucune clé Mistral renseignée.' };
             const sys = (body.systemInstruction && body.systemInstruction.parts && body.systemInstruction.parts[0] && body.systemInstruction.parts[0].text) || '';
             const usr = (body.contents || []).map(c => (c.parts || []).map(p => p.text || '').join('')).join('\n\n');
             // Découverte dynamique des modèles que CE compte peut utiliser (comme pour Gemini)
             if (!mistralCandidates) {
                 try {
-                    const r = await fetch('https://api.mistral.ai/v1/models', { headers: { 'Authorization': 'Bearer ' + mistralApiKey } });
+                    const r = await fetch('https://api.mistral.ai/v1/models', { headers: { 'Authorization': 'Bearer ' + activeMistralKey } });
                     if (r.ok) {
                         const d = await r.json();
                         const list = (d.data || []).map(m => m.id).filter(id => !/embed|ocr|moderation|pixtral|codestral|voice|transcribe|batch/i.test(id));
@@ -39,7 +41,7 @@
                 try {
                     const resp = await fetch('https://api.mistral.ai/v1/chat/completions', {
                         method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + mistralApiKey },
+                        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + activeMistralKey },
                         body: JSON.stringify({
                             model: mdl,
                             messages: [...(sys ? [{ role: 'system', content: sys }] : []), { role: 'user', content: usr || '' }],
@@ -48,7 +50,7 @@
                     });
                     if (resp.ok) {
                         const data = await resp.json();
-                        const txt = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+                        const txt = data && data.choices && data.choices[0] && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
                         if (txt) {
                             mistralWorkingModel = mdl;
                             // On renvoie une réponse au format Gemini pour que tout le reste du code marche pareil
@@ -58,6 +60,9 @@
                     } else {
                         const errData = await resp.json().catch(() => ({}));
                         errs.push(mdl + ' : HTTP ' + resp.status + ' — ' + String((errData.message) || (errData.error && errData.error.message) || 'erreur inconnue').slice(0, 150));
+                        if (resp.status === 429) {
+                            break;
+                        }
                     }
                 } catch (e) { errs.push(mdl + ' : ' + String(e).slice(0, 120)); }
             }
@@ -66,7 +71,8 @@
         }
         async function callGemini(body) {
             const activeKey = resolveGeminiKey();
-            if (!activeKey && !mistralApiKey) return { ok: false, error: 'Aucune clé IA renseignée (session Admin ou const mistralApiKey Mistral).' };
+            const activeMistralKey = resolveMistralKey();
+            if (!activeKey && !activeMistralKey) return { ok: false, error: 'Aucune clé IA renseignée (session Admin ou Mistral).' };
             if (!activeKey) return callMistral(body);
             // Découverte dynamique : on demande à Google la liste des modèles que CETTE clé peut utiliser
             if (!aiModelCandidates) {
@@ -75,6 +81,7 @@
             }
             const models = aiWorkingModel ? [aiWorkingModel, ...aiModelCandidates.filter(m => m !== aiWorkingModel)] : [...aiModelCandidates];
             const errs = [];
+            let hitRateLimit = false;
             for (const mdl of models) {
                 try {
                     const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${activeKey}`, {
@@ -90,7 +97,7 @@
                         const errData = await resp.json().catch(() => ({}));
                         const msg = `HTTP ${resp.status} — ${((errData.error && errData.error.message) || 'erreur inconnue').slice(0, 180)}`;
                         // Si la recherche web pose problème sur ce modèle, on réessaie sans
-                        if (body.tools && /tool|search|grounding/i.test(msg)) {
+                        if (resp.status !== 429 && body.tools && /tool|search|grounding/i.test(msg)) {
                             const plain = { ...body, tools: undefined };
                             const resp2 = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${activeKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plain) });
                             if (resp2.ok) {
@@ -99,13 +106,18 @@
                             }
                         }
                         errs.push(`${mdl} : ${msg}`);
+                        if (resp.status === 429) {
+                            hitRateLimit = true;
+                            aiWorkingModel = null;
+                            break;
+                        }
                     }
                 } catch (e) { errs.push(`${mdl} : ${String(e).slice(0, 120)}`); }
             }
-            aiModelCandidates = null; // on redécouvrira au prochain essai
-            console.warn('callGemini a échoué sur tous les modèles :', errs.join(' | '));
-            // Bascule automatique sur Mistral si Gemini est à sec (quota, etc.)
-            if (mistralApiKey) {
+            if (!hitRateLimit) aiModelCandidates = null; // on redécouvrira au prochain essai hors quota 429
+            console.warn('callGemini a échoué sur Gemini :', errs.join(' | '));
+            // Bascule automatique sur Mistral si Gemini est à sec (quota 429, etc.)
+            if (activeMistralKey) {
                 const fb = await callMistral(body);
                 if (fb.ok) { console.warn('Bascule IA sur Mistral (secours) :', fb.model); return fb; }
                 return { ok: false, error: 'Gemini : ' + errs.slice(0, 2).join(' | ').slice(0, 250) + ' — Mistral : ' + String(fb.error).slice(0, 150) };
@@ -134,7 +146,8 @@
 
         async function aiCompose(prompt, systemInstruction) {
             const activeKey = resolveGeminiKey();
-            if (!activeKey && !mistralApiKey) return null; // Gemini ou Mistral : une des deux clés suffit (callGemini bascule sur Mistral si besoin)
+            const activeMistralKey = resolveMistralKey();
+            if (!activeKey && !activeMistralKey) return null; // Gemini ou Mistral : une des deux clés suffit (callGemini bascule sur Mistral si besoin)
             const res = await callGemini({
                 contents: [{ parts: [{ text: prompt }] }],
                 systemInstruction: { parts: [{ text: systemInstruction }] },
