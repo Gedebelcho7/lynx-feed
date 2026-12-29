@@ -66,7 +66,11 @@
                     if (hit) return String(hit.season);
                 }
                 const seasons = new Set((allMatches || []).filter(m => m && m.season && normalize(m.homeTeam || '') + '|' + normalize(m.awayTeam || '') === key).map(m => String(m.season)));
-                return seasons.size === 1 ? [...seasons][0] : null;
+                if (seasons.size === 1) return [...seasons][0];
+                // v2.83 : paire ambiguë (jouée plusieurs saisons, date introuvable au calendrier) → on fait confiance
+                // au tag de saison du rapport s'il est cohérent avec l'un des candidats, au lieu de jeter le déroulé.
+                const tg = rep && rep.season ? String(rep.season) : null;
+                return (tg && seasons.has(tg)) ? tg : null;
             } catch (e) { return rep && rep.season ? String(rep.season) : null; }
         }
         
@@ -79,10 +83,14 @@
             const clusters = [];
             const pairOf = (rep) => [normalize(rep.homeTeam || ''), normalize(rep.awayTeam || '')].sort().join('|');
             const sameMatch = (a, b) => {
-                if (a.ffhgId && b.ffhgId) return String(a.ffhgId) === String(b.ffhgId);
+                // v2.83 : les ÉQUIPES d'abord — le flux FFHG renvoie le même n° (ex. 82102) pour des dizaines de
+                // matchs différents ; l'ancien test fusionnait donc tout ce lot en UN seul match (278 déroulés
+                // réduits à 39 !) et toutes les stats de la ligue étaient calculées sur une fraction des données.
                 if (pairOf(a) !== pairOf(b)) return false;
                 const da = String(a.date || '').trim(), db2 = String(b.date || '').trim();
-                return !da || !db2 || da === db2;
+                if (da && db2) return da === db2; // deux dates distinctes = aller/retour, pas le même match
+                if (a.ffhgId && b.ffhgId) return String(a.ffhgId) === String(b.ffhgId); // pas de date comparable : n° FFHG
+                return true; // même paire sans date comparable : même match (comportement historique)
             };
             reps.forEach(rep => {
                 if (!rep || !rep.homeTeam || !rep.awayTeam || !rep.date) return;
