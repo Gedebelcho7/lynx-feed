@@ -1383,7 +1383,7 @@
                 </div>
             </div>
             <!-- SECURITE ADMIN -->
-            <div id="tab-security" class="admin-tab-content space-y-6">
+<div id="tab-security" class="admin-tab-content space-y-6">
                 <div class="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
                     <h3 class="font-bold mb-1">Mot de passe admin</h3>
                     <p class="text-xs text-gray-500 mb-3">Si un mot de passe est défini, il est demandé à l'ouverture de l'Admin (puis mémorisé sur l'appareil). ⚠️ Protection légère contre les curieux — pas un coffre-fort : la base reste ouverte, garde l'URL semi-privée et fais des exports CSV réguliers.</p>
@@ -1394,6 +1394,65 @@
                     </div>
                     <div id="admin-pass-status" class="text-[10px] font-bold mt-2 text-gray-400"></div>
                 </div>
+
+                <!-- Bloc ajouté -->
+                <div class="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
+                    <h3 class="font-bold mb-1">Clé IA temporaire (session Admin)</h3>
+                    <p class="text-xs text-gray-500 mb-3">Stockée uniquement dans <code>sessionStorage</code> (effacée à la fermeture de l'onglet). Jamais enregistrée dans GitHub.</p>
+                    <div class="flex gap-2 items-end flex-wrap">
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="text-xs font-bold text-gray-500">Clé Gemini (AIza...)</label>
+                            <input id="admin-ai-key-input" type="password" class="border p-2 w-full text-sm rounded bg-white dark:bg-gray-700" placeholder="Colle ta clé ici" autocomplete="off">
+                        </div>
+                        <button id="btn-test-ai-key" type="button" class="btn-primary py-2 px-4 rounded text-sm font-bold">Tester &amp; utiliser</button>
+                        <button id="btn-clear-ai-key" type="button" class="py-2 px-4 rounded text-sm font-bold bg-red-600 text-white">Effacer</button>
+                    </div>
+                    <div id="admin-ai-key-status" class="text-xs font-bold mt-2 text-gray-400"></div>
+                </div>
+                <script>
+                (function () {
+                    const input = document.getElementById("admin-ai-key-input");
+                    const status = document.getElementById("admin-ai-key-status");
+                    const btnTest = document.getElementById("btn-test-ai-key");
+                    const btnClear = document.getElementById("btn-clear-ai-key");
+                    if (!input || !status || !btnTest || !btnClear) return;
+
+                    btnTest.addEventListener("click", async () => {
+                        const key = (input.value || "").trim();
+                        if (!key) {
+                            status.textContent = "Colle une clé avant de tester.";
+                            status.className = "text-xs font-bold mt-2 text-amber-500";
+                            return;
+                        }
+                        status.textContent = "Test en cours...";
+                        status.className = "text-xs font-bold mt-2 text-gray-400";
+                        try {
+                            const res = await fetch(
+                                "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(key)
+                            );
+                            if (res.ok) {
+                                setLynxAiKey(key);
+                                input.value = "";
+                                status.textContent = "OK — clé valide et activée pour cette session.";
+                                status.className = "text-xs font-bold mt-2 text-emerald-500";
+                            } else {
+                                status.textContent = "Clé refusée (HTTP " + res.status + ").";
+                                status.className = "text-xs font-bold mt-2 text-red-500";
+                            }
+                        } catch (_) {
+                            status.textContent = "Erreur réseau pendant le test.";
+                            status.className = "text-xs font-bold mt-2 text-red-500";
+                        }
+                    });
+
+                    btnClear.addEventListener("click", () => {
+                        setLynxAiKey("");
+                        input.value = "";
+                        status.textContent = "Clé effacée de la session.";
+                        status.className = "text-xs font-bold mt-2 text-gray-400";
+                    });
+                })();
+                </script>
             </div>
             <div id="tab-db" class="admin-tab-content space-y-6">
                 <div class="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
