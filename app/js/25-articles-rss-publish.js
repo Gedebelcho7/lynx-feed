@@ -4,7 +4,9 @@
         function notifyNewArticles(docs) {
             try {
                 if (seenNewsIds === null) { seenNewsIds = new Set(docs.map(d => d.id)); return; }
-                const fresh = docs.filter(d => !seenNewsIds.has(d.id));
+                // v2.83 : jamais de notification pour une actu vieille de plus de 48 h (article re-publié,
+                // corrigé, ou re-détecté par le flux) — on marque vu, on ne dérange pas.
+                const fresh = docs.filter(d => !seenNewsIds.has(d.id)).filter(d => { const t = new Date(d.date || 0).getTime(); return t && Date.now() - t < 48 * 3600e3; });
                 docs.forEach(d => seenNewsIds.add(d.id));
                 if (!fresh.length || !newsNotifEnabled() || getNotifPrefs().articles === false) return;
                 fresh.slice(0, 3).forEach(n => { new Notification('🏒 Lynx de Valence', { body: n.title, tag: n.id }); });
@@ -16,7 +18,8 @@
         function notifyNewRssItems(items) {
             try {
                 if (seenRssIds === null) { seenRssIds = new Set(items.map(i => i.id)); return; }
-                const fresh = items.filter(i => !seenRssIds.has(i.id));
+                // v2.83 : idem presse — pas de notification pour une actu de plus de 72 h
+                const fresh = items.filter(i => !seenRssIds.has(i.id)).filter(i => { const t = new Date(i.pubDate || i.fetchedAt || 0).getTime(); return t && Date.now() - t < 72 * 3600e3; });
                 items.forEach(i => seenRssIds.add(i.id));
                 if (!fresh.length || !newsNotifEnabled() || getNotifPrefs().actus === false) return;
                 fresh.slice(0, 3).forEach(i => { new Notification('🗞️ Actus Lynx', { body: (i.source ? i.source + ' — ' : '') + i.title, tag: i.id }); });
