@@ -255,9 +255,13 @@
         function ldTeamsAgg(docs) {
             const map = {};
             const get = (k) => map[k] || (map[k] = { key: k, disp: ldCanonMap[k] || k, mj: 0, v: 0, vap: 0, d: 0, dap: 0, bp: 0, bc: 0, t: [[0, 0], [0, 0], [0, 0]], ot: [0, 0], form: [], scorers: {}, dnaF: new Array(12).fill(0), dnaA: new Array(12).fill(0), penB: new Array(12).fill(0), penN: 0, penMin: 0, pm: [] });
+            const seenLd = {}; // v2.83 : un même match peut être archivé deux fois (collecte relancée, n° FFHG différent) — on ne le compte qu'une fois
             for (const rep of docs) {
                 const hk = ldCanon(rep.homeTeam), ak = ldCanon(rep.awayTeam);
                 if (!hk || !ak || hk === ak) continue;
+                const dk = [hk, ak].sort().join('|') + '|' + String(rep.date || '').slice(0, 10);
+                if (seenLd[dk]) continue;
+                seenLd[dk] = 1;
                 const sh = Number(rep.scoreHome), sa = Number(rep.scoreAway);
                 if (!isFinite(sh) || !isFinite(sa)) continue;
                 const perT = (rep.perT || []).map(p => String(p).split('-').map(x => parseInt(x, 10) || 0));
