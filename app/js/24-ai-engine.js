@@ -2,6 +2,7 @@
         // xmlEsc (util d échappement XML/HTML, déclaré ici à l origine) est utilisé par de nombreux rendus : garde ce module chargé tôt.
         // ==================== ARTICLES AUTO (résultats & pronostics) + FLUX RSS + NOTIFICATIONS ====================
         const xmlEsc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const resolveGeminiKey = () => (typeof getLynxAiKey === 'function' ? getLynxAiKey() : (typeof apiKey !== 'undefined' ? apiKey : ''));
 
         // ===== APPEL GEMINI AVEC REPLI AUTOMATIQUE DE MODÈLE =====
         // Google retire régulièrement ses modèles "preview" : on essaie plusieurs modèles stables,
@@ -64,18 +65,19 @@
             return { ok: false, error: errs.slice(0, 3).join(' | ').slice(0, 400) };
         }
         async function callGemini(body) {
-            if (!apiKey && !mistralApiKey) return { ok: false, error: 'Aucune clé IA renseignée (const apiKey Gemini ou const mistralApiKey Mistral, en haut du script).' };
-            if (!apiKey) return callMistral(body);
+            const activeKey = resolveGeminiKey();
+            if (!activeKey && !mistralApiKey) return { ok: false, error: 'Aucune clé IA renseignée (session Admin ou const mistralApiKey Mistral).' };
+            if (!activeKey) return callMistral(body);
             // Découverte dynamique : on demande à Google la liste des modèles que CETTE clé peut utiliser
             if (!aiModelCandidates) {
-                const discovered = await pickGeminiModels();
+                const discovered = await pickGeminiModels(activeKey);
                 aiModelCandidates = (discovered && discovered.length) ? discovered.slice(0, 6) : [...AI_MODELS];
             }
             const models = aiWorkingModel ? [aiWorkingModel, ...aiModelCandidates.filter(m => m !== aiWorkingModel)] : [...aiModelCandidates];
             const errs = [];
             for (const mdl of models) {
                 try {
-                    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${apiKey}`, {
+                    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${activeKey}`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify(body)
@@ -90,7 +92,7 @@
                         // Si la recherche web pose problème sur ce modèle, on réessaie sans
                         if (body.tools && /tool|search|grounding/i.test(msg)) {
                             const plain = { ...body, tools: undefined };
-                            const resp2 = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${apiKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plain) });
+                            const resp2 = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent?key=${activeKey}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(plain) });
                             if (resp2.ok) {
                                 const data2 = await resp2.json();
                                 if (data2.candidates && data2.candidates[0] && data2.candidates[0].content) { aiWorkingModel = mdl; aiNoSearchModel = mdl; return { ok: true, data: data2, model: mdl, noSearch: true }; }
@@ -112,9 +114,11 @@
         }
 
         // Demande à l'API la liste des modèles disponibles POUR CETTE CLÉ (gère le plan gratuit et ses restrictions)
-        async function pickGeminiModels() {
+        async function pickGeminiModels(keyOverride) {
+            const activeKey = keyOverride || resolveGeminiKey();
+            if (!activeKey) return null;
             try {
-                const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+                const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${activeKey}`);
                 if (!r.ok) return null;
                 const j = await r.json();
                 const names = (j.models || [])
@@ -129,7 +133,8 @@
         }
 
         async function aiCompose(prompt, systemInstruction) {
-            if (!apiKey && !mistralApiKey) return null; // Gemini ou Mistral : une des deux clés suffit (callGemini bascule sur Mistral si besoin)
+            const activeKey = resolveGeminiKey();
+            if (!activeKey && !mistralApiKey) return null; // Gemini ou Mistral : une des deux clés suffit (callGemini bascule sur Mistral si besoin)
             const res = await callGemini({
                 contents: [{ parts: [{ text: prompt }] }],
                 systemInstruction: { parts: [{ text: systemInstruction }] },
