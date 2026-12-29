@@ -1,6 +1,6 @@
-// v2.14 : ouverture directe du fichier (file://) → le navigateur bloque l'auth Firebase et les notifications : bandeau d'explication
-            const bootApp = async () => {
-                        if (location.protocol === 'file:') {
+const bootApp = async () => {
+            // v2.14 : ouverture directe du fichier (file://) → le navigateur bloque l'auth Firebase et les notifications : bandeau d'explication
+            if (location.protocol === 'file:') {
                 try {
                     const fbw = document.createElement('div');
                     fbw.className = 'fixed bottom-3 left-3 right-3 md:left-auto md:right-3 md:w-96 z-[9999] bg-amber-100 border-2 border-amber-500 text-amber-900 text-xs font-bold rounded-xl p-3 shadow-2xl';
@@ -2969,51 +2969,6 @@ if (!st.finished && !st.paused) {
                 
                 // NEW: Bot History Text
                 const botHistoryText = botHistory.slice(0, 5).map(h => `- (Le ${new Date(h.date).toLocaleDateString()}): "${h.analysis || h.content}"`).join('\n');
-                // v2.81 : BILAN RÉEL des pronos archivés (vainqueur + scores exacts + écart de buts) : l'IA peut enfin s'ajuster sur ses erreurs
-                let botTrack = '';
-                try {
-                    const bh = [...(botHistory || [])].filter(h => h && h.matchId && h.predScoreHome != null && h.predScoreAway != null).sort((a, b) => new Date(b.date) - new Date(a.date));
-                    const rows = bh.map(h => {
-                        const m = allMatches.find(x => x.season === activeSeason && isMatchFinished(x) && duelKey(x) === h.matchId);
-                        if (!m || m.scoreHome == null || m.scoreAway == null) return null;
-                        const pSgn = Math.sign(h.predScoreHome - h.predScoreAway), aSgn = Math.sign(m.scoreHome - m.scoreAway);
-                        return { ok: pSgn !== 0 && pSgn === aSgn, exact: h.predScoreHome === m.scoreHome && h.predScoreAway === m.scoreAway, gap: Math.abs((h.predScoreHome - h.predScoreAway) - (m.scoreHome - m.scoreAway)), lbl: (h.homeTeam || m.homeTeam) + ' ' + h.predScoreHome + '-' + h.predScoreAway + ' ' + (h.awayTeam || m.awayTeam) + ' (réel ' + m.scoreHome + '-' + m.scoreAway + ')' };
-                    }).filter(Boolean);
-                    if (rows.length >= 3) {
-                        const w = rows.filter(r => r.ok).length, ex = rows.filter(r => r.exact).length, gap = (rows.reduce((s, r) => s + r.gap, 0) / rows.length).toFixed(1);
-                        botTrack = 'BILAN RÉEL DE TES PRONOS ARCHIVÉS : vainqueur correct ' + w + '/' + rows.length + ' (' + Math.round(100 * w / rows.length) + '%), scores exacts ' + ex + '/' + rows.length + ', écart de buts moyen ' + gap + '. Tes 5 derniers pronos (plus récent d\'abord) : ' + rows.slice(0, 5).map(r => (r.ok ? '✅ ' : '❌ ') + r.lbl).join(' ; ') + '. TIENS COMPTE de ce bilan : si tu as été trop optimiste sur une équipe, sois plus prudent ; cale l\'écart de buts de ton prono sur ton écart moyen réel.';
-                    }
-                } catch (e) {}
-                // v2.81 : MATCH ANALYSÉ — si la question cite deux équipes d'un match du calendrier, injecte leurs données dédiées (classement, forme, face-à-face, prono Poisson du site)
-                let matchFocusTxt = '';
-                try {
-                    const qN = normalize(txt || '');
-                    const cand = allMatches.filter(m => m.season === activeSeason && qN.includes(normalize(m.homeTeam)) && qN.includes(normalize(m.awayTeam)) && normalize(m.homeTeam) !== normalize(m.awayTeam));
-                    if (cand.length) {
-                        const mf = cand.sort((a, b) => ((isMatchFinished(a) ? 1 : 0) - (isMatchFinished(b) ? 1 : 0)) || (new Date(a.date) - new Date(b.date)))[0];
-                        const rk = rankingB.filter(r => r.season === activeSeason).sort((a, b) => b.pts - a.pts);
-                        const teamEq = (a, b) => { const x = normalize(a || ''), y = normalize(b || ''); if (!x || !y) return false; if (x === y) return true; const sh = x.length < y.length ? x : y; return sh.length >= 8 && (x.includes(y) || y.includes(x)); };
-                        const rH = rk.find(r => teamEq(r.team, mf.homeTeam)), rA = rk.find(r => teamEq(r.team, mf.awayTeam));
-                        const form5 = (t) => allMatches.filter(m => m.season === activeSeason && isMatchFinished(m) && (teamEq(m.homeTeam, t) || teamEq(m.awayTeam, t))).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5).map(m => new Date(m.date).toLocaleDateString('fr-FR') + ' ' + m.homeTeam + ' ' + m.scoreHome + '-' + m.scoreAway + ' ' + m.awayTeam).join(' ; ');
-                        const h2h = allMatches.filter(m => m.season === activeSeason && isMatchFinished(m) && ((teamEq(m.homeTeam, mf.homeTeam) && teamEq(m.awayTeam, mf.awayTeam)) || (teamEq(m.homeTeam, mf.awayTeam) && teamEq(m.awayTeam, mf.homeTeam)))).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 6).map(m => new Date(m.date).toLocaleDateString('fr-FR') + ' : ' + m.homeTeam + ' ' + m.scoreHome + '-' + m.scoreAway + ' ' + m.awayTeam).join(' ; ');
-                        let pronoTxt = '';
-                        try {
-                            const fc = getForecast(activeSeason);
-                            const allPreds = (fc && fc.groups) ? Object.keys(fc.groups).reduce((acc, k) => acc.concat(fc.groups[k].preds || []), []) : [];
-                            const pr = allPreds.find(p => p && p.match && (p.match.id === mf.id || (p.match.homeTeam === mf.homeTeam && p.match.date === mf.date)));
-                            if (pr && pr.expScore) pronoTxt = 'Score type du site pour CE match : ' + pr.expScore[0] + '-' + pr.expScore[1] + (pr.expDraw ? ' ap' : '') + (pr.pHomeWin != null && pr.pAwayWin != null ? ' (probabilité victoire ' + mf.homeTeam + ' ' + Math.round(pr.pHomeWin * 100) + '%, ' + mf.awayTeam + ' ' + Math.round(pr.pAwayWin * 100) + '%)' : '') + '.';
-                        } catch (e) {}
-                        const lF = ['Match concerné par la question : ' + mf.homeTeam + ' vs ' + mf.awayTeam + ', le ' + new Date(mf.date).toLocaleDateString('fr-FR') + '.'];
-                        if (rH) lF.push('Classement ' + mf.homeTeam + ' : ' + (rk.indexOf(rH) + 1) + 'e avec ' + rH.pts + ' pts.');
-                        if (rA) lF.push('Classement ' + mf.awayTeam + ' : ' + (rk.indexOf(rA) + 1) + 'e avec ' + rA.pts + ' pts.');
-                        const fH5 = form5(mf.homeTeam); if (fH5) lF.push('5 derniers matchs ' + mf.homeTeam + ' : ' + fH5 + '.');
-                        const fA5 = form5(mf.awayTeam); if (fA5) lF.push('5 derniers matchs ' + mf.awayTeam + ' : ' + fA5 + '.');
-                        if (h2h) lF.push('Face-à-face : ' + h2h + '.');
-                        if (pronoTxt) lF.push(pronoTxt);
-                        lF.push('Ces données dédiées font foi comme les autres données internes (règle anti-invention).');
-                        matchFocusTxt = lF.join('\n');
-                    }
-                } catch (e) {}
                 
                 // Rankings Summary
                 const rankSummary = rankingB.filter(r => r.season === activeSeason).sort((a,b)=>b.pts-a.pts).map((r,i) => `${i+1}.${r.team} (${r.pts}pts)`).join(', ');
@@ -3092,13 +3047,11 @@ if (!st.finished && !st.paused) {
                 3. AUTO-ANALYSE : Consulte ton propre historique de pronostics ci-dessous. Si tu as prédit des victoires qui se sont soldées par des défaites (vérifie les résultats dans le calendrier), sois plus prudent. Si tu as été trop pessimiste, sois plus optimiste.
                 4. FICHE JOUEUR : si une FICHE DU JOUEUR est fournie plus bas, réponds à partir d'elle en priorité pour tout ce qui concerne ce joueur.
                 5. PRONO PROPRE : quand on te demande une analyse ou un prono de match, termine TOUJOURS par ton propre score exact au format « Équipe domicile X-Y Équipe extérieur », un SEUL score (pas d'alternative « ou 3-2 »), basé sur ton analyse des données fournies. Tu peux tout à fait diverger du score type du site si ton analyse le justifie — ton indépendance fait justement l'intérêt du duel des modèles.
-                6. BASE DE CONNAISSANCES = CONTEXTE DE RÉDACTION, PAS DU CONTENU À RECOPIER. Ces notes existent pour t'éviter les ERREURS (par exemple : on dit « Valentinois » et non « Valencien » pour les habitants, le nom exact du cop et des mascottes, les surnoms du club). Utilise ces infos discrètement dans tes propres phrases, mais ne les cite JAMAIS mot pour mot, ne les mets JAMAIS entre guillemets comme une citation, et ne mentionne JAMAIS l'existence d'une note, d'une base de connaissances ou d'instructions reçues.
                 
                 DONNÉES SAISON ${activeSeason}:
                 - Classement Poule B: ${rankSummary}
                 - Dernier Match Valence: ${lastMatch ? `${lastMatch.homeTeam} ${lastMatch.scoreHome}-${lastMatch.scoreAway} ${lastMatch.awayTeam}` : 'Aucun'}
                 - Prochain Match Valence: ${nextMatch ? `${nextMatch.homeTeam} vs ${nextMatch.awayTeam} le ${new Date(nextMatch.date).toLocaleDateString()}` : 'Aucun'}
-                ${matchFocusTxt ? '- MATCH ANALYSÉ DANS LA QUESTION (données dédiées : classement, forme, face-à-face, prono Poisson du site pour CE match) :\n' + matchFocusTxt.split('\n').map(l => '    ' + l).join('\n') : ''}
                 - Top 5 Joueurs Valence: ${topScorers.join(', ')}
                 - Gardiens Valence: ${goalies.filter(g=>g.season===activeSeason).map(g => `${g.name} (${g.pct}%)`).join(', ')}
                 - Top 5 Gardiens Ligue: ${topLeagueGoalies.join(', ') || 'Non importés'}
@@ -3114,7 +3067,6 @@ if (!st.finished && !st.paused) {
                 
                 TES PRONOSTICS PRÉCÉDENTS (Pour ajuster ton tir):
                 ${botHistoryText}
-                ${botTrack ? '\n' + botTrack : ''}
                 
                 BASE DE CONNAISSANCES (ARTICLES & NOTES):
                 ${kbText}
@@ -3244,7 +3196,7 @@ if (!st.finished && !st.paused) {
                 return homeFirst ? { hs: s.g1, as: s.g2 } : { hs: s.g2, as: s.g1 };
             } catch (e) { return null; }
         }
-        function lynxIaRun(force, matchKey) { // force=true : lancement manuel (pas de limite des 36 h, pas de garde anti-doublon) ; matchKey : analyse un match précis (v2.77), sinon le prochain match de Valence
+        function lynxIaRun(force, matchKey, corrections) { // force=true : lancement manuel (pas de limite des 36 h, pas de garde anti-doublon) ; matchKey : analyse un match précis (v2.77), sinon le prochain match de Valence ; corrections : liste d'erreurs à corriger (v2.83), reçue du bouton « Corriger & relancer » du duel
             try {
                 if (typeof allMatches === 'undefined' || !allMatches || !allMatches.some(m => isMatchFinished(m))) return false; // calendrier pas encore chargé
                 const nm = matchKey ? allMatches.find(x => !isMatchFinished(x) && duelKey(x) === matchKey) : allMatches.filter(m => m.season === activeSeason && !isMatchFinished(m) && (normalize(m.homeTeam).includes('valence') || normalize(m.awayTeam).includes('valence'))).sort((a, b) => new Date(a.date) - new Date(b.date))[0];
@@ -3259,7 +3211,8 @@ if (!st.finished && !st.paused) {
                 }
                 const inp = document.getElementById('user-input');
                 if (!inp || !document.getElementById('chat-form')) return;
-                inp.value = 'Fais-moi une analyse détaillée du face-à-face pour le match ' + nm.homeTeam + ' contre ' + nm.awayTeam + '.';
+                inp.value = 'Fais-moi une analyse détaillée du face-à-face pour le match ' + nm.homeTeam + ' contre ' + nm.awayTeam + '.'
+                    + (corrections ? ' ⚠️ CORRECTIONS OBLIGATOIRES : ton analyse précédente sur ce match contenait ces erreurs, signalées par l\'administrateur : « ' + String(corrections).slice(0, 600) + ' ». Reprends UNIQUEMENT les données fournies ci-dessous (classement officiel à jour, derniers résultats, forme des équipes) et corrige explicitement ces erreurs dans ta nouvelle analyse.' : ''); // v2.83 : régénération corrigée
                 document.getElementById('chat-form').dispatchEvent(new Event('submit', { cancelable: true }));
                 try { if (typeof showToast === 'function') showToast('🤖 Analyse IA lancée pour ' + nm.homeTeam + ' – ' + nm.awayTeam); } catch (e) {}
             } catch (e) {}
