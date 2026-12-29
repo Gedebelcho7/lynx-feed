@@ -73,7 +73,17 @@
         // v2.17 : par défaut, TOUT article non ouvert est « non lu » (plus d'ancienneté maximale de 60 jours
         // qui marquait les vieux articles comme lus d'office) — un article ne devient lu qu'en l'ouvrant
         // ou via les boutons « tout marquer lu ».
-        const isItemUnread = (id) => { try { return !readSet().has(id); } catch (e) { return true; } };
+        // v2.83 : au-delà de 21 jours, un article jamais ouvert est considéré lu — fini les dizaines de non-lus
+        // éternels qui revenaient à chaque reconnexion (le journal des lus ne garde que 800 ids, les vieux ids
+        // en sortaient et tout re-devenait « non lu » + re-notifié).
+        const NEWS_UNREAD_MAX_DAYS = 21;
+        const isItemUnread = (id, date) => {
+            try {
+                if (readSet().has(id)) return false;
+                const t = new Date(date || 0).getTime();
+                return !(t && Date.now() - t > NEWS_UNREAD_MAX_DAYS * 864e5);
+            } catch (e) { return true; }
+        };
         const markItemRead = (id) => { const s = readSet(); s.add(id); readSetPersist(s); updateUnreadBadges(); };
         const markAllNewsRead = () => { const s = readSet(); (newsList || []).forEach(n => s.add(n.id)); readSetPersist(s); updateUnreadBadges(); renderNews(); };
         const markAllRssRead = () => { const s = readSet(); (rssItems || []).forEach(i => s.add(i.id)); readSetPersist(s); updateUnreadBadges(); renderRssSection(); };
