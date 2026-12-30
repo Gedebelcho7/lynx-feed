@@ -1,153 +1,770 @@
-<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>🦁 Lynx de Valence — le récap</title>
-<meta name="description" content="Prochain match, résultats, forme, classement, stats et pronostics vérifiés des Lynx de Valence de hockey — mis à jour automatiquement.">
-<meta property="og:title" content="Lynx de Valence — le récap">
-<meta property="og:description" content="Prochain match, résultats, forme, classement, stats et actus des Lynx de Valence.">
-<script src="https://cdn.tailwindcss.com"></script>
-<script>tailwind.config = { theme: { extend: { colors: { "lynx-red": "#D90429" } } } };</script>
-</head><body class="bg-gray-950 text-gray-100 min-h-screen">
-<header class="sticky top-0 z-20 bg-gray-950/90 backdrop-blur border-b border-gray-800">
-  <div class="max-w-5xl mx-auto px-4 py-3 flex items-center gap-4">
-    <span class="font-black text-lg">🦁 <span class="text-lynx-red">Lynx</span> de Valence</span>
-    <nav class="ml-auto flex gap-3 text-xs text-gray-400 overflow-x-auto whitespace-nowrap">
-      <a class="hover:text-white" href="#match">Match</a><a class="hover:text-white" href="#forme">Forme</a><a class="hover:text-white" href="#adversaire">Adversaire</a><a class="hover:text-white" href="#classement">Classement</a><a class="hover:text-white" href="#stats">Stats</a><a class="hover:text-white" href="#joueurs">Joueurs</a><a class="hover:text-white" href="#pronos">Pronos</a><a class="hover:text-white" href="#duel">Duel</a><a class="hover:text-white" href="#journee">Journée</a><a class="hover:text-white" href="#cal">Calendrier</a><a class="hover:text-white" href="#actus">Actus</a>
-    </nav>
-  </div>
-</header>
-<main class="max-w-5xl mx-auto px-4 py-6 grid md:grid-cols-2 gap-5 pb-10">
-<section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 md:col-span-2 scroll-mt-20 bg-gradient-to-br from-gray-900 to-lynx-red/20 border-lynx-red/40" id="match">
-      <p class="text-xs uppercase tracking-widest text-gray-400 font-bold mb-2">Prochain match — saison 2026-2027</p>
-      <p class="text-2xl md:text-3xl font-black">🦁 Lynx de Valence <span class="text-lynx-red">vs</span> Cholet</p>
-      <p class="mt-2 text-gray-300">vendredi 8 janvier · <strong>20:30</strong> · domicile · Le Polygone</p>
-      <p class="mt-2 text-sm inline-block bg-gray-950/60 rounded-full px-3 py-1">🔮 Le modèle du site donne <strong>53 %</strong> de victoire aux Lynx (score probable <strong>2-2</strong>)</p>
-      <p id="live-score" class="mt-2 text-lg font-black hidden"></p>
-      <div class="mt-4 flex flex-wrap gap-3">
-        <a href="https://gedebelcho7.github.io/lynx-feed/app/" class="bg-lynx-red hover:opacity-90 text-white font-bold px-4 py-2 rounded-xl text-sm">Ouvrir le site</a>
-        
-        <a href="https://gedebelcho7.github.io/lynx-feed/actus.html" class="border border-gray-600 hover:border-white px-4 py-2 rounded-xl text-sm font-semibold">Toutes les actus</a>
-      </div>
-    </section>
-<section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 scroll-mt-20" id="forme">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">📉</span> Forme</h2>
-      <p class="mb-3 text-lg font-bold">Dernier match : Épinal <span class="text-lynx-red">7-2</span> Valence</p>
-      <div class="flex flex-wrap gap-2 mb-3"><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#10b981" title="Strasbourg 2-1">V</span><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#ef4444" title="Dunkerque 2-3">D</span><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#10b981" title="Cholet 6-1">V</span><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#ef4444" title="Épinal 1-2">D</span><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#ef4444" title="Épinal 2-7">D</span></div>
-      <p class="text-sm text-gray-400">Bilan : <strong class="text-gray-100">9 V · 0 N · 7 D</strong> en 16 match(s)</p>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 scroll-mt-20" id="adversaire">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">🔵</span> Prochain adversaire — Cholet</h2>
-      <p class="mb-2 text-lg font-bold">9e du championnat · 23 pts</p>
-      <div class="flex flex-wrap gap-2 mb-3"><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#ef4444" title="Valenciennes 4-5">D</span><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#10b981" title="Strasbourg 3-1">V</span><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#ef4444" title="Valence 1-6">D</span><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#10b981" title="Morzine-Avoriaz 3-1">V</span><span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-black text-white text-sm" style="background:#ef4444" title="Morzine-Avoriaz 2-3">D</span></div>
-      <p class="text-sm text-gray-400">Bilan Cholet : <strong class="text-gray-100">6 V · 0 N · 9 D</strong> en 15 match(s)</p>
-      <p class="mt-2 text-sm text-gray-400">Les Lynx reçoivent Cholet — vendredi 8 janvier à 20:30.</p>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 scroll-mt-20" id="classement">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">🏆</span> Classement</h2>
-      <table class="w-full text-sm"><thead><tr class="text-xs uppercase text-gray-500"><th class="px-2 py-1 text-left">#</th><th class="px-2 py-1 text-left">Équipe</th><th class="px-2 py-1 text-right">Pts</th><th class="px-2 py-1 text-right">Diff</th></tr></thead><tbody>
-      <tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">1</td><td class="px-2 py-1.5 font-semibold ">Neuilly-sur-Marne</td><td class="px-2 py-1.5 text-right font-black">32</td><td class="px-2 py-1.5 text-right text-gray-400">+11</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">2</td><td class="px-2 py-1.5 font-semibold ">Dunkerque</td><td class="px-2 py-1.5 text-right font-black">32</td><td class="px-2 py-1.5 text-right text-gray-400">+19</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">3 ⚔️</td><td class="px-2 py-1.5 font-semibold ">Lyon</td><td class="px-2 py-1.5 text-right font-black">31</td><td class="px-2 py-1.5 text-right text-gray-400">+12</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">4 ⚔️</td><td class="px-2 py-1.5 font-semibold ">Épinal</td><td class="px-2 py-1.5 text-right font-black">30</td><td class="px-2 py-1.5 text-right text-gray-400">+19</td></tr><tr class="bg-lynx-red/10 border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">5</td><td class="px-2 py-1.5 font-semibold text-lynx-red">Valence 🦁</td><td class="px-2 py-1.5 text-right font-black">28</td><td class="px-2 py-1.5 text-right text-gray-400">+12</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">6 ⚔️</td><td class="px-2 py-1.5 font-semibold ">Nantes</td><td class="px-2 py-1.5 text-right font-black">26</td><td class="px-2 py-1.5 text-right text-gray-400">+9</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">7 ⚔️</td><td class="px-2 py-1.5 font-semibold ">Chambéry</td><td class="px-2 py-1.5 text-right font-black">25</td><td class="px-2 py-1.5 text-right text-gray-400">+12</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">8</td><td class="px-2 py-1.5 font-semibold ">Tours</td><td class="px-2 py-1.5 text-right font-black">25</td><td class="px-2 py-1.5 text-right text-gray-400">-10</td></tr><tr class="bg-blue-500/10 border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">9</td><td class="px-2 py-1.5 font-semibold text-blue-400">Cholet 🔵</td><td class="px-2 py-1.5 text-right font-black">23</td><td class="px-2 py-1.5 text-right text-gray-400">-3</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">10</td><td class="px-2 py-1.5 font-semibold ">Caen</td><td class="px-2 py-1.5 text-right font-black">22</td><td class="px-2 py-1.5 text-right text-gray-400">0</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">11</td><td class="px-2 py-1.5 font-semibold ">Meudon</td><td class="px-2 py-1.5 text-right font-black">21</td><td class="px-2 py-1.5 text-right text-gray-400">-6</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">12</td><td class="px-2 py-1.5 font-semibold ">Mont-Blanc</td><td class="px-2 py-1.5 text-right font-black">20</td><td class="px-2 py-1.5 text-right text-gray-400">-3</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">13</td><td class="px-2 py-1.5 font-semibold ">Strasbourg</td><td class="px-2 py-1.5 text-right font-black">19</td><td class="px-2 py-1.5 text-right text-gray-400">-12</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">14</td><td class="px-2 py-1.5 font-semibold ">Valenciennes</td><td class="px-2 py-1.5 text-right font-black">17</td><td class="px-2 py-1.5 text-right text-gray-400">-21</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">15</td><td class="px-2 py-1.5 font-semibold ">Morzine-Avoriaz</td><td class="px-2 py-1.5 text-right font-black">16</td><td class="px-2 py-1.5 text-right text-gray-400">-10</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1.5 text-gray-500">16</td><td class="px-2 py-1.5 font-semibold ">Villard-de-Lans</td><td class="px-2 py-1.5 text-right font-black">11</td><td class="px-2 py-1.5 text-right text-gray-400">-29</td></tr>
-      </tbody></table>
-      <p class="mt-2 text-xs text-gray-500">🦁 Lynx de Valence · 🔵 Cholet (prochain adversaire) · ⚔️ concurrents directs</p>
-      <p class="mt-2 text-xs text-gray-400">🎯 Nombre magique : <b class="text-gray-200">34</b> — 34 point(s) de plus et les playoffs sont mathématiquement assurés (top 12 qualifiés).</p>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 scroll-mt-20" id="stats">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">⚡</span> Stats Lynx</h2>
-      <p class="text-xs uppercase text-gray-500 font-bold mb-1">Top pointeurs (ratio pts / match d'équipe)</p><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">BASKOV Aleksei</span><span class="text-sm text-gray-400">28 pts <span class="text-gray-500">(8 B + 20 A)</span> · <strong class="text-lynx-red">1,75/match</strong></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">OUIMET Charles Olivier</span><span class="text-sm text-gray-400">23 pts <span class="text-gray-500">(11 B + 12 A)</span> · <strong class="text-lynx-red">1,44/match</strong></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">GILHULA Owen</span><span class="text-sm text-gray-400">20 pts <span class="text-gray-500">(13 B + 7 A)</span> · <strong class="text-lynx-red">1,25/match</strong></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">MAARNI Rudi</span><span class="text-sm text-gray-400">15 pts <span class="text-gray-500">(8 B + 7 A)</span> · <strong class="text-lynx-red">0,94/match</strong></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">VUTKEVICS Rinalds</span><span class="text-sm text-gray-400">15 pts <span class="text-gray-500">(4 B + 11 A)</span> · <strong class="text-lynx-red">0,94/match</strong></span></div>
-      <p class="mt-3 text-sm">Spécial teams (matchs suivis en direct) : sup. num. <strong>29%</strong> (31/107) · inf. num. <strong>86.9%</strong> · <strong>3</strong> but(s) en infériorité</p>
-      <p class="mt-2 text-sm text-gray-400">Gardien n°1 : <strong class="text-gray-100">ROVIO Topias</strong> — 92,41 % d'arrêts, 0 blanchissage(s)</p>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 scroll-mt-20" id="timing">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">⏱️</span> Quand les Lynx marquent</h2>
-      <p class="mb-2 text-xs text-gray-500">Buts par tranche de 10 minutes, sur les 31 match(s) suivis en direct cette saison.</p>
-      <div class="grid grid-cols-7 gap-1 text-center"><div><div class="h-14 flex items-end"><div class="bg-lynx-red/80 rounded-t w-full" style="height:66%"></div></div><div class="text-[10px] text-gray-500 mt-1">0-10'</div></div><div><div class="h-14 flex items-end"><div class="bg-lynx-red/80 rounded-t w-full" style="height:62%"></div></div><div class="text-[10px] text-gray-500 mt-1">10-20'</div></div><div><div class="h-14 flex items-end"><div class="bg-lynx-red/80 rounded-t w-full" style="height:62%"></div></div><div class="text-[10px] text-gray-500 mt-1">20-30'</div></div><div><div class="h-14 flex items-end"><div class="bg-lynx-red/80 rounded-t w-full" style="height:100%"></div></div><div class="text-[10px] text-gray-500 mt-1">30-40'</div></div><div><div class="h-14 flex items-end"><div class="bg-lynx-red/80 rounded-t w-full" style="height:83%"></div></div><div class="text-[10px] text-gray-500 mt-1">40-50'</div></div><div><div class="h-14 flex items-end"><div class="bg-lynx-red/80 rounded-t w-full" style="height:72%"></div></div><div class="text-[10px] text-gray-500 mt-1">50-60'</div></div><div><div class="h-14 flex items-end"><div class="bg-lynx-red/80 rounded-t w-full" style="height:4%"></div></div><div class="text-[10px] text-gray-500 mt-1">60-70'</div></div></div>
-      <div class="grid grid-cols-7 gap-1 text-center mt-1"><div><div class="h-14 flex items-end"><div class="bg-blue-500/70 rounded-t w-full" style="height:21%"></div></div></div><div><div class="h-14 flex items-end"><div class="bg-blue-500/70 rounded-t w-full" style="height:24%"></div></div></div><div><div class="h-14 flex items-end"><div class="bg-blue-500/70 rounded-t w-full" style="height:52%"></div></div></div><div><div class="h-14 flex items-end"><div class="bg-blue-500/70 rounded-t w-full" style="height:66%"></div></div></div><div><div class="h-14 flex items-end"><div class="bg-blue-500/70 rounded-t w-full" style="height:55%"></div></div></div><div><div class="h-14 flex items-end"><div class="bg-blue-500/70 rounded-t w-full" style="height:34%"></div></div></div><div><div class="h-14 flex items-end"><div class="bg-blue-500/70 rounded-t w-full" style="height:7%"></div></div></div></div>
-      <p class="mt-2 text-[11px] text-gray-500">Rouge = buts des Lynx · bleu = buts adverses</p>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 scroll-mt-20" id="joueurs">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">🥇</span> Top pointeurs de la ligue</h2>
-      <div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0 bg-lynx-red/10 rounded-lg px-2"><span class="font-semibold">1. BASKOV Aleksei <span class="text-xs text-lynx-red">VALENCE</span></span><span class="text-sm text-gray-400">28 pts <span class="text-gray-500">(8 B + 20 A)</span></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">2. PANISA Jonathan <span class="text-xs text-gray-500">NEUILLY-SUR-MARNE</span></span><span class="text-sm text-gray-400">26 pts <span class="text-gray-500">(10 B + 16 A)</span></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">3. SARLIN Hugo <span class="text-xs text-gray-500">ÉPINAL</span></span><span class="text-sm text-gray-400">25 pts <span class="text-gray-500">(10 B + 15 A)</span></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">4. HREHORCAK Peter <span class="text-xs text-gray-500">ÉPINAL</span></span><span class="text-sm text-gray-400">24 pts <span class="text-gray-500">(10 B + 14 A)</span></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">5. GRAVEL Zachary <span class="text-xs text-gray-500">DUNKERQUE</span></span><span class="text-sm text-gray-400">23 pts <span class="text-gray-500">(11 B + 12 A)</span></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0 bg-lynx-red/10 rounded-lg px-2"><span class="font-semibold">6. OUIMET Charles Olivier <span class="text-xs text-lynx-red">VALENCE</span></span><span class="text-sm text-gray-400">23 pts <span class="text-gray-500">(11 B + 12 A)</span></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0 bg-lynx-red/10 rounded-lg px-2"><span class="font-semibold">7. GILHULA Owen <span class="text-xs text-lynx-red">VALENCE</span></span><span class="text-sm text-gray-400">20 pts <span class="text-gray-500">(13 B + 7 A)</span></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">8. LINDHOLM Johan <span class="text-xs text-gray-500">MEUDON</span></span><span class="text-sm text-gray-400">20 pts <span class="text-gray-500">(6 B + 14 A)</span></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">9. ROBINSON Bjorn <span class="text-xs text-gray-500">ÉPINAL</span></span><span class="text-sm text-gray-400">19 pts <span class="text-gray-500">(7 B + 12 A)</span></span></div><div class="flex justify-between items-center py-1.5 border-b border-gray-800 last:border-0"><span class="font-semibold">10. GATTO Connor <span class="text-xs text-gray-500">CHAMBÉRY</span></span><span class="text-sm text-gray-400">19 pts <span class="text-gray-500">(6 B + 13 A)</span></span></div>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 scroll-mt-20" id="pronos">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">🔮</span> Pronostics du site</h2>
-      <p class="mb-3 text-sm">Bilan public : <strong class="text-gray-100">4 pronostic(s) vérifié(s) sur 10</strong> (40 % de réussite)</p>
-      <div class="space-y-2"><div class="text-sm flex justify-between gap-2 border-b border-gray-800 pb-1.5"><span>❌ vs Épinal <span class="text-gray-500">— prédit 56 % (2-2 ap)</span></span><strong>2-7</strong></div><div class="text-sm flex justify-between gap-2 border-b border-gray-800 pb-1.5"><span>❌ vs Épinal <span class="text-gray-500">— prédit 63 % (2-2 ap)</span></span><strong>1-2</strong></div><div class="text-sm flex justify-between gap-2 border-b border-gray-800 pb-1.5"><span>❌ vs Cholet <span class="text-gray-500">— prédit 44 % (2-3)</span></span><strong>6-1</strong></div></div>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 md:col-span-2 scroll-mt-20" id="duel">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">⚔️</span> Face-à-face — Lynx vs Cholet</h2>
-      <table class="w-full text-sm"><thead><tr class="text-xs uppercase text-gray-500"><th class="px-2 py-1 text-left">Statistique</th><th class="px-2 py-1 text-right">🦁 Lynx</th><th class="px-2 py-1 text-right">Cholet 🔵</th></tr></thead><tbody>
-      <tr class="border-t border-gray-800"><td class="px-2 py-1.5">Rang au classement</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">5</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">9</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Points au classement</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">28</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">23</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Buts marqués</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">56</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">40</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Buts encaissés</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">44</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">43</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Ratio buts marqués / encaissés</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">1,27</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">0,93</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Buts marqués par match</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">3,50</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">2,67</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Victoires sur les 5 derniers matchs</td><td class="px-2 py-1.5 text-right text-gray-300">2</td><td class="px-2 py-1.5 text-right text-gray-300">2</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Victoires (saison)</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">9</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">6</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Victoires en confrontation directe — cette saison (1 match)</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">1</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">0</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Buts en confrontation directe — cette saison</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">6</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">1</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Victoires en confrontation directe — toutes saisons (1 match)</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">1</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">0</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Buts en confrontation directe — toutes saisons</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">6</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">1</td></tr><tr class="border-t border-gray-800"><td class="px-2 py-1.5">Joueurs dans le top pointeurs de la ligue</td><td class="px-2 py-1.5 text-right text-green-400 bg-green-500/10 font-black">3</td><td class="px-2 py-1.5 text-right text-red-400 bg-red-500/10">0</td></tr>
-      </tbody></table>
-      <p class="mt-2 text-xs text-gray-500">Vert = meilleure statistique de la ligne, rouge = la moins bonne · « top pointeurs » = joueurs du club dans le top 10 de la ligue.</p>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 md:col-span-2 scroll-mt-20" id="journee">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">🔮</span> La journée J17 vue par le modèle</h2>
-      <p class="mb-3 text-xs text-gray-500">Pronostics du même moteur que le site (Poisson + forme + domicile/extérieur) — les matchs déjà joués gardent leur vrai score ; les autres comptent avec leur score prédit.</p>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 mb-4"><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm border border-lynx-red/40"><span class="text-gray-400">vendredi 8 janvier · 20:30</span><br><span class="">Valence</span> <span class="font-black">2-2</span> <span class="">Cholet</span> <span class="text-xs text-gray-500">53 %</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 9 janvier · 18:00</span><br><span class="text-green-400 font-bold">Nantes</span> <span class="font-black">3-2</span> <span class="">Tours</span> <span class="text-xs text-gray-500">60 %</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 9 janvier · 19:30</span><br><span class="">Dunkerque</span> <span class="font-black">2-2</span> <span class="">Épinal</span> <span class="text-xs text-gray-500">54 %</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 9 janvier · 19:30</span><br><span class="text-green-400 font-bold">Lyon</span> <span class="font-black">3-2</span> <span class="">Neuilly-sur-Marne</span> <span class="text-xs text-gray-500">58 %</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 9 janvier · 20:00</span><br><span class="text-green-400 font-bold">Meudon</span> <span class="font-black">4-2</span> <span class="">Valenciennes</span> <span class="text-xs text-gray-500">77 %</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 9 janvier · 20:00</span><br><span class="text-green-400 font-bold">Morzine-Avoriaz</span> <span class="font-black">3-2</span> <span class="">Strasbourg</span> <span class="text-xs text-gray-500">58 %</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 9 janvier · 20:30</span><br><span class="">Caen</span> <span class="font-black">2-2</span> <span class="">Mont-Blanc</span> <span class="text-xs text-gray-500">55 %</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 9 janvier · 20:30</span><br><span class="">Villard-de-Lans</span> <span class="font-black">2-2</span> <span class="">Chambéry</span> <span class="text-xs text-gray-500">55 %</span></div></div>
-      <p class="mb-1 text-xs font-semibold text-gray-400">Et si… ? Classement projeté selon le résultat du match Valence–Cholet — choisis le scénario :</p>
-      <select id="scenSel" onchange="lynxScen(this.value)" class="mb-3 bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-sm"><option value="V" selected>🦁 Les Lynx gagnent (temps réglementaire) — 45 % — 🔮 pronostic du modèle</option><option value="VP">🦁 Les Lynx gagnent en prolongation — 8 %</option><option value="DP">🔵 Les Lynx perdent en prolongation — 9 %</option><option value="D">🔵 Les Lynx perdent (temps réglementaire) — 37 %</option></select>
-      <div class="rounded-xl border border-green-500/60 bg-green-500/5 p-3" data-scen="V">
-        <p class="font-bold mb-2 text-sm">🦁 Les Lynx gagnent (temps réglementaire) — 3 pt(s) Lynx · 0 pt(s) Cholet <span class="text-green-400">— 45 % de chances selon le modèle 🔮</span></p>
-        <table class="w-full text-xs"><tbody>
-        <tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">1</td><td class="px-2 py-1 font-semibold ">Lyon <span class="text-green-400">▲2</span></td><td class="px-2 py-1 text-right font-black">34 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">2</td><td class="px-2 py-1 font-semibold ">Dunkerque</td><td class="px-2 py-1 text-right font-black">33 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">3</td><td class="px-2 py-1 font-semibold ">Neuilly-sur-Marne <span class="text-red-400">▼2</span></td><td class="px-2 py-1 text-right font-black">32 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">4</td><td class="px-2 py-1 font-semibold ">Épinal</td><td class="px-2 py-1 text-right font-black">31 pts</td></tr><tr class="bg-lynx-red/10 border-t border-gray-800"><td class="px-2 py-1 text-gray-500">5</td><td class="px-2 py-1 font-semibold text-lynx-red">Valence</td><td class="px-2 py-1 text-right font-black">31 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">6</td><td class="px-2 py-1 font-semibold ">Nantes</td><td class="px-2 py-1 text-right font-black">29 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">7</td><td class="px-2 py-1 font-semibold ">Chambéry</td><td class="px-2 py-1 text-right font-black">26 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">8</td><td class="px-2 py-1 font-semibold ">Tours</td><td class="px-2 py-1 text-right font-black">25 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">9</td><td class="px-2 py-1 font-semibold ">Meudon <span class="text-green-400">▲2</span></td><td class="px-2 py-1 text-right font-black">24 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">10</td><td class="px-2 py-1 font-semibold ">Caen</td><td class="px-2 py-1 text-right font-black">23 pts</td></tr><tr class="bg-blue-500/10 border-t border-gray-800"><td class="px-2 py-1 text-gray-500">11</td><td class="px-2 py-1 font-semibold text-blue-400">Cholet <span class="text-red-400">▼2</span></td><td class="px-2 py-1 text-right font-black">23 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">12</td><td class="px-2 py-1 font-semibold ">Mont-Blanc</td><td class="px-2 py-1 text-right font-black">21 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">13</td><td class="px-2 py-1 font-semibold ">Strasbourg</td><td class="px-2 py-1 text-right font-black">19 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">14</td><td class="px-2 py-1 font-semibold ">Morzine-Avoriaz <span class="text-green-400">▲1</span></td><td class="px-2 py-1 text-right font-black">19 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">15</td><td class="px-2 py-1 font-semibold ">Valenciennes <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">17 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">16</td><td class="px-2 py-1 font-semibold ">Villard-de-Lans</td><td class="px-2 py-1 text-right font-black">12 pts</td></tr>
-        </tbody></table>
-      </div><div class="rounded-xl border border-gray-800 p-3" data-scen="VP" hidden>
-        <p class="font-bold mb-2 text-sm">🦁 Les Lynx gagnent en prolongation — 2 pt(s) Lynx · 1 pt(s) Cholet <span class="text-gray-400">— 8 % de chances selon le modèle</span></p>
-        <table class="w-full text-xs"><tbody>
-        <tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">1</td><td class="px-2 py-1 font-semibold ">Lyon <span class="text-green-400">▲2</span></td><td class="px-2 py-1 text-right font-black">34 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">2</td><td class="px-2 py-1 font-semibold ">Dunkerque</td><td class="px-2 py-1 text-right font-black">33 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">3</td><td class="px-2 py-1 font-semibold ">Neuilly-sur-Marne <span class="text-red-400">▼2</span></td><td class="px-2 py-1 text-right font-black">32 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">4</td><td class="px-2 py-1 font-semibold ">Épinal</td><td class="px-2 py-1 text-right font-black">31 pts</td></tr><tr class="bg-lynx-red/10 border-t border-gray-800"><td class="px-2 py-1 text-gray-500">5</td><td class="px-2 py-1 font-semibold text-lynx-red">Valence</td><td class="px-2 py-1 text-right font-black">30 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">6</td><td class="px-2 py-1 font-semibold ">Nantes</td><td class="px-2 py-1 text-right font-black">29 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">7</td><td class="px-2 py-1 font-semibold ">Chambéry</td><td class="px-2 py-1 text-right font-black">26 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">8</td><td class="px-2 py-1 font-semibold ">Tours</td><td class="px-2 py-1 text-right font-black">25 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">9</td><td class="px-2 py-1 font-semibold ">Meudon <span class="text-green-400">▲2</span></td><td class="px-2 py-1 text-right font-black">24 pts</td></tr><tr class="bg-blue-500/10 border-t border-gray-800"><td class="px-2 py-1 text-gray-500">10</td><td class="px-2 py-1 font-semibold text-blue-400">Cholet <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">24 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">11</td><td class="px-2 py-1 font-semibold ">Caen <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">23 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">12</td><td class="px-2 py-1 font-semibold ">Mont-Blanc</td><td class="px-2 py-1 text-right font-black">21 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">13</td><td class="px-2 py-1 font-semibold ">Strasbourg</td><td class="px-2 py-1 text-right font-black">19 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">14</td><td class="px-2 py-1 font-semibold ">Morzine-Avoriaz <span class="text-green-400">▲1</span></td><td class="px-2 py-1 text-right font-black">19 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">15</td><td class="px-2 py-1 font-semibold ">Valenciennes <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">17 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">16</td><td class="px-2 py-1 font-semibold ">Villard-de-Lans</td><td class="px-2 py-1 text-right font-black">12 pts</td></tr>
-        </tbody></table>
-      </div><div class="rounded-xl border border-gray-800 p-3" data-scen="DP" hidden>
-        <p class="font-bold mb-2 text-sm">🔵 Les Lynx perdent en prolongation — 1 pt(s) Lynx · 2 pt(s) Cholet <span class="text-gray-400">— 9 % de chances selon le modèle</span></p>
-        <table class="w-full text-xs"><tbody>
-        <tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">1</td><td class="px-2 py-1 font-semibold ">Lyon <span class="text-green-400">▲2</span></td><td class="px-2 py-1 text-right font-black">34 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">2</td><td class="px-2 py-1 font-semibold ">Dunkerque</td><td class="px-2 py-1 text-right font-black">33 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">3</td><td class="px-2 py-1 font-semibold ">Neuilly-sur-Marne <span class="text-red-400">▼2</span></td><td class="px-2 py-1 text-right font-black">32 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">4</td><td class="px-2 py-1 font-semibold ">Épinal</td><td class="px-2 py-1 text-right font-black">31 pts</td></tr><tr class="bg-lynx-red/10 border-t border-gray-800"><td class="px-2 py-1 text-gray-500">5</td><td class="px-2 py-1 font-semibold text-lynx-red">Valence</td><td class="px-2 py-1 text-right font-black">29 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">6</td><td class="px-2 py-1 font-semibold ">Nantes</td><td class="px-2 py-1 text-right font-black">29 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">7</td><td class="px-2 py-1 font-semibold ">Chambéry</td><td class="px-2 py-1 text-right font-black">26 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">8</td><td class="px-2 py-1 font-semibold ">Tours</td><td class="px-2 py-1 text-right font-black">25 pts</td></tr><tr class="bg-blue-500/10 border-t border-gray-800"><td class="px-2 py-1 text-gray-500">9</td><td class="px-2 py-1 font-semibold text-blue-400">Cholet</td><td class="px-2 py-1 text-right font-black">25 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">10</td><td class="px-2 py-1 font-semibold ">Meudon <span class="text-green-400">▲1</span></td><td class="px-2 py-1 text-right font-black">24 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">11</td><td class="px-2 py-1 font-semibold ">Caen <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">23 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">12</td><td class="px-2 py-1 font-semibold ">Mont-Blanc</td><td class="px-2 py-1 text-right font-black">21 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">13</td><td class="px-2 py-1 font-semibold ">Strasbourg</td><td class="px-2 py-1 text-right font-black">19 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">14</td><td class="px-2 py-1 font-semibold ">Morzine-Avoriaz <span class="text-green-400">▲1</span></td><td class="px-2 py-1 text-right font-black">19 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">15</td><td class="px-2 py-1 font-semibold ">Valenciennes <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">17 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">16</td><td class="px-2 py-1 font-semibold ">Villard-de-Lans</td><td class="px-2 py-1 text-right font-black">12 pts</td></tr>
-        </tbody></table>
-      </div><div class="rounded-xl border border-gray-800 p-3" data-scen="D" hidden>
-        <p class="font-bold mb-2 text-sm">🔵 Les Lynx perdent (temps réglementaire) — 0 pt(s) Lynx · 3 pt(s) Cholet <span class="text-gray-400">— 37 % de chances selon le modèle</span></p>
-        <table class="w-full text-xs"><tbody>
-        <tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">1</td><td class="px-2 py-1 font-semibold ">Lyon <span class="text-green-400">▲2</span></td><td class="px-2 py-1 text-right font-black">34 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">2</td><td class="px-2 py-1 font-semibold ">Dunkerque</td><td class="px-2 py-1 text-right font-black">33 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">3</td><td class="px-2 py-1 font-semibold ">Neuilly-sur-Marne <span class="text-red-400">▼2</span></td><td class="px-2 py-1 text-right font-black">32 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">4</td><td class="px-2 py-1 font-semibold ">Épinal</td><td class="px-2 py-1 text-right font-black">31 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">5</td><td class="px-2 py-1 font-semibold ">Nantes <span class="text-green-400">▲1</span></td><td class="px-2 py-1 text-right font-black">29 pts</td></tr><tr class="bg-lynx-red/10 border-t border-gray-800"><td class="px-2 py-1 text-gray-500">6</td><td class="px-2 py-1 font-semibold text-lynx-red">Valence <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">28 pts</td></tr><tr class="bg-blue-500/10 border-t border-gray-800"><td class="px-2 py-1 text-gray-500">7</td><td class="px-2 py-1 font-semibold text-blue-400">Cholet <span class="text-green-400">▲2</span></td><td class="px-2 py-1 text-right font-black">26 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">8</td><td class="px-2 py-1 font-semibold ">Chambéry <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">26 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">9</td><td class="px-2 py-1 font-semibold ">Tours <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">25 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">10</td><td class="px-2 py-1 font-semibold ">Meudon <span class="text-green-400">▲1</span></td><td class="px-2 py-1 text-right font-black">24 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">11</td><td class="px-2 py-1 font-semibold ">Caen <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">23 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">12</td><td class="px-2 py-1 font-semibold ">Mont-Blanc</td><td class="px-2 py-1 text-right font-black">21 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">13</td><td class="px-2 py-1 font-semibold ">Strasbourg</td><td class="px-2 py-1 text-right font-black">19 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">14</td><td class="px-2 py-1 font-semibold ">Morzine-Avoriaz <span class="text-green-400">▲1</span></td><td class="px-2 py-1 text-right font-black">19 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">15</td><td class="px-2 py-1 font-semibold ">Valenciennes <span class="text-red-400">▼1</span></td><td class="px-2 py-1 text-right font-black">17 pts</td></tr><tr class=" border-t border-gray-800"><td class="px-2 py-1 text-gray-500">16</td><td class="px-2 py-1 font-semibold ">Villard-de-Lans</td><td class="px-2 py-1 text-right font-black">12 pts</td></tr>
-        </tbody></table>
-      </div>
-      <script>function lynxScen(v){var d=document.querySelectorAll("#journee [data-scen]");for(var i=0;i<d.length;i++){d[i].hidden=d[i].getAttribute("data-scen")!==v;}}</script>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 md:col-span-2 scroll-mt-20" id="cal">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">📅</span> Prochains matchs</h2>
-      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2"><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">vendredi 8 janvier</span> · 20:30<br><strong>Cholet</strong> <span class="text-xs text-gray-500">domicile</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">mardi 12 janvier</span> · 19:30<br><strong>Dunkerque</strong> <span class="text-xs text-gray-500">extérieur</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 16 janvier</span> · 20:30<br><strong>Strasbourg</strong> <span class="text-xs text-gray-500">domicile</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 23 janvier</span> · 19:30<br><strong>Lyon</strong> <span class="text-xs text-gray-500">extérieur</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">mardi 26 janvier</span> · 20:00<br><strong>Valenciennes</strong> <span class="text-xs text-gray-500">domicile</span></div><div class="bg-gray-950/60 rounded-xl px-3 py-2 text-sm"><span class="text-gray-400">samedi 30 janvier</span> · 20:30<br><strong>Caen</strong> <span class="text-xs text-gray-500">extérieur</span></div></div>
-      <details class="mt-3"><summary class="cursor-pointer text-sm text-lynx-red font-semibold">Tout le calendrier des Lynx (16 joué(s) · 14 à venir)</summary>
-        <div class="mt-2 space-y-1"><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>vendredi 8 janvier · Cholet <span class="text-xs text-gray-500">(domicile)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>mardi 12 janvier · Dunkerque <span class="text-xs text-gray-500">(extérieur)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>samedi 16 janvier · Strasbourg <span class="text-xs text-gray-500">(domicile)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>samedi 23 janvier · Lyon <span class="text-xs text-gray-500">(extérieur)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>mardi 26 janvier · Valenciennes <span class="text-xs text-gray-500">(domicile)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>samedi 30 janvier · Caen <span class="text-xs text-gray-500">(extérieur)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>mardi 2 février · Chambéry <span class="text-xs text-gray-500">(domicile)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>samedi 6 février · Nantes <span class="text-xs text-gray-500">(extérieur)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>samedi 13 février · Tours <span class="text-xs text-gray-500">(domicile)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>mardi 16 février · Villard-de-Lans <span class="text-xs text-gray-500">(extérieur)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>samedi 20 février · Mont-Blanc <span class="text-xs text-gray-500">(domicile)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>mardi 23 février · Meudon <span class="text-xs text-gray-500">(extérieur)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>samedi 27 février · Neuilly-sur-Marne <span class="text-xs text-gray-500">(domicile)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm bg-gray-950/60 rounded-lg px-3 py-1.5"><span>samedi 6 mars · Morzine-Avoriaz <span class="text-xs text-gray-500">(extérieur)</span></span><span class="text-gray-500">à venir</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>mardi 22 décembre · Épinal</span><span class="text-red-400">2-7</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 19 décembre · Épinal</span><span class="text-red-400">1-2</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 12 décembre · Cholet</span><span class="text-green-400">6-1</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 5 décembre · Dunkerque</span><span class="text-red-400">2-3 (ap)</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>mardi 1 décembre · Strasbourg</span><span class="text-green-400">2-1</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 28 novembre · Lyon</span><span class="text-green-400">7-2</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 21 novembre · Valenciennes</span><span class="text-red-400">3-4</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>mercredi 18 novembre · Chambéry</span><span class="text-red-400">3-5</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 14 novembre · Caen</span><span class="text-green-400">4-1</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 7 novembre · Nantes</span><span class="text-green-400">3-1</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 31 octobre · Tours</span><span class="text-green-400">5-1</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>mardi 27 octobre · Villard-de-Lans</span><span class="text-green-400">4-1</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 24 octobre · Mont-Blanc</span><span class="text-red-400">2-3 (ap)</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 17 octobre · Meudon</span><span class="text-green-400">3-2</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 10 octobre · Neuilly-sur-Marne</span><span class="text-green-400">6-5 (ap)</span></div><div class="flex justify-between text-sm text-gray-400 rounded-lg px-3 py-1.5"><span>samedi 3 octobre · Morzine-Avoriaz</span><span class="text-red-400">3-5</span></div></div>
-      </details>
-    </section><section class="bg-gray-900/80 border border-gray-800 rounded-2xl p-5 md:col-span-2 scroll-mt-20" id="actus">
-      <h2 class="font-black text-xl mb-3"><span class="text-lynx-red">🗞️</span> Dernières actus</h2>
-      <div class="space-y-2"><a href="https://gedebelcho7.github.io/lynx-feed/actus.html#lynx-stats-2026-2027-2026-w51" class="block bg-gray-950/60 rounded-xl px-3 py-2 border border-transparent hover:border-gray-600"><span class="text-xs text-gray-500">24 déc. · 📈</span> 📊 Stats Lynx de la semaine</a><a href="https://gedebelcho7.github.io/lynx-feed/actus.html#lynx-auto_result_h11ca39y" class="block bg-gray-950/60 rounded-xl px-3 py-2 border border-transparent hover:border-gray-600"><span class="text-xs text-gray-500">22 déc. · 📊</span> Les points restent à Épinal (2-7)</a><a href="https://gedebelcho7.github.io/lynx-feed/actus.html#lynx-auto_result_h1x5kcvw" class="block bg-gray-950/60 rounded-xl px-3 py-2 border border-transparent hover:border-gray-600"><span class="text-xs text-gray-500">21 déc. · 📊</span> Soirée noire : Épinal s'impose 1-2</a><a href="https://gedebelcho7.github.io/lynx-feed/actus.html#lynx-auto_preview_h11ca39y" class="block bg-gray-950/60 rounded-xl px-3 py-2 border border-transparent hover:border-gray-600"><span class="text-xs text-gray-500">21 déc. · 🔮</span> Prochain match : Épinal vs Lynx de Valence</a><a href="https://gedebelcho7.github.io/lynx-feed/actus.html#lynx-auto_preview_h1x5kcvw" class="block bg-gray-950/60 rounded-xl px-3 py-2 border border-transparent hover:border-gray-600"><span class="text-xs text-gray-500">19 déc. · 🔮</span> Prochain match : Lynx de Valence vs Épinal</a><a href="https://gedebelcho7.github.io/lynx-feed/actus.html#lynx-stats-2026-2027-2026-w50" class="block bg-gray-950/60 rounded-xl px-3 py-2 border border-transparent hover:border-gray-600"><span class="text-xs text-gray-500">17 déc. · 📈</span> 📊 Stats Lynx de la semaine</a></div>
-      <p class="mt-3 text-sm"><a class="text-lynx-red font-semibold" href="https://gedebelcho7.github.io/lynx-feed/actus.html">Tout lire →</a></p>
-    </section>
-</main>
-<footer class="border-t border-gray-800 py-6 text-center text-xs text-gray-500">
-  <p><a class="text-gray-300 hover:text-white" href="https://gedebelcho7.github.io/lynx-feed/app/">L'app complète 🦁</a> · <a class="text-gray-300 hover:text-white" href="https://gedebelcho7.github.io/lynx-feed/feed.xml">Flux RSS</a> · <a class="text-gray-300 hover:text-white" href="https://gedebelcho7.github.io/lynx-feed/actus.html">Toutes les actus</a></p>
-  <p class="mt-2">Page générée automatiquement (environ une fois par heure) à partir des données du site.</p>
-</footer>
+<!DOCTYPE html>
+<html lang="fr" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Les Lynx de Valence — résultats, classement, pronostics et actus</title>
+    <meta name="description" content="Résultats, classement, pronostics et actus des Lynx de Valence (hockey sur glace) : matchs en direct, stats, articles et notifications.">
+    <meta name="theme-color" content="#D90429">
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="fr_FR">
+    <meta property="og:site_name" content="Les Lynx de Valence">
+    <meta property="og:title" content="Les Lynx de Valence — résultats, classement, pronostics et actus">
+    <meta property="og:description" content="Résultats, classement, pronostics, matchs en direct et actus des Lynx de Valence (hockey sur glace).">
+    <meta property="og:image" content="logo-512.png">
+    <meta name="twitter:card" content="summary">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="logo-512.png">
+    <link rel="icon" type="image/png" href="logo-512.png">
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
 
-<script>
-(function(){
-  var el = document.getElementById('live-score'); if (!el) return;
-  var PM = 'lnx-data', PK = 'AIzaSyAESkXTPEvXGWK5LTd55_XTHWwexTHvtG4', PB = 'artifacts/default-app-id/public/data';
-  var t0 = Date.now();
-  function nmc(o){ return (o && (o.nom_complet || ((o.prenom || '') + ' ' + (o.nom || '')).trim())) || ''; }
-  function walk(o, f){ if (!o || typeof o !== 'object') return; if (Array.isArray(o)) { for (var i = 0; i < o.length; i++) walk(o[i], f); return; } f(o); for (var k in o) { if (k !== 'equipe' && k !== 'tireur' && k !== 'joueur') walk(o[k], f); } }
-  function onFlux(txt){
-    var j = null; try { j = JSON.parse(txt); } catch (e) { return; }
-    if (!j || !Array.isArray(j.scores)) return;
-    var names = {}, goals = [];
-    walk(j, function(o){
-      if (o && o.equipe && o.equipe.id != null) { var lb = o.equipe.libelle_court || o.equipe.libelle || ''; if (lb) names[o.equipe.id] = lb; }
-      if (o && o.type === 'BUT') goals.push({ t: o.temps || 0, who: nmc(o.tireur || o.joueur || o.personne || o.buteur), tid: o.equipe ? o.equipe.id : null });
-    });
-    var s0 = j.scores[0] || {}, s1 = j.scores[1] || {};
-    var n0 = names[s0.equipe_id] || 'Valence', n1 = names[s1.equipe_id] || 'Cholet';
-    var html = (j.est_terminee ? '🏁 Terminé : ' : '🔴 EN DIRECT : ') + n0 + ' <strong>' + (s0.score || 0) + ' - ' + (s1.score || 0) + '</strong> ' + n1;
-    if (goals.length) { var g = goals[goals.length - 1]; var mn = Math.floor(g.t / 60), se = g.t % 60; var gn = (g.tid != null && names[g.tid]) || ''; html += '<br><span class="text-xs text-gray-300">Dernier but : ' + g.who + (gn ? ' (' + gn + ')' : '') + ' à ' + mn + ':' + (se < 10 ? '0' : '') + se + '</span>'; }
-    el.innerHTML = html;
-    el.classList.remove('hidden');
-    if (j.est_terminee) clearInterval(iv);
-  }
-  function tick(){
-    fetch('https://firestore.googleapis.com/v1/projects/' + PM + '/databases/(default)/documents/' + PB + '/settings/live-state?key=' + PK).then(function(r){ return r.json(); }).then(function(d){
-      var f = (d && d.fields) || {};
-      var mid = f.matchId && f.matchId.stringValue;
-      var end = f.notifiedEnd && f.notifiedEnd.booleanValue;
-      if (!mid || end) { if (Date.now() - t0 > 6 * 3600e3) clearInterval(iv); return; }
-      return fetch('https://www.hockeyfrance.com/competitions/wp-admin/admin-ajax.php?action=live_rencontre_maj&rencontre_id=' + mid).then(function(r){ return r.text(); }).then(onFlux);
-    }).catch(function(){});
-  }
-  tick(); var iv = setInterval(tick, 60000);
-})();
-</script>
-</body></html>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        'lynx-red': '#D90429',
+                        'lynx-dark': '#1F2937',
+                        'lynx-light': '#F3F4F6',
+                        'dark-bg': '#111827',
+                        'dark-card': '#1F2937',
+                        'dark-text': '#F9FAFB'
+                    },
+                    animation: {
+                        'pulse-fast': 'pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'fade-in': 'fadeIn 0.5s ease-in-out',
+                        'slide-up': 'slideUp 0.4s ease-out',
+                        'bounce-slow': 'bounce 2s infinite'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="bg-gray-100 dark:bg-dark-bg text-gray-900 dark:text-dark-text relative pb-20 md:pb-0 ui-clean">
+
+    <div id="dynamic-background" class="fixed inset-0 transition-all duration-1000 ease-in-out"></div>
+
+    <!-- Header -->
+    <header class="bg-white/90 dark:bg-dark-card/90 backdrop-blur-md shadow-sm transition-colors duration-300 sticky top-0 z-50 border-b border-gray-200 dark:border-gray-700/50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2 md:space-x-3">
+                <img src="logo-512.png" alt="Lynx de Valence" class="h-9 md:h-11 w-auto object-contain drop-shadow-lg">
+                <h1 class="text-xl md:text-3xl font-black tracking-tight drop-shadow-sm">LYNX <span class="text-lynx-red">DATA</span></h1>
+            </div>
+            <nav class="flex items-center space-x-2 md:space-x-4" aria-label="Actions rapides">
+                <select id="ui-style-select" aria-label="Style d'affichage" class="px-2.5 py-1.5 bg-gray-100 dark:bg-gray-700 rounded-lg text-xs font-bold text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-600 cursor-pointer">
+                    <option value="ui-clean">Épuré</option>
+                    <option value="ui-contrast">Contraste+</option>
+                    <option value="ui-compact">Compact</option>
+                </select>
+
+                <button id="mobile-mode-toggle" class="hidden md:flex items-center space-x-1 px-3 py-1 bg-gray-100 dark:bg-gray-700 rounded-full text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-200 transition" title="Simuler vue mobile">
+                    <i class="fa-solid fa-mobile-screen"></i> <span>Vue Mobile</span>
+                </button>
+
+                <button id="theme-toggle" aria-label="Changer le thème clair/sombre" class="p-2 rounded-full text-gray-500 dark:text-yellow-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition"><i class="fa-solid fa-moon dark:hidden"></i><i class="fa-solid fa-sun hidden dark:block"></i></button>
+                <div class="hidden md:flex space-x-3">
+                    <button id="open-admin-modal" class="btn-primary flex items-center space-x-2 text-sm"><i class="fa-solid fa-gear"></i><span>Admin</span></button>
+                    <button id="open-bot-modal" class="bg-lynx-dark text-white px-4 py-2 rounded-lg font-bold hover:bg-gray-800 flex items-center space-x-2 text-sm transition transform hover:scale-105 shadow-lg"><i class="fa-solid fa-robot"></i><span>IA Assistant</span></button>
+                    <button id="btn-notif" class="bg-lynx-dark text-white px-4 py-2 rounded-lg font-bold hover:bg-gray-800 flex items-center space-x-2 text-sm transition transform hover:scale-105 shadow-lg" title="Activer les notifications"><i class="fa-solid fa-bell"></i><span>Alertes</span></button>
+                    <button id="open-search-modal" aria-label="Rechercher" class="bg-lynx-dark text-white px-3 py-2 rounded-lg font-bold hover:bg-gray-800 text-sm transition transform hover:scale-105 shadow-lg" title="Rechercher dans tout le site (joueurs, équipes, matchs, articles)"><i class="fa-solid fa-magnifying-glass"></i></button>
+                    <button id="btn-notif-cfg" aria-label="Paramètres de notifications" class="bg-lynx-dark text-white px-3 py-2 rounded-lg font-bold hover:bg-gray-800 text-sm transition transform hover:scale-105 shadow-lg" title="Choisir mes notifications"><i class="fa-solid fa-sliders"></i></button>
+                </div>
+                <div class="md:hidden flex space-x-1">
+                    <button id="open-admin-modal-mobile" aria-label="Admin" class="p-2 text-lynx-dark dark:text-white"><i class="fa-solid fa-gear text-lg"></i></button>
+                    <button id="open-bot-modal-mobile" aria-label="IA Assistant" class="p-2 text-lynx-red"><i class="fa-solid fa-robot text-lg"></i></button>
+                    <button id="btn-notif-mobile" aria-label="Alertes" class="p-2 text-lynx-dark dark:text-white"><i class="fa-solid fa-bell text-lg"></i></button>
+                    <button id="open-search-modal-mobile" aria-label="Rechercher" class="p-2 text-lynx-dark dark:text-white" title="Rechercher dans tout le site"><i class="fa-solid fa-magnifying-glass text-lg"></i></button>
+                    <button id="btn-notif-cfg-mobile" aria-label="Paramètres de notifications" class="p-2 text-lynx-dark dark:text-white"><i class="fa-solid fa-sliders text-lg"></i></button>
+                </div>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Navigation Area -->
+    <div class="sticky top-[60px] z-40 bg-gray-100 dark:bg-dark-bg">
+        <nav class="desktop-nav hidden md:block bg-white/80 dark:bg-dark-card/80 backdrop-blur-md shadow-inner border-t border-gray-200 dark:border-gray-700" aria-label="Navigation principale">
+            <div class="max-w-7xl mx-auto px-8">
+                <div class="flex justify-center space-x-1">
+                    <button class="main-nav-tab active" data-content="home-summary"><i class="fa-solid fa-home mr-2"></i>Accueil</button>
+                    <button class="main-nav-tab" data-content="full-calendar"><i class="fa-solid fa-list-ol mr-2"></i>Championnat</button>
+                    <button class="main-nav-tab" data-content="lynx-calendar"><i class="fa-solid fa-calendar-check mr-2"></i>Matchs Lynx</button>
+                    <button class="main-nav-tab" data-content="comparator"><i class="fa-solid fa-scale-balanced mr-2"></i>Équipes</button>
+                    <button class="main-nav-tab" data-content="league-leaders"><i class="fa-solid fa-medal mr-2"></i>Top Joueurs</button>
+                    <button class="main-nav-tab" data-content="player-comparator"><i class="fa-solid fa-people-arrows mr-2"></i>Duel</button>
+                    <button class="main-nav-tab" data-content="ranking-global"><i class="fa-solid fa-globe mr-2"></i>Classements</button>
+                    <button class="main-nav-tab" data-content="roster"><i class="fa-solid fa-users mr-2"></i>Effectif</button>
+                    <button class="main-nav-tab" data-content="hockey-glossary"><i class="fa-solid fa-book-open mr-2"></i>Lexique</button>
+                    <button class="main-nav-tab" data-content="forecasts"><i class="fa-solid fa-chart-line mr-2"></i>Prévisions</button>
+                    <button class="main-nav-tab" data-content="charts"><i class="fa-solid fa-chart-column mr-2"></i>Stats Visuelles</button>
+                    <button class="main-nav-tab" data-content="rss-news"><i class="fa-solid fa-satellite-dish mr-2"></i>Actus RSS<span id="actus-unread-badge" class="hidden bg-lynx-red text-white text-[10px] font-black rounded-full px-1.5 py-0.5 ml-1">0</span></button>
+                    <button class="main-nav-tab" data-content="live-match"><i class="fa-solid fa-tower-broadcast mr-2"></i>Match Live</button>
+                </div>
+            </div>
+        </nav>
+
+        <div class="mobile-nav md:hidden px-4 py-3 bg-white dark:bg-dark-card shadow-md border-b border-gray-200 dark:border-gray-700">
+            <div class="relative">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <i class="fa-solid fa-bars text-lynx-red"></i>
+                </div>
+                <select id="mobile-nav-select" aria-label="Choisir une section" class="block w-full pl-10 pr-10 py-3 text-base font-bold bg-gray-50 dark:bg-gray-800 border-2 border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:ring-2 focus:ring-lynx-red focus:border-transparent appearance-none transition-shadow shadow-sm text-gray-900 dark:text-white cursor-pointer">
+                    <option value="home-summary">🏠 Accueil</option>
+                    <option value="full-calendar">📅 Championnat Global</option>
+                    <option value="lynx-calendar">🦁 Matchs Lynx</option>
+                    <option value="comparator">⚖️ Comparateur Équipes</option>
+                    <option value="league-leaders">🥇 Top Joueurs Ligue</option>
+                    <option value="player-comparator">⚔️ Duel Joueurs</option>
+                    <option value="ranking-global">🌍 Classements</option>
+                    <option value="roster">👥 Effectif Lynx</option>
+                    <option value="hockey-glossary">📖 Lexique Hockey</option>
+                    <option value="forecasts">🔮 Prévisions</option>
+                    <option value="charts">📊 Stats Visuelles</option>
+                    <option value="rss-news">📡 Actus RSS</option>
+                    <option value="live-match">🔴 Match Live</option>
+                </select>
+                <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
+                    <i class="fa-solid fa-chevron-down text-gray-400"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 min-h-[80vh] relative z-10">
+        <!-- Status Bar -->
+        <div class="flex flex-col md:flex-row md:justify-between md:items-center mb-6 space-y-3 md:space-y-0 bg-white/80 dark:bg-dark-card/80 backdrop-blur-md p-3 rounded-lg border border-gray-200/70 dark:border-gray-700/70 shadow-sm">
+            <p class="text-[10px] md:text-xs text-gray-500 dark:text-gray-400"><i class="fa-solid fa-database mr-1"></i> ID: <span id="app-id-display" class="font-mono opacity-70">...</span> | <span class="font-bold text-green-600 dark:text-green-400" id="status-mode">EN LIGNE</span></p>
+            <div class="flex items-center space-x-3 justify-between md:justify-start w-full md:w-auto">
+                <label for="season-selector" class="text-sm font-semibold text-gray-700 dark:text-gray-300 flex-shrink-0">Saison:</label>
+                <select id="season-selector" class="p-2 border border-gray-300 dark:border-gray-600 rounded-lg shadow-sm font-bold text-lynx-red bg-white/80 dark:bg-gray-800/80 focus:ring-2 focus:ring-lynx-red outline-none text-sm cursor-pointer hover:bg-white flex-1 md:flex-none"><option value="">Chargement...</option></select>
+            </div>
+        </div>
+
+        <!-- HOME SECTION -->
+        <section id="home-summary" class="main-content-section active">
+             <div id="offline-banner" class="hidden"></div>
+             <div id="jersey-banner" class="hidden"></div>
+             <div id="ticket-banner" class="mb-6"></div>
+             <div id="matchday-banner" class="mb-6 hidden"></div>
+             <div id="champion-banner" class="hidden mb-6 bg-gradient-to-r from-yellow-500 via-yellow-400 to-yellow-600 text-white p-6 rounded-xl shadow-2xl relative overflow-hidden animate-fade-in border-4 border-yellow-300">
+                 <div class="relative z-10 text-center">
+                     <div class="text-lg font-bold uppercase tracking-[0.3em] mb-2 animate-pulse">Champion de la Saison</div>
+                     <h2 id="champion-name" class="text-4xl md:text-6xl font-black drop-shadow-md"></h2>
+                     <div class="mt-2 text-sm font-semibold opacity-90"><i class="fa-solid fa-trophy text-2xl mr-2 animate-bounce-slow"></i> Félicitations !</div>
+                 </div>
+             </div>
+
+             <div id="home-oneliner" class="hidden mb-4"></div>
+
+             <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 lg:grid-flow-row-dense">
+                <div class="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 rounded-xl shadow-xl border-l-4 border-lynx-dark dark:border-gray-500">
+                        <h3 class="text-xl font-extrabold mb-2 text-gray-500 dark:text-gray-400 uppercase">Dernier Résultat</h3><div id="latest-result-content" class="min-h-[100px] flex flex-col items-center justify-center"></div><button id="btn-result-card" class="mt-3 w-full py-2 bg-gradient-to-r from-lynx-dark to-gray-800 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition">📸 Carte résultat partageable</button><div id="result-card-preview" class="mt-3 hidden"></div><button id="btn-stats-card" class="mt-2 w-full py-2 bg-gradient-to-r from-purple-700 to-purple-900 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition">📊 Carte stats de saison</button><div id="stats-card-preview" class="mt-3 hidden"></div>
+                    </div>
+                    <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 rounded-xl shadow-xl border-l-4 border-lynx-red">
+                        <h3 class="text-xl font-extrabold mb-2 text-lynx-red uppercase">Prochain Match</h3>
+                        <div id="upcoming-match-content" class="min-h-[100px] flex flex-col items-center justify-center w-full"></div>
+                        <button id="btn-ask-bot-h2h" class="hidden mt-3 w-full py-3 bg-gradient-to-r from-lynx-dark to-gray-800 text-white rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-robot text-lynx-red"></i> Analyse IA du Match
+                        </button>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-3 bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl border border-gray-100/50 dark:border-gray-700/50">
+                    <div class="flex justify-between items-center mb-4 border-b-4 border-lynx-red pb-2">
+                         <h3 id="home-ranking-title" class="text-xl font-extrabold flex items-center"><i class="fa-solid fa-list-ol mr-2 text-lynx-red"></i> Classement B</h3>
+                         <span class="text-[10px] bg-red-100 text-red-800 px-2 py-0.5 rounded-full font-bold animate-pulse">LIVE</span>
+                    </div>
+                    <div class="overflow-x-auto"><table class="w-full text-left"><thead class="ranking-header"><tr><th class="p-3 rounded-tl-lg">#</th><th class="p-3">Équipe</th><th class="p-3 text-center">Pts</th><th class="p-3 text-center rounded-tr-lg">MJ</th></tr></thead><tbody id="ranking-table-body-home" class="text-gray-800 dark:text-gray-200 divide-y dark:divide-gray-700 text-base"></tbody></table></div>
+                    <div class="pt-4 mt-4 border-t border-gray-200 dark:border-gray-700">
+                        <h4 class="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2 text-center uppercase tracking-wider">Forme actuelle (Valence)</h4>
+                        <div id="home-team-form" class="flex justify-center items-center space-x-2 min-h-[24px] flex-wrap gap-y-2"></div>
+                        <div id="home-advanced-stats"></div>
+                        <div id="home-rivals"></div>
+                        <div id="home-scenarios"></div>
+                        <div id="home-live-stats"></div>
+                        <div id="home-live-ranking"></div>
+                    </div>
+                </div>
+
+                <div id="home-news-container" class="lg:col-span-2 lg:row-span-2 bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-5 rounded-xl shadow-xl border border-gray-100/50 dark:border-gray-700/50 flex flex-col h-[420px] lg:h-auto">
+                    <div class="flex justify-between items-center mb-3 border-b-4 border-lynx-red pb-2">
+                        <h3 class="text-xl font-extrabold flex items-center"><i class="fa-solid fa-newspaper mr-2 text-lynx-red"></i> Actualités</h3>
+                    </div>
+                    <div id="news-list-content" class="space-y-3 flex-1 min-h-0 overflow-y-auto pr-1">
+                         <div class="text-center text-sm text-gray-400 italic p-4">Chargement...</div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-2 lg:col-start-4 space-y-6">
+                    <div id="morale-container"></div>
+
+                    <div id="home-bot-card" class="hidden bg-white dark:bg-dark-card p-0 rounded-xl shadow-xl border border-gray-200 dark:border-gray-700 relative overflow-hidden transition-all hover:scale-[1.01] hover:shadow-2xl cursor-pointer">
+                         <div class="bg-gradient-to-r from-lynx-dark to-gray-900 text-white px-4 py-3 flex justify-between items-center relative overflow-hidden">
+                             <div class="flex items-center gap-2 relative z-10">
+                                 <i class="fa-solid fa-robot text-lynx-red animate-pulse text-lg"></i>
+                                 <h3 class="text-xs font-bold uppercase tracking-widest">L'Œil du Coach IA</h3>
+                             </div>
+                             <div class="text-[10px] opacity-70 font-mono relative z-10" id="home-bot-date"></div>
+                         </div>
+
+                         <div class="p-4">
+                             <div class="flex justify-between items-center mb-4 pb-4 border-b border-gray-100 dark:border-gray-700">
+                                 <div class="flex flex-col items-center w-1/3">
+                                     <img id="home-bot-img-h" alt="" class="w-10 h-10 object-contain mb-1">
+                                     <span id="home-bot-team-h" class="text-[10px] font-bold truncate max-w-full"></span>
+                                 </div>
+                                 <div class="flex flex-col items-center w-1/3">
+                                     <div class="text-[9px] uppercase font-bold text-gray-400 mb-1">Score Prévu</div>
+                                     <div class="text-2xl font-black bg-gray-100 dark:bg-gray-800 px-3 py-1 rounded-lg text-lynx-red" id="home-bot-score">-</div>
+                                 </div>
+                                 <div class="flex flex-col items-center w-1/3">
+                                     <img id="home-bot-img-a" alt="" class="w-10 h-10 object-contain mb-1">
+                                     <span id="home-bot-team-a" class="text-[10px] font-bold truncate max-w-full"></span>
+                                 </div>
+                             </div>
+
+                             <div id="home-bot-analysis" class="article-body text-sm text-gray-600 dark:text-gray-300 leading-relaxed max-w-none line-clamp-4"></div>
+                             <div class="text-center mt-2 text-xs font-bold text-blue-500 uppercase tracking-wide">Lire l'analyse complète</div>
+
+                             <div class="mt-4 flex justify-between items-end">
+                                 <div class="w-1/2">
+                                     <div class="text-[9px] uppercase font-bold text-gray-400 mb-1">Indice de Confiance</div>
+                                     <div class="h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden w-full">
+                                         <div id="home-bot-confidence-bar" class="h-full bg-green-500" style="width: 0%"></div>
+                                     </div>
+                                 </div>
+                                 <div id="home-bot-key-player-container" class="hidden text-right">
+                                     <div class="text-[9px] uppercase font-bold text-gray-400 mb-1">Joueur à surveiller</div>
+                                     <div class="text-xs font-bold text-lynx-dark dark:text-white flex items-center justify-end gap-1">
+                                         <i class="fa-solid fa-crosshairs text-red-500"></i> <span id="home-bot-key-player"></span>
+                                     </div>
+                                 </div>
+                             </div>
+                         </div>
+                    </div>
+
+                    <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 rounded-xl shadow-lg border-l-4 border-blue-500">
+                        <h3 class="text-lg font-extrabold mb-3 text-gray-700 dark:text-gray-200 flex items-center"><i class="fa-solid fa-link mr-2 text-blue-500"></i> Liens Utiles</h3>
+                        <div id="useful-links-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-2 gap-2 text-sm font-bold">
+                            <div class="col-span-3 text-center text-gray-400 italic">Chargement...</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-3 lg:col-start-1 space-y-6">
+                    <div id="home-series-container" class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 rounded-xl shadow-xl border-t-4 border-amber-500 hidden">
+                        <h3 class="text-sm font-bold uppercase text-gray-500 mb-3 tracking-widest text-center">📈 Séries &amp; records de la saison</h3>
+                        <div id="home-series"></div>
+                    </div>
+
+                    <div id="home-titles-container" class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 rounded-xl shadow-xl border-t-4 border-yellow-500">
+                        <h3 class="text-sm font-bold uppercase text-gray-500 mb-4 tracking-widest text-center">🏆 Titres de la saison</h3>
+                        <div id="home-titles"></div>
+                    </div>
+
+                    <div id="home-extremes-container" class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 rounded-xl shadow-xl border-t-4 border-purple-500">
+                        <h3 id="home-extremes-title" class="text-sm font-bold uppercase text-gray-500 mb-4 tracking-widest text-center">Les Extrêmes (Poule B)</h3>
+                        <div class="grid grid-cols-2 gap-3 text-center">
+                            <div class="p-2 bg-green-50 dark:bg-green-900/20 rounded border border-green-100 dark:border-green-900/30">
+                                <div class="text-[10px] uppercase font-bold text-green-600 mb-1"><i class="fa-solid fa-fire mr-1"></i>Top Attaque</div>
+                                <div class="font-black text-base text-gray-800 dark:text-gray-200 truncate px-1" id="home-best-attack">-</div>
+                                <div class="text-[11px] text-gray-500 font-bold" id="home-best-attack-val">-</div>
+                            </div>
+                            <div class="p-2 bg-blue-50 dark:bg-blue-900/20 rounded border border-blue-100 dark:border-blue-900/30">
+                                 <div class="text-[10px] uppercase font-bold text-blue-600 mb-1"><i class="fa-solid fa-shield mr-1"></i>Top Défense</div>
+                                 <div class="font-black text-base text-gray-800 dark:text-gray-200 truncate px-1" id="home-best-defense">-</div>
+                                 <div class="text-[11px] text-gray-500 font-bold" id="home-best-defense-val">-</div>
+                            </div>
+                             <div class="p-2 bg-orange-50 dark:bg-orange-900/20 rounded border border-orange-100 dark:border-orange-900/30">
+                                <div class="text-[10px] uppercase font-bold text-orange-600 mb-1"><i class="fa-solid fa-snowflake mr-1"></i>Pire Attaque</div>
+                                <div class="font-black text-base text-gray-800 dark:text-gray-200 truncate px-1" id="home-worst-attack">-</div>
+                                <div class="text-[11px] text-gray-500 font-bold" id="home-worst-attack-val">-</div>
+                            </div>
+                            <div class="p-2 bg-red-50 dark:bg-red-900/20 rounded border border-red-100 dark:border-red-900/30">
+                                <div class="text-[10px] uppercase font-bold text-red-600 mb-1"><i class="fa-solid fa-door-open mr-1"></i>Pire Défense</div>
+                                <div class="font-black text-base text-gray-800 dark:text-gray-200 truncate px-1" id="home-worst-defense">-</div>
+                                <div class="text-[11px] text-gray-500 font-bold" id="home-worst-defense-val">-</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-5 bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl">
+                    <h3 class="text-xl font-extrabold mb-4 flex items-center"><i class="fa-solid fa-star text-yellow-500 mr-2"></i> Leaders Lynx</h3>
+                    <div id="player-leaders-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4"></div>
+                </div>
+                <div id="home-quiz" class="lg:col-span-3 bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl">
+                    <h3 class="text-xl font-extrabold mb-4 flex items-center"><i class="fa-solid fa-brain text-purple-500 mr-2"></i> Quiz du Lynx <span class="ml-2 text-[10px] font-normal text-gray-400">5 questions, nouvelles chaque jour, sur les vraies stats</span></h3>
+                    <div id="home-quiz-body" class="text-sm"></div>
+                </div>
+                <div id="home-dna-card" class="lg:col-span-4 bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl">
+                    <h3 class="text-xl font-extrabold mb-4 flex items-center"><i class="fa-solid fa-dna text-lynx-red mr-2"></i> ADN offensif</h3>
+                    <div id="home-dna-body" class="text-sm text-gray-400">Chargement…</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- FULL CALENDAR -->
+        <section id="full-calendar" class="main-content-section">
+            <h2 class="text-2xl md:text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Championnat Global</h2>
+            <div class="mb-4 text-xs text-gray-500 bg-blue-50 dark:bg-blue-900/20 p-2 rounded flex items-center"><i class="fa-solid fa-info-circle mr-2 text-blue-500"></i> Cliquez sur N'IMPORTE quel match pour entrer le score. Les matchs des Lynx sont en surbrillance.</div>
+            <div class="mb-4 flex flex-wrap gap-2 items-center bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-3 rounded-xl shadow-lg">
+                <select id="cal-team-a" class="flex-1 min-w-[150px] p-2.5 border rounded-xl dark:bg-gray-700 text-sm font-bold"><option value="">Équipe 1 — toutes</option></select>
+                <span class="text-xs font-black text-gray-400">VS</span>
+                <select id="cal-team-b" class="flex-1 min-w-[150px] p-2.5 border rounded-xl dark:bg-gray-700 text-sm font-bold"><option value="">Équipe 2 — toutes</option></select>
+                <select id="cal-when" class="p-2.5 border rounded-xl dark:bg-gray-700 text-sm font-bold">
+                    <option value="all">Tous les matchs</option>
+                    <option value="upcoming">À venir</option>
+                    <option value="played">Joués</option>
+                </select>
+                <select id="cal-scope" class="p-2.5 border rounded-xl dark:bg-gray-700 text-sm font-bold">
+                    <option value="all">Toutes les équipes</option>
+                    <option value="lynx">Matchs des Lynx</option>
+                </select>
+                <button id="btn-jump-next-full" class="bg-lynx-red hover:bg-red-700 text-white font-bold text-xs px-3 py-2 rounded-lg shrink-0"><i class="fa-solid fa-down-long mr-1"></i>Prochaine journée</button>
+                <button id="cal-search-reset" class="text-xs font-bold text-gray-400 hover:text-lynx-red px-2 py-2">Réinitialiser</button>
+            </div>
+            <div id="maintien-container" class="hidden mb-12">
+                 <div class="bg-gradient-to-br from-red-950 via-gray-900 to-black text-white p-2 md:p-6 rounded-2xl shadow-2xl border border-red-900/50 relative overflow-hidden">
+                     <h3 class="text-xl md:text-2xl font-black mb-6 flex items-center justify-center text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-red-600 uppercase tracking-[0.2em] relative z-10 border-b border-white/10 pb-4"><i class="fa-solid fa-shield-halved mr-3 text-orange-500"></i> Poule de Maintien</h3>
+                     <div id="maintien-content" class="relative z-10"></div>
+                 </div>
+            </div>
+            <div id="playoffs-container" class="hidden mb-12">
+                 <div class="bg-gradient-to-br from-gray-900 via-gray-800 to-black text-white p-2 md:p-6 rounded-2xl shadow-2xl border border-gray-700 relative overflow-hidden">
+                     <h3 class="text-xl md:text-2xl font-black mb-8 flex items-center justify-center text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-yellow-600 uppercase tracking-[0.2em] relative z-10 border-b border-white/10 pb-4"><i class="fa-solid fa-sitemap mr-3 text-yellow-500"></i> Road to the Cup</h3>
+                     <div id="playoffs-content" class="bracket-wrapper relative z-10"></div>
+                 </div>
+            </div>
+            <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl"><h3 class="text-xl font-bold mb-4 border-b dark:border-gray-700 pb-2">Saison Régulière</h3><div id="full-matches-list" class="space-y-3"></div></div>
+        </section>
+
+        <!-- LYNX CALENDAR -->
+        <section id="lynx-calendar" class="main-content-section">
+            <h2 class="text-2xl md:text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Matchs Lynx (Filtre)</h2>
+            <div class="mb-4 text-xs text-gray-500 bg-gray-100 dark:bg-gray-800 p-2 rounded">Ces matchs sont aussi visibles et modifiables dans l'onglet "Championnat".</div>
+            <div class="mb-4 flex flex-wrap gap-2">
+                <button id="btn-gcal-all" class="bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs px-3 py-2 rounded-lg"><i class="fa-solid fa-calendar-plus mr-1"></i>Google Calendar — tous les matchs (.ics)</button>
+                <button id="btn-gcal-home" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3 py-2 rounded-lg"><i class="fa-solid fa-house mr-1"></i>Domicile uniquement (.ics)</button>
+                <button id="btn-jump-next-lynx" class="bg-lynx-red hover:bg-red-700 text-white font-bold text-xs px-3 py-2 rounded-lg"><i class="fa-solid fa-down-long mr-1"></i>Prochaine journée</button>
+            </div>
+            <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl"><div id="lynx-matches-list" class="space-y-3"></div></div>
+        </section>
+
+        <!-- COMPARATOR TEAMS -->
+        <section id="comparator" class="main-content-section">
+            <h2 class="text-2xl md:text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Centre d'Analyse Équipes</h2>
+            <div class="bg-white/90 dark:bg-dark-card/90 backdrop-blur-xl p-4 md:p-6 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700">
+                <div class="bg-gray-50 dark:bg-gray-800 p-4 rounded-xl mb-8">
+                    <div class="flex justify-center mb-4">
+                        <select id="comp-period" class="p-3 w-full md:w-auto rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-base font-bold shadow-sm">
+                            <option value="season">Saison en cours</option>
+                            <option value="all">Historique Global (Toutes saisons)</option>
+                        </select>
+                    </div>
+                    <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                        <select id="comp-team-a" class="w-full md:w-1/3 p-3 rounded-xl border-2 border-blue-200 dark:border-blue-900 dark:bg-gray-900 font-bold text-center focus:ring-2 focus:ring-blue-500 text-base"></select>
+                        <div class="text-xs font-black uppercase text-gray-400">VS</div>
+                        <select id="comp-team-b" class="w-full md:w-1/3 p-3 rounded-xl border-2 border-red-200 dark:border-red-900 dark:bg-gray-900 font-bold text-center focus:ring-2 focus:ring-red-500 text-base"></select>
+                    </div>
+                </div>
+                <div id="comparison-results" class="hidden animate-fade-in space-y-8">
+                     <div class="grid grid-cols-3 gap-4 items-center">
+                         <div class="flex flex-col items-center">
+                             <img id="comp-logo-a" alt="" src="" class="w-20 h-20 md:w-32 md:h-32 object-contain drop-shadow-lg mb-2">
+                             <h3 id="comp-name-a" class="font-black text-lg md:text-3xl text-center leading-none">Team A</h3>
+                             <div id="comp-rank-a" class="mt-2 px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-black uppercase">-</div>
+                         </div>
+                         <div class="flex flex-col items-center justify-center space-y-2">
+                             <div class="flex items-center gap-2 w-full justify-center">
+                                 <div class="text-3xl md:text-4xl font-black text-blue-600" id="comp-h2h-a">0</div>
+                                 <div class="text-xs text-gray-400 font-bold flex flex-col items-center leading-none"><span>-</span><span>Nuls: <span id="comp-h2h-draw">0</span></span><span>-</span></div>
+                                 <div class="text-3xl md:text-4xl font-black text-red-600" id="comp-h2h-b">0</div>
+                             </div>
+                             <div class="w-3/4 h-3 bg-gray-200 rounded-full overflow-hidden flex mt-2 shadow-inner">
+                                 <div id="h2h-bar-a" class="bg-blue-500 h-full transition-all duration-500" style="width: 50%"></div>
+                                 <div id="h2h-bar-b" class="bg-red-500 h-full transition-all duration-500" style="width: 50%"></div>
+                             </div>
+                         </div>
+                         <div class="flex flex-col items-center">
+                             <img id="comp-logo-b" alt="" src="" class="w-20 h-20 md:w-32 md:h-32 object-contain drop-shadow-lg mb-2">
+                             <h3 id="comp-name-b" class="font-black text-lg md:text-3xl text-center leading-none">Team B</h3>
+                             <div id="comp-rank-b" class="mt-2 px-3 py-1 bg-red-100 text-red-800 rounded-full text-xs font-black uppercase">-</div>
+                         </div>
+                    </div>
+                    <div id="comp-details-container" class="bg-gray-50 dark:bg-gray-800/50 p-6 rounded-xl border dark:border-gray-700 text-center text-base text-gray-500">
+                         <div id="comp-common-opponents" class="space-y-3 mt-4"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- LEAGUE LEADERS -->
+        <section id="league-leaders" class="main-content-section">
+            <h2 class="text-2xl md:text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Top Joueurs Ligue</h2>
+            <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl">
+                <div class="flex space-x-2 mb-4 overflow-x-auto pb-2">
+                    <button class="league-sort-btn active px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="pts">Points</button>
+                    <button class="league-sort-btn px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="goals">Buts</button>
+                    <button class="league-sort-btn px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="assists">Assists</button>
+                </div>
+                <div class="flex justify-center mb-6">
+                    <div class="bg-gray-200 dark:bg-gray-700 rounded-lg p-1 flex font-bold text-sm shadow-inner">
+                        <button id="league-view-players" class="px-4 py-2 bg-white dark:bg-gray-600 shadow text-lynx-red rounded-md transition">🥇 Joueurs</button>
+                        <button id="league-view-goalies" class="px-4 py-2 text-gray-500 hover:text-lynx-red dark:hover:text-white transition rounded-md">🧱 Gardiens</button>
+                    </div>
+                </div>
+                <div id="league-players-block">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm md:text-base">
+                            <thead class="ranking-header"><tr><th class="p-3 rounded-tl-lg">#</th><th class="p-3">Joueur</th><th class="p-3">Équipe</th><th class="p-3 text-center bg-gray-800">Pts</th><th class="p-3 text-center hidden md:table-cell">B</th><th class="p-3 text-center hidden md:table-cell">A</th><th class="p-3 text-center rounded-tr-lg">MJ</th></tr></thead>
+                            <tbody id="league-leaders-body" class="divide-y dark:divide-gray-700 cursor-pointer"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div id="league-goalies-block" class="hidden">
+                    <div class="flex space-x-2 mb-4 overflow-x-auto pb-2">
+                        <button class="lg-goalie-sort-btn active px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="pct">% Arrêts</button>
+                        <button class="lg-goalie-sort-btn px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="moy">Moyenne</button>
+                        <button class="lg-goalie-sort-btn px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="blan">Blanchissages</button>
+                        <button class="lg-goalie-sort-btn px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="v">Victoires</button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm md:text-base">
+                            <thead class="ranking-header"><tr><th class="p-3 rounded-tl-lg">#</th><th class="p-3">Gardien</th><th class="p-3">Équipe</th><th class="p-3 text-center">MJ</th><th class="p-3 text-center">V</th><th class="p-3 text-center hidden md:table-cell">Blan</th><th class="p-3 text-center hidden md:table-cell">Moy</th><th class="p-3 text-center bg-gray-800 rounded-tr-lg">%Arr</th></tr></thead>
+                            <tbody id="league-goalies-body" class="divide-y dark:divide-gray-700"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- PLAYER COMPARATOR -->
+        <section id="player-comparator" class="main-content-section">
+            <h2 class="text-2xl md:text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Duel Joueurs & Radar</h2>
+            <div class="bg-white/90 dark:bg-dark-card/90 backdrop-blur-xl p-4 md:p-6 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700">
+                <div class="bg-gray-50 dark:bg-gray-800 p-4 rounded-xl mb-8">
+                    <p class="text-xs text-center text-gray-500 mb-2">Comparez n'importe quel joueur (Lynx ou Top Ligue)</p>
+                    <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                        <div class="w-full md:w-1/3">
+                             <label class="text-[10px] uppercase font-bold text-blue-500 block mb-1">Joueur 1</label>
+                             <select id="pcomp-p1" class="w-full p-3 rounded-xl border-2 border-blue-200 dark:border-blue-900 dark:bg-gray-900 font-bold text-center text-base"></select>
+                        </div>
+                        <div class="text-xs font-black uppercase text-gray-400">VS</div>
+                        <div class="w-full md:w-1/3">
+                            <label class="text-[10px] uppercase font-bold text-red-500 block mb-1">Joueur 2</label>
+                            <select id="pcomp-p2" class="w-full p-3 rounded-xl border-2 border-red-200 dark:border-red-900 dark:bg-gray-900 font-bold text-center text-base"></select>
+                        </div>
+                    </div>
+                </div>
+                <div id="player-comparison-results" class="hidden grid grid-cols-1 md:grid-cols-2 gap-8 animate-fade-in">
+                    <div class="flex justify-center items-center bg-white dark:bg-gray-800 rounded-xl p-4 shadow-inner relative min-h-[300px]">
+                         <div id="radar-chart-container" class="w-full max-w-[350px] aspect-square"></div>
+                    </div>
+                    <div class="flex flex-col justify-center space-y-4">
+                         <div id="pcomp-stats-container" class="space-y-3"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RANKING GLOBAL -->
+        <section id="ranking-global" class="main-content-section">
+            <h2 class="text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Classements & Évolution</h2>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+                <div id="magic-number-container" class="col-span-1 hidden"></div>
+                <div class="col-span-1 lg:col-span-2 bg-white/80 dark:bg-dark-card/80 p-4 rounded-xl shadow-xl relative hidden md:block">
+                    <h3 class="text-sm font-bold uppercase text-gray-500 mb-4 tracking-widest flex items-center"><i class="fa-solid fa-chart-column text-blue-500 mr-2"></i> Performance (10 derniers matchs Lynx)</h3>
+                    <div class="w-full overflow-x-auto"><div id="performance-chart-container" class="h-40 min-w-[400px] relative border-l border-b border-gray-300 dark:border-gray-600"></div></div>
+                </div>
+            </div>
+            <div class="bg-white/80 dark:bg-dark-card/80 p-4 rounded-xl shadow-xl mb-8 relative">
+                <h3 class="text-sm font-bold uppercase text-gray-500 mb-3 tracking-widest">Évolution des Points &amp; Prévisions</h3>
+                <div id="evolution-chart-container" class="relative"></div>
+            </div>
+            <div class="flex justify-center space-x-2 mb-6 overflow-x-auto pb-2">
+                <button class="rank-sort-btn active px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="pts">Général (Pts)</button>
+                <button class="rank-sort-btn px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="bp">Meilleure Attaque</button>
+                <button class="rank-sort-btn px-4 py-3 bg-white dark:bg-gray-700 rounded-xl shadow-sm text-sm font-bold transition border dark:border-gray-600 whitespace-nowrap" data-sort="bc">Meilleure Défense</button>
+            </div>
+            <div id="ranking-view-toggle" class="flex justify-center mb-6">
+                <div class="bg-gray-200 dark:bg-gray-700 rounded-lg p-1 flex font-bold text-sm shadow-inner">
+                    <button id="view-poules-btn" class="px-4 py-2 bg-white dark:bg-gray-600 shadow text-lynx-red rounded-md transition">Par Poule</button>
+                    <button id="view-general-btn" class="px-4 py-2 text-gray-500 hover:text-lynx-red dark:hover:text-white transition rounded-md">Général (A+B)</button>
+                </div>
+            </div>
+            <div id="ranking-poules-container" class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="bg-white/80 dark:bg-dark-card/80 p-4 rounded-xl shadow-xl">
+                    <h3 class="text-xl font-bold mb-4 flex items-center"><span class="bg-lynx-dark text-white text-xs px-2 py-1 rounded mr-2">POULE A</span> Classement</h3>
+                    <div class="overflow-x-auto"><table class="w-full text-left"><thead class="ranking-header"><tr><th class="p-3">#</th><th class="p-3">Équipe</th><th class="p-3 text-center sort-col-pts">Pts</th><th class="p-3 text-center">MJ</th><th class="p-3 text-center sort-col-bp hidden md:table-cell">BP</th><th class="p-3 text-center sort-col-bc hidden md:table-cell">BC</th><th class="p-3 text-center">Diff</th><th class="p-3 text-center">Forme</th></tr></thead><tbody id="ranking-table-body-A" class="divide-y dark:divide-gray-700 text-base"></tbody></table></div>
+                </div>
+                <div class="bg-white/80 dark:bg-dark-card/80 p-4 rounded-xl shadow-xl">
+                    <h3 class="text-xl font-bold mb-4 flex items-center"><span class="bg-lynx-red text-white text-xs px-2 py-1 rounded mr-2">POULE B</span> Classement</h3>
+                    <div class="overflow-x-auto"><table class="w-full text-left"><thead class="ranking-header"><tr><th class="p-3">#</th><th class="p-3">Équipe</th><th class="p-3 text-center sort-col-pts">Pts</th><th class="p-3 text-center">MJ</th><th class="p-3 text-center sort-col-bp hidden md:table-cell">BP</th><th class="p-3 text-center sort-col-bc hidden md:table-cell">BC</th><th class="p-3 text-center">Diff</th><th class="p-3 text-center">Forme</th></tr></thead><tbody id="ranking-table-body-B" class="divide-y dark:divide-gray-700 text-base"></tbody></table></div>
+                </div>
+            </div>
+            <div id="ranking-general-container" class="hidden bg-white/80 dark:bg-dark-card/80 p-4 rounded-xl shadow-xl">
+                <h3 id="ranking-general-title" class="text-xl font-bold mb-4 flex items-center"><i class="fa-solid fa-trophy text-yellow-500 mr-2"></i> Classement Général (Saison Régulière)</h3>
+                <div class="overflow-x-auto"><table class="w-full text-left"><thead class="ranking-header"><tr><th class="p-3">#</th><th id="ranking-poule-col" class="p-3">Poule</th><th class="p-3">Équipe</th><th class="p-3 text-center sort-col-pts">Pts</th><th class="p-3 text-center">MJ</th><th class="p-3 text-center sort-col-bp hidden md:table-cell">BP</th><th class="p-3 text-center sort-col-bc hidden md:table-cell">BC</th><th class="p-3 text-center">Diff</th><th class="p-3 text-center">Forme</th></tr></thead><tbody id="ranking-table-body-general" class="divide-y dark:divide-gray-700 text-base"></tbody></table></div>
+            </div>
+        </section>
+
+        <!-- ROSTER -->
+        <section id="roster" class="main-content-section">
+            <h2 class="text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Effectif Lynx</h2>
+            <div class="flex gap-2 mb-4">
+                 <button type="button" class="px-4 py-3 bg-blue-100 text-blue-800 rounded-xl font-bold text-sm hover:bg-blue-200 transition shadow-sm" onclick="document.querySelector('[data-content=&quot;player-comparator&quot;]')?.click();">
+                     <i class="fa-solid fa-chart-radar mr-2"></i> Comparer / Radar
+                 </button>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="bg-white/80 dark:bg-dark-card/80 p-4 md:p-6 rounded-xl shadow-xl overflow-x-auto">
+                    <h3 class="text-xl font-bold mb-4">Joueurs</h3>
+                    <table class="w-full text-left"><thead class="ranking-header"><tr><th class="p-3">#</th><th class="p-3">Nom</th><th class="p-3 hidden md:table-cell">Pos</th><th class="p-3 text-center text-orange-400">B</th><th class="p-3 text-center text-blue-400">A</th><th class="p-3 text-center text-yellow-300">Pts</th><th class="p-3 text-center text-red-400">Pén</th></tr></thead><tbody id="roster-table-body-skaters" class="divide-y dark:divide-gray-700 text-base"></tbody></table>
+                </div>
+                <div class="bg-white/80 dark:bg-dark-card/80 p-4 md:p-6 rounded-xl shadow-xl">
+                    <h3 class="text-xl font-bold mb-4">Gardiens</h3>
+                    <div class="overflow-x-auto mb-4">
+                        <table class="w-full text-left min-w-[900px]">
+                            <thead class="ranking-header"><tr><th class="p-3">#</th><th class="p-3 sticky left-0 bg-lynx-red z-10">Nom</th><th class="p-3 text-center text-xs">MJ</th><th class="p-3 text-center text-xs">MJE</th><th class="p-3 text-center text-xs">MIN</th><th class="p-3 text-center text-xs text-green-400">V</th><th class="p-3 text-center text-xs text-orange-400">D-PR</th><th class="p-3 text-center text-xs text-red-400">D</th><th class="p-3 text-center text-xs">BLAN</th><th class="p-3 text-center text-xs">BC</th><th class="p-3 text-center text-xs">MOY</th><th class="p-3 text-center text-xs">ARR</th><th class="p-3 text-center text-xs">% ARR</th></tr></thead>
+                            <tbody id="roster-table-body-goalies" class="divide-y dark:divide-gray-700 text-base"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- GLOSSARY -->
+        <section id="hockey-glossary" class="main-content-section">
+            <h2 class="text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Lexique du Hockey</h2>
+            <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-6 rounded-xl shadow-xl">
+                <div class="mb-6 flex flex-col md:flex-row gap-4 items-center justify-between">
+                    <input type="text" id="glossary-search" placeholder="Rechercher un terme (ex: Hors-jeu)..." class="w-full md:w-1/2 p-4 rounded-xl border border-gray-300 dark:border-gray-600 dark:bg-gray-800 focus:ring-2 focus:ring-lynx-red outline-none shadow-sm text-base">
+                    <div class="flex gap-2 overflow-x-auto w-full md:w-auto pb-2 md:pb-0" id="glossary-filters">
+                        <button class="px-4 py-2 rounded-xl bg-lynx-red text-white font-bold text-sm whitespace-nowrap active-filter shadow-md" data-filter="all">Tous</button>
+                        <button class="px-4 py-2 rounded-xl bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold text-sm whitespace-nowrap" data-filter="regle">Règles</button>
+                        <button class="px-4 py-2 rounded-xl bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold text-sm whitespace-nowrap" data-filter="penalite">Pénalités</button>
+                        <button class="px-4 py-2 rounded-xl bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold text-sm whitespace-nowrap" data-filter="geste">Gestes</button>
+                        <button class="px-4 py-2 rounded-xl bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 font-bold text-sm whitespace-nowrap" data-filter="stat">Stats</button>
+                    </div>
+                </div>
+                <div id="glossary-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+            </div>
+        </section>
+
+        <!-- FORECASTS -->
+        <section id="forecasts" class="main-content-section">
+            <h2 class="text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Prévisions & Projections</h2>
+            <div id="forecast-reliability" class="mb-6"></div>
+            <div id="forecasts-content" class="space-y-8"></div>
+        </section>
+
+        <!-- CHARTS -->
+        <section id="charts" class="main-content-section">
+            <h2 class="text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Stats Visuelles</h2>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl lg:col-span-2"><h3 class="font-bold text-lg mb-3">Série des derniers matchs Lynx</h3><div id="chart-lynx-form"></div></div>
+                <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl"><h3 class="font-bold text-lg mb-3">Top buteurs Lynx</h3><div id="chart-lynx-goals"></div></div>
+                <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl"><h3 class="font-bold text-lg mb-3">Top pointeurs de la ligue</h3><div id="chart-league-pts"></div></div>
+                <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl"><h3 class="font-bold text-lg mb-3">Spécial teams</h3><div id="chart-special-teams"></div></div>
+                <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl"><h3 class="font-bold text-lg mb-3">Quand les Lynx marquent</h3><div id="chart-goals-timing"></div></div>
+                <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl"><h3 class="font-bold text-lg mb-3">Records du club</h3><div id="chart-club-records"></div></div>
+                <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl"><h3 class="font-bold text-lg mb-3">Ratio pts / match</h3><div id="chart-pts-ratio"></div></div>
+                <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl"><h3 class="font-bold text-lg mb-3">Leaderboard Lynx</h3><div id="lynx-leaderboard"></div></div>
+            </div>
+        </section>
+
+        <!-- LIVE MATCH -->
+        <section id="live-match" class="main-content-section">
+            <h2 class="text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">🔴 Match Live — Alertes Buts</h2>
+            <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl mb-6">
+                <div class="flex flex-col md:flex-row gap-3 md:items-end">
+                    <div class="flex-1"><label class="text-xs font-bold text-gray-500">Numéro du match FFHG (ou URL complète)</label><div class="flex gap-2"><input id="live-match-url" class="flex-1 min-w-0 p-3 border rounded-xl bg-white dark:bg-gray-800 text-sm font-bold"><button id="live-btn-detect" type="button" class="px-3 py-3 rounded-xl border border-gray-300 dark:border-gray-600 text-sm font-bold whitespace-nowrap">🪄</button></div></div>
+                    <div class="flex-1"><label class="text-xs font-bold text-gray-500">Équipe suivie (optionnel)</label><input id="live-follow-team" class="w-full p-3 border rounded-xl bg-white dark:bg-gray-800 text-sm font-bold"></div>
+                    <button id="live-btn-start" class="btn-primary px-5 py-3 rounded-xl text-sm font-bold whitespace-nowrap">Démarrer</button>
+                    <button id="live-btn-stop" class="px-5 py-3 rounded-xl text-sm font-bold text-white bg-red-600 whitespace-nowrap" style="display:none">Arrêter</button>
+                </div>
+                <p id="live-status-line" class="text-xs text-gray-500 mt-3 italic"></p>
+            </div>
+            <div id="live-score-card" class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-2xl shadow-xl mb-6 transition-all overflow-hidden" style="display:none">
+                <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 md:gap-4">
+                    <div class="flex flex-col md:flex-row md:justify-end items-center gap-2 md:gap-3 text-center md:text-right min-w-0"><img id="live-home-logo" alt="" class="h-10 md:h-14 w-auto object-contain" style="display:none"><span id="live-home-name" class="font-black text-sm md:text-xl leading-tight">—</span></div>
+                    <div class="text-center"><div class="text-4xl md:text-6xl font-black tracking-wider text-lynx-red leading-none"><span id="live-score">0 - 0</span></div><div id="live-chrono" class="text-xs md:text-base font-bold text-gray-400 mt-1">—</div></div>
+                    <div class="flex flex-col md:flex-row items-center gap-2 md:gap-3 text-center md:text-left min-w-0"><img id="live-away-logo" alt="" class="h-10 md:h-14 w-auto object-contain" style="display:none"><span id="live-away-name" class="font-black text-sm md:text-xl leading-tight">—</span></div>
+                </div>
+                <div id="live-prob-home-pct" class="hidden">50 %</div>
+                <div id="live-prob-away-pct" class="hidden">50 %</div>
+                <div id="live-shots" class="hidden"></div>
+            </div>
+            <div id="live-events-card" class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 md:p-6 rounded-xl shadow-xl mb-6" style="display:none"><div id="live-events-list"></div></div>
+        </section>
+
+        <!-- RSS NEWS -->
+        <section id="rss-news" class="main-content-section">
+            <h2 class="text-3xl font-extrabold mb-6 border-b-4 border-lynx-red pb-2 inline-block">Actus RSS (Lynx)</h2>
+            <div class="bg-white/80 dark:bg-dark-card/80 backdrop-blur-lg p-4 rounded-xl shadow-xl mb-6">
+                <div class="flex flex-col md:flex-row gap-3 items-center">
+                    <button id="btn-refresh-rss" class="btn-primary px-4 py-3 rounded-xl text-sm font-bold flex items-center gap-2 whitespace-nowrap"><i class="fa-solid fa-rotate"></i> Analyser les flux</button>
+                    <button id="btn-copy-feed-url" class="px-4 py-3 rounded-xl text-sm font-bold flex items-center gap-2 whitespace-nowrap bg-amber-500 hover:bg-amber-600 text-white shadow-md transition"><i class="fa-solid fa-rss mr-1"></i> Copier le flux RSS</button>
+                    <select id="rss-source-filter" class="p-3 rounded-xl border border-gray-300 dark:border-gray-600 dark:bg-gray-800 font-bold text-sm flex-1 md:max-w-xs"><option value="">Toutes sources</option></select>
+                    <select id="rss-read-filter" class="p-3 rounded-xl border border-gray-300 dark:border-gray-600 dark:bg-gray-800 font-bold text-sm"><option value="all">Tous</option><option value="unread">● Non lus</option><option value="read">✓ Lus</option></select>
+                    <input id="rss-search" placeholder="🔎 Rechercher..." class="p-3 rounded-xl border border-gray-300 dark:border-gray-600 dark:bg-gray-800 text-sm font-semibold flex-1">
+                </div>
+            </div>
+            <div id="rss-items-list" class="space-y-3"></div>
+        </section>
+    </main>
+
+    <!-- Modales principales avec rôle dialog + aria-modal + fermeture accessible -->
+    <div id="live-anim-layer" class="fixed top-3 md:top-6 inset-x-2 md:inset-x-0 z-[10000] flex flex-col items-center pointer-events-none" style="display:none"></div>
+    <div id="live-takeover" class="fixed inset-0 z-[10001]" style="display:none"></div>
+
+    <div id="notif-prefs-modal" role="dialog" aria-modal="true" class="modal fixed inset-0 bg-black/80 backdrop-blur-sm flex justify-center items-center p-4 z-[9999] opacity-0 pointer-events-none">
+        <div class="bg-white dark:bg-dark-card rounded-2xl p-6 max-w-sm w-full shadow-2xl">
+            <h3 class="font-black text-lg mb-4">🔔 Mes notifications</h3>
+            <div class="flex gap-2 mt-4">
+                <button id="btn-save-notif-prefs" class="btn-primary flex-1 py-3 rounded-xl text-sm font-bold">Enregistrer</button>
+                <button id="btn-close-notif-prefs" aria-label="Fermer" class="px-4 py-3 rounded-xl text-sm font-bold border border-gray-300 dark:border-gray-600">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="quick-score-modal" role="dialog" aria-modal="true" class="modal fixed inset-0 bg-black/80 backdrop-blur-sm flex justify-center items-center p-4 z-[9999] opacity-0 pointer-events-none">
+        <div class="modal-content bg-white dark:bg-dark-card w-[95%] max-w-sm rounded-2xl p-6 shadow-2xl border border-lynx-red">
+            <h3 class="text-xl font-bold mb-4 text-center">Édition Match</h3>
+            <form id="qs-form" class="space-y-4">
+                <input type="hidden" id="qs-id">
+                <div class="flex gap-3">
+                    <button type="button" id="qs-cancel" class="flex-1 py-3 rounded-xl border border-gray-300 dark:border-gray-600 font-bold">Annuler</button>
+                    <button type="submit" class="flex-1 py-3 rounded-xl bg-lynx-red text-white font-bold">Sauver</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="news-modal" role="dialog" aria-modal="true" class="modal fixed inset-0 bg-black/80 backdrop-blur-sm flex justify-center items-center p-4 z-[9999] opacity-0 pointer-events-none">
+        <div class="modal-content bg-white dark:bg-dark-card w-[95%] max-w-2xl rounded-2xl p-6 md:p-8 shadow-2xl border border-gray-200 dark:border-gray-700 relative max-h-[85vh] overflow-y-auto">
+            <button type="button" aria-label="Fermer" onclick="document.getElementById('news-modal').classList.add('opacity-0', 'pointer-events-none')" class="absolute top-4 right-4 text-gray-400 hover:text-lynx-red text-3xl transition p-2">&times;</button>
+            <div id="news-modal-content" class="prose dark:prose-invert max-w-none text-base"></div>
+        </div>
+    </div>
+
+    <div id="search-modal" role="dialog" aria-modal="true" class="modal fixed inset-0 bg-black/80 backdrop-blur-sm flex justify-center items-start md:items-center p-4 pt-16 md:pt-4 z-[9999] opacity-0 pointer-events-none">
+        <div class="modal-content bg-white dark:bg-dark-card w-[95%] max-w-xl rounded-2xl p-4 md:p-6 shadow-2xl border border-gray-200 dark:border-gray-700 relative max-h-[85vh] overflow-y-auto">
+            <button type="button" aria-label="Fermer" onclick="document.getElementById('search-modal').classList.add('opacity-0', 'pointer-events-none')" class="absolute top-3 right-3 text-gray-400 hover:text-lynx-red text-2xl transition p-2">&times;</button>
+            <input id="search-input" type="search" autocomplete="off" placeholder="Rechercher : joueur, équipe, match, article…" class="w-full p-3 border-2 border-gray-200 dark:border-gray-600 rounded-xl bg-gray-50 dark:bg-gray-800 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-lynx-red mb-3">
+            <div id="search-results"></div>
+        </div>
+    </div>
+
+    <div id="admin-lock-modal" role="dialog" aria-modal="true" class="modal fixed inset-0 bg-black/80 backdrop-blur-sm flex justify-center items-center p-4 z-[9999] opacity-0 pointer-events-none">
+        <div class="modal-content bg-white dark:bg-dark-card w-[95%] max-w-md rounded-2xl p-6 shadow-2xl border border-gray-200 dark:border-gray-700 relative">
+            <button id="close-admin-lock-modal" type="button" aria-label="Fermer" class="absolute top-4 right-4 text-gray-400 hover:text-lynx-red text-3xl transition p-2">&times;</button>
+            <h2 class="text-2xl font-bold mb-2">🔒 Espace Admin</h2>
+            <input id="admin-pass-input" type="password" class="w-full p-3 rounded-xl border border-gray-300 dark:border-gray-600 dark:bg-gray-800 mb-2" placeholder="Mot de passe" autocomplete="off">
+            <div id="admin-lock-error" class="text-xs text-red-500 font-bold mb-2 hidden">Mot de passe incorrect</div>
+            <button id="btn-admin-unlock" class="btn-primary w-full py-3 rounded-xl font-bold">Déverrouiller</button>
+        </div>
+    </div>
+
+    <div id="admin-modal" role="dialog" aria-modal="true" class="modal fixed inset-0 bg-black/70 backdrop-blur-sm flex justify-center items-center p-4 z-[9999] opacity-0 pointer-events-none">
+        <div class="modal-content bg-white dark:bg-dark-card w-[95%] max-w-4xl rounded-2xl shadow-2xl p-6 relative max-h-[90vh] overflow-y-auto transform scale-95">
+            <button id="close-admin-modal" type="button" aria-label="Fermer" class="absolute top-4 right-4 text-3xl p-2">&times;</button>
+            <h2 class="text-2xl font-bold mb-4">Admin</h2>
+            <div id="tab-security" class="admin-tab-content space-y-6">
+                <div class="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
+                    <h3 class="font-bold mb-1">Clé IA temporaire (session Admin)</h3>
+                    <div class="flex gap-2 items-end flex-wrap">
+                        <div class="flex-1 min-w-[200px]">
+                            <label class="text-xs font-bold text-gray-500">Clé Gemini (AIza...)</label>
+                            <input id="admin-ai-key-input" type="password" class="border p-2 w-full text-sm rounded bg-white dark:bg-gray-700" placeholder="Colle ta clé ici" autocomplete="off">
+                        </div>
+                        <button id="btn-test-ai-key" type="button" class="btn-primary py-2 px-4 rounded text-sm font-bold">Tester &amp; utiliser</button>
+                        <button id="btn-clear-ai-key" type="button" class="py-2 px-4 rounded text-sm font-bold bg-red-600 text-white">Effacer</button>
+                    </div>
+                    <div id="admin-ai-key-status" class="text-xs font-bold mt-2 text-gray-400"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="bot-modal" role="dialog" aria-modal="true" class="modal fixed inset-0 bg-black/60 backdrop-blur-sm flex justify-center items-center p-4 z-[9999] opacity-0 pointer-events-none">
+        <div class="modal-content bg-white dark:bg-dark-card w-[95%] max-w-xl h-[600px] flex flex-col rounded-xl relative shadow-2xl border border-gray-200 dark:border-gray-700">
+            <div class="flex justify-between items-center p-4 border-b dark:border-gray-700 bg-gradient-to-r from-lynx-dark to-gray-900 text-white rounded-t-xl">
+                <h2 class="font-bold flex items-center gap-2"><i class="fa-solid fa-robot text-lynx-red"></i> Assistant Lynx</h2>
+                <button id="close-bot-modal" type="button" aria-label="Fermer" class="text-gray-400 hover:text-white">&times;</button>
+            </div>
+            <div id="chat-window" class="flex-1 p-4 overflow-y-auto bg-gray-50 dark:bg-gray-900 space-y-3 text-base">
+                 <div class="flex justify-start"><div class="bg-white dark:bg-gray-800 p-3 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 max-w-[85%]">Salut ! Je connais tout sur la saison en cours. Posez-moi une question !</div></div>
+            </div>
+            <form id="chat-form" class="p-3 border-t dark:border-gray-700 flex gap-2 bg-white dark:bg-dark-card rounded-b-xl">
+                <input id="user-input" class="flex-1 border p-3 rounded-lg dark:bg-gray-800 dark:border-gray-600 focus:ring-2 focus:ring-lynx-red outline-none" placeholder="Message..." autocomplete="off">
+                <button type="submit" aria-label="Envoyer" class="btn-primary px-4 py-2 rounded-lg"><i class="fa-solid fa-paper-plane"></i></button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const sel = document.getElementById('ui-style-select');
+            const modes = ['ui-clean', 'ui-contrast', 'ui-compact'];
+            const saved = localStorage.getItem('lynx_ui_style') || 'ui-clean';
+            const apply = (mode) => {
+                document.body.classList.remove(...modes);
+                document.body.classList.add(modes.includes(mode) ? mode : 'ui-clean');
+                if (sel) sel.value = modes.includes(mode) ? mode : 'ui-clean';
+                localStorage.setItem('lynx_ui_style', mode);
+            };
+            apply(saved);
+            sel?.addEventListener('change', (e) => apply(e.target.value));
+        })();
+    </script>
+
+    <!-- Scripts modulaires -->
+    <script defer src="js/01-config.js?v=2.83"></script>
+    <script defer src="js/02-db.js?v=2.83"></script>
+    <script defer src="js/03-state.js?v=2.83"></script>
+    <script defer src="js/04-ui-alerts.js?v=2.83"></script>
+    <script defer src="js/05-admin-security.js?v=2.83"></script>
+    <script defer src="js/19-news-share-search.js?v=2.83"></script>
+    <script defer src="js/06-utils.js?v=2.83"></script>
+    <script defer src="js/07-season-ranking.js?v=2.83"></script>
+    <script defer src="js/08-live-stats.js?v=2.83"></script>
+    <script defer src="js/09-shareable-cards.js?v=2.83"></script>
+    <script defer src="js/10-quiz-dna.js?v=2.83"></script>
+    <script defer src="js/11-titles-extremes.js?v=2.83"></script>
+    <script defer src="js/12-teams-view.js?v=2.83"></script>
+    <script defer src="js/13-live-reports.js?v=2.83"></script>
+    <script defer src="js/14-home-render.js?v=2.83"></script>
+    <script defer src="js/15-comparators.js?v=2.83"></script>
+    <script defer src="js/16-match-cards.js?v=2.83"></script>
+    <script defer src="js/20-articles-records.js?v=2.83"></script>
+    <script defer src="js/21-calendar-renders.js?v=2.83"></script>
+    <script defer src="js/22-rankings-players.js?v=2.83"></script>
+    <script defer src="js/23-news-ui-comparison.js?v=2.83"></script>
+    <script defer src="js/17-live-follow.js?v=2.83"></script>
+    <script defer src="js/18-forecast-model.js?v=2.83"></script>
+    <script defer src="js/24-ai-engine.js?v=2.83"></script>
+    <script defer src="js/25-articles-rss-publish.js?v=2.83"></script>
+    <script defer src="js/26-maintien-playoffs-goalies.js?v=2.83"></script>
+    <script defer src="js/27-rss-fetch-charts.js?v=2.83"></script>
+    <script defer src="js/28-admin-imports.js?v=2.83"></script>
+    <script defer src="js/29-offline-jersey.js?v=2.83"></script>
+    <script defer src="js/30-init-listeners.js?v=2.83"></script>
+    <script defer src="js/31-boot.js?v=2.83"></script>
+    <script defer src="js/32-league-scout.js?v=2.83"></script>
+    <script defer src="js/33-league-dossiers.js?v=2.83"></script>
+    <script defer src="js/34-season-recap.js?v=2.83"></script>
+    <script defer src="js/35-tempo-heat.js?v=2.83"></script>
+</body>
+</html>
