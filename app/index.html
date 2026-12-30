@@ -1556,20 +1556,21 @@
         </div>
     </div>
 <script>
-      (function () {
-          const sel = document.getElementById('ui-style-select');
-          const modes = ['ui-clean', 'ui-contrast', 'ui-compact'];
-          const saved = localStorage.getItem('lynx_ui_style') || 'ui-clean';
-          const apply = (mode) => {
-              document.body.classList.remove(...modes);
-              document.body.classList.add(modes.includes(mode) ? mode : 'ui-clean');
-              if (sel) sel.value = modes.includes(mode) ? mode : 'ui-clean';
-              localStorage.setItem('lynx_ui_style', mode);
-          };
-          apply(saved);
-          sel?.addEventListener('change', (e) => apply(e.target.value));
-      })();
-  </script>  
+  (function () {
+    const sel = document.getElementById('ui-style-select');
+    const modes = ['ui-normal', 'ui-clean', 'ui-contrast', 'ui-compact'];
+    const saved = localStorage.getItem('lynx_ui_style') || 'ui-normal';
+    const apply = (mode) => {
+      const valid = modes.includes(mode) ? mode : 'ui-normal';
+      document.body.classList.remove(...modes);
+      document.body.classList.add(valid);
+      if (sel) sel.value = valid;
+      localStorage.setItem('lynx_ui_style', valid);
+    };
+    apply(saved);
+    sel?.addEventListener('change', (e) => apply(e.target.value));
+  })();
+</script>
     <!-- ===== JAVASCRIPT MODULAIRE (l'ordre ci-dessous = l'ordre d'exécution ; à conserver) ===== -->
     <script defer src="js/01-config.js?v=2.44"></script>
     <script defer src="js/02-db.js?v=2.44"></script>
