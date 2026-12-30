@@ -62,17 +62,11 @@
                 <h1 class="text-xl md:text-3xl font-black tracking-tight drop-shadow-sm">LYNX <span class="text-lynx-red">DATA</span></h1>
             </div>
             <nav class="flex items-center space-x-2 md:space-x-6">
-<select id="ui-style-select" aria-label="Style d'affichage" class="px-2.5 py-1.5 bg-gray-100 dark:bg-gray-700 rounded-lg text-xs font-bold text-gray-700 dark:text-gray-200 border border-gray-200 dark:border-gray-600 cursor-pointer">
-  <option value="ui-normal">Normal</option>
-  <option value="ui-clean">Épuré</option>
-  <option value="ui-contrast">Contraste+</option>
-  <option value="ui-compact">Compact</option>
-</select>
                 <!-- Mobile Toggle Button (Visible on Desktop for testing) -->
                 <button id="mobile-mode-toggle" class="hidden md:flex items-center space-x-1 px-3 py-1 bg-gray-100 dark:bg-gray-700 rounded-full text-xs font-bold text-gray-600 dark:text-gray-300 hover:bg-gray-200 transition" title="Simuler vue mobile">
                     <i class="fa-solid fa-mobile-screen"></i> <span>Vue Mobile</span>
                 </button>
-
+<button id="ui-clean-toggle" type="button" class="px-3 py-1.5 rounded-full text-xs font-bold bg-gray-100 dark:bg-gray-700 border">Épuré</button>
                 <button id="theme-toggle" class="p-2 rounded-full text-gray-500 dark:text-yellow-400 hover:bg-gray-100 dark:hover:bg-gray-700 transition"><i class="fa-solid fa-moon dark:hidden"></i><i class="fa-solid fa-sun hidden dark:block"></i></button>
                 <div class="hidden md:flex space-x-3">
                     <button id="open-admin-modal" class="btn-primary flex items-center space-x-2 text-sm"><i class="fa-solid fa-gear"></i><span>Admin</span></button>
@@ -1555,22 +1549,7 @@
             </form>
         </div>
     </div>
-<script>
-  (function () {
-    const sel = document.getElementById('ui-style-select');
-    const modes = ['ui-normal', 'ui-clean', 'ui-contrast', 'ui-compact'];
-    const saved = localStorage.getItem('lynx_ui_style') || 'ui-normal';
-    const apply = (mode) => {
-      const valid = modes.includes(mode) ? mode : 'ui-normal';
-      document.body.classList.remove(...modes);
-      document.body.classList.add(valid);
-      if (sel) sel.value = valid;
-      localStorage.setItem('lynx_ui_style', valid);
-    };
-    apply(saved);
-    sel?.addEventListener('change', (e) => apply(e.target.value));
-  })();
-</script>
+
     <!-- ===== JAVASCRIPT MODULAIRE (l'ordre ci-dessous = l'ordre d'exécution ; à conserver) ===== -->
     <script defer src="js/01-config.js?v=2.44"></script>
     <script defer src="js/02-db.js?v=2.44"></script>
@@ -1606,6 +1585,19 @@
     <script defer src="js/32-league-scout.js?v=2.64"></script>
     <script defer src="js/33-league-dossiers.js?v=2.83"></script>
     <script defer src="js/34-season-recap.js?v=2.48"></script>
-    <script defer src="js/35-tempo-heat.js?v=2.56"></script>
+<script defer src="js/35-tempo-heat.js?v=2.56"></script>
+<script>
+(() => {
+  const b = document.getElementById('ui-clean-toggle');
+  const setMode = (clean) => {
+    document.body.classList.toggle('ui-clean', clean);
+    if (b) b.textContent = clean ? 'Normal' : 'Épuré';
+    localStorage.setItem('lynx_ui_mode', clean ? 'clean' : 'normal');
+  };
+  setMode(localStorage.getItem('lynx_ui_mode') === 'clean');
+  b?.addEventListener('click', () => setMode(!document.body.classList.contains('ui-clean')));
+})();
+</script>
+</body>
 </body>
 </html>
