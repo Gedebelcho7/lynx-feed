@@ -254,152 +254,208 @@ body { font-family: 'Inter', sans-serif; min-height: 100vh; transition: backgrou
             #live-home-name, #live-away-name { font-size: 0.8rem; line-height: 1.1rem; }
             #live-gk-start { font-size: 9px; }
         }
-/* ===== MODE ÉPURÉ LOUNGE (body.ui-clean) ===== */
+/* ================================================================
+   MODE ÉPURÉ LOUNGE v2 (body.ui-clean)
+   Palette glace/lin, 1 accent désaturé, onglets calmes, typo fine,
+   tableaux sans grilles, boutons ghost, rendu paresseux.
+   ================================================================ */
 body.ui-clean {
-  background: #F4F2EE !important;
+  --clean-bg: #F6F5F2;
+  --clean-surface: #FAF9F7;
+  --clean-ink: #272C35;
+  --clean-muted: #717886;
+  --clean-line: rgba(39, 44, 53, 0.08);
+  --clean-accent: #5C6B7C;
+  background: var(--clean-bg) !important;
   background-image: none !important;
-  color: #2B303A !important;
-  letter-spacing: -0.01em;
+  color: var(--clean-ink) !important;
+  font-weight: 400;
+  letter-spacing: -0.008em;
 }
 .dark body.ui-clean {
-  background: #14171C !important;
-  color: #E2E6EC !important;
+  --clean-bg: #12151A;
+  --clean-surface: #171B22;
+  --clean-ink: #E3E7EE;
+  --clean-muted: #8A93A2;
+  --clean-line: rgba(227, 231, 238, 0.08);
+  --clean-accent: #8FA1B5;
 }
 
+/* Zéro bruit maillot & déco */
 body.ui-clean #dynamic-background,
 body.ui-clean::before,
 body.ui-clean::after,
-body.ui-clean #jersey-banner {
+body.ui-clean #jersey-banner,
+body.ui-clean #btn-result-card,
+body.ui-clean #btn-stats-card,
+body.ui-clean #home-series-container,
+body.ui-clean #home-titles-container,
+body.ui-clean #home-extremes-container,
+body.ui-clean #home-dna-card,
+body.ui-clean #home-quiz {
   display: none !important;
 }
 
-/* Surfaces aériennes, plates, hairline */
+/* Rendu paresseux sur les sections/listes hors écran */
+body.ui-clean main > section:not(.active),
+body.ui-clean #rss-items-list > div,
+body.ui-clean #full-matches-list > div,
+body.ui-clean #lynx-matches-list > div {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
+/* Barre d'onglets ultra-calme */
 body.ui-clean header,
 body.ui-clean .desktop-nav,
 body.ui-clean .mobile-nav {
-  background: rgba(250, 249, 246, 0.94) !important;
+  background: var(--clean-surface) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   box-shadow: none !important;
-  border-color: rgba(43, 48, 58, 0.08) !important;
+  border-color: var(--clean-line) !important;
 }
-.dark body.ui-clean header,
-.dark body.ui-clean .desktop-nav,
-.dark body.ui-clean .mobile-nav {
-  background: rgba(20, 23, 28, 0.94) !important;
-  border-color: rgba(226, 230, 236, 0.08) !important;
+body.ui-clean .desktop-nav .flex.justify-center {
+  gap: 2px;
+}
+body.ui-clean .main-nav-tab {
+  padding: 0.65rem 0.75rem !important;
+  font-size: 0.8125rem !important;
+  font-weight: 400 !important;
+  color: var(--clean-muted) !important;
+  border-bottom: 2px solid transparent !important;
+}
+body.ui-clean .main-nav-tab i {
+  opacity: 0.55;
+  margin-right: 0.35rem !important;
+}
+body.ui-clean .main-nav-tab:hover {
+  color: var(--clean-ink) !important;
+  background: transparent !important;
+}
+body.ui-clean .main-nav-tab.active {
+  color: var(--clean-accent) !important;
+  font-weight: 600 !important;
+  border-bottom-color: var(--clean-accent) !important;
+}
+body.ui-clean .main-nav-tab.active i {
+  opacity: 0.9;
 }
 
+/* Cartes éditoriales plates, aérées, sans boîtes empilées */
+body.ui-clean main {
+  padding-top: 1.75rem !important;
+  padding-bottom: 3rem !important;
+}
 body.ui-clean [class*="bg-white/"],
 body.ui-clean [class*="dark:bg-dark-card/"],
 body.ui-clean .glossary-card,
 body.ui-clean .news-card-normal,
 body.ui-clean .series-card {
-  background-color: #FAF9F6 !important;
+  background-color: var(--clean-surface) !important;
   background-image: none !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   box-shadow: none !important;
-  border: 1px solid rgba(43, 48, 58, 0.08) !important;
-  border-radius: 18px !important;
-}
-.dark body.ui-clean [class*="bg-white/"],
-.dark body.ui-clean [class*="dark:bg-dark-card/"],
-.dark body.ui-clean .glossary-card,
-.dark body.ui-clean .news-card-normal,
-.dark body.ui-clean .series-card {
-  background-color: #1B2028 !important;
-  border-color: rgba(226, 230, 236, 0.08) !important;
-}
-
-/* Plus d'espace et de respiration */
-body.ui-clean main {
-  padding-top: 2rem !important;
-  padding-bottom: 3rem !important;
-}
-body.ui-clean section > div,
-body.ui-clean .p-6 {
-  padding: 1.5rem !important;
-}
-body.ui-clean h1,
-body.ui-clean h2,
-body.ui-clean h3 {
-  font-weight: 700 !important;
-  letter-spacing: -0.025em;
-}
-body.ui-clean .border-b-4 {
-  border-bottom-width: 1px !important;
-  border-color: rgba(43, 48, 58, 0.14) !important;
-}
-
-/* Navigation & tableaux soft */
-body.ui-clean .main-nav-tab {
-  font-weight: 500 !important;
-  color: #6B7280 !important;
-  border-bottom-width: 2px !important;
-}
-body.ui-clean .main-nav-tab.active,
-body.ui-clean .text-lynx-red {
-  color: #9E4747 !important;
-  border-bottom-color: #9E4747 !important;
-}
-.dark body.ui-clean .main-nav-tab.active,
-.dark body.ui-clean .text-lynx-red {
-  color: #D48A8A !important;
-  border-bottom-color: #D48A8A !important;
-}
-
-body.ui-clean .ranking-header th,
-body.ui-clean .article-body th {
-  background-color: #E8E5DF !important;
-  color: #374151 !important;
-  font-weight: 700 !important;
-  border-bottom: 1px solid rgba(43, 48, 58, 0.1) !important;
-}
-.dark body.ui-clean .ranking-header th,
-.dark body.ui-clean .article-body th {
-  background-color: #252B35 !important;
-  color: #CBD5E1 !important;
-}
-
-body.ui-clean .bg-lynx-red {
-  background-color: #3F4A59 !important;
-  color: #FAF9F6 !important;
+  border: 1px solid var(--clean-line) !important;
+  border-radius: 16px !important;
 }
 body.ui-clean .news-card-featured {
   background-image: none !important;
-  background-color: #EAE6DF !important;
-  color: #1F2937 !important;
-  border: 1px solid rgba(43, 48, 58, 0.08) !important;
+  background-color: var(--clean-surface) !important;
+  color: var(--clean-ink) !important;
+  border: 1px solid var(--clean-line) !important;
+  border-left: 3px solid var(--clean-accent) !important;
   box-shadow: none !important;
-}
-.dark body.ui-clean .news-card-featured {
-  background-color: #222832 !important;
-  color: #E5E7EB !important;
-  border-color: rgba(226, 230, 236, 0.08) !important;
 }
 
-/* Boutons & inputs discrets */
-body.ui-clean button,
-body.ui-clean select,
-body.ui-clean input {
-  box-shadow: none !important;
+/* Typo plus fine & chiffres alignés */
+body.ui-clean h1,
+body.ui-clean h2,
+body.ui-clean h3,
+body.ui-clean h4 {
+  font-weight: 600 !important;
+  letter-spacing: -0.02em;
 }
+body.ui-clean .tabular-nums,
+body.ui-clean td,
+body.ui-clean th {
+  font-variant-numeric: tabular-nums;
+}
+body.ui-clean .border-b-4 {
+  border-bottom-width: 1px !important;
+  border-color: var(--clean-line) !important;
+}
+
+/* Tableaux sans grilles lourdes */
+body.ui-clean table {
+  border-collapse: collapse !important;
+}
+body.ui-clean .ranking-header th,
+body.ui-clean .article-body th {
+  background-color: transparent !important;
+  color: var(--clean-muted) !important;
+  font-size: 0.6875rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--clean-line) !important;
+}
+body.ui-clean td,
+body.ui-clean th {
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-top: 0 !important;
+  border-bottom: 1px solid var(--clean-line) !important;
+}
+body.ui-clean tbody tr:hover {
+  background-color: rgba(127, 138, 155, 0.05) !important;
+}
+
+/* Boutons secondaires discrets (ghost) & accent unique */
+body.ui-clean .text-lynx-red,
+body.ui-clean .hover\:text-lynx-red:hover {
+  color: var(--clean-accent) !important;
+}
+body.ui-clean .bg-lynx-red {
+  background-color: var(--clean-accent) !important;
+  color: #FFFFFF !important;
+}
+body.ui-clean header nav button,
+body.ui-clean .btn-primary,
+body.ui-clean .league-sort-btn,
+body.ui-clean .rank-sort-btn {
+  box-shadow: none !important;
+  transform: none !important;
+}
+body.ui-clean header nav button:not(#ui-clean-toggle),
+body.ui-clean #btn-ask-bot-h2h {
+  background: transparent !important;
+  color: var(--clean-muted) !important;
+  border: 1px solid var(--clean-line) !important;
+}
+body.ui-clean header nav button:hover {
+  color: var(--clean-ink) !important;
+  background: rgba(127, 138, 155, 0.06) !important;
+}
+
+/* Pastilles de forme & badges neutres */
 body.ui-clean .form-win,
-body.ui-clean .form-loss {
-  width: 8px !important;
-  height: 8px !important;
+body.ui-clean .form-loss,
+body.ui-clean .form-draw {
+  width: 7px !important;
+  height: 7px !important;
   border-radius: 9999px !important;
   background-image: none !important;
   box-shadow: none !important;
 }
-body.ui-clean .form-win { background-color: #4D9A78 !important; }
-body.ui-clean .form-loss { background-color: #C97A7A !important; opacity: 0.85 !important; }
+body.ui-clean .form-win { background-color: #5C947B !important; }
+body.ui-clean .form-loss { background-color: #B87A7A !important; opacity: 0.85 !important; }
+body.ui-clean .form-draw { background-color: #9CA3AF !important; }
 
-/* Fluidité sans animations lourdes */
+/* Transitions minimales, zéro animation continue */
 body.ui-clean *,
 body.ui-clean *::before,
 body.ui-clean *::after {
   animation: none !important;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
 }
