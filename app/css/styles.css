@@ -254,15 +254,152 @@ body { font-family: 'Inter', sans-serif; min-height: 100vh; transition: backgrou
             #live-home-name, #live-away-name { font-size: 0.8rem; line-height: 1.1rem; }
             #live-gk-start { font-size: 9px; }
         }
-body.ui-clean { background: #F6F7F9 !important; background-image: none !important; color: #1F2937 !important; }
-.dark body.ui-clean { background: #111827 !important; color: #E5E7EB !important; }
-body.ui-clean #dynamic-background, body.ui-clean::before, body.ui-clean::after, body.ui-clean #jersey-banner { display: none !important; }
-body.ui-clean header, body.ui-clean .desktop-nav, body.ui-clean [class*="bg-white/"], body.ui-clean [class*="dark:bg-dark-card/"] {
-  background-image: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important;
+/* ===== MODE ÉPURÉ LOUNGE (body.ui-clean) ===== */
+body.ui-clean {
+  background: #F4F2EE !important;
+  background-image: none !important;
+  color: #2B303A !important;
+  letter-spacing: -0.01em;
 }
-body.ui-clean .text-lynx-red, body.ui-clean .main-nav-tab.active { color: #B45353 !important; border-bottom-color: #B45353 !important; }
-body.ui-clean .bg-lynx-red, body.ui-clean .ranking-header th { background-color: #475569 !important; color: #fff !important; }
-body.ui-clean .form-win, body.ui-clean .form-loss { width: 10px !important; height: 10px !important; border-radius: 50% !important; background-image: none !important; box-shadow: none !important; }
-body.ui-clean .form-win { background-color: #22C55E !important; }
-body.ui-clean .form-loss { background-color: #EF4444 !important; }
-body.ui-clean *, body.ui-clean *::before, body.ui-clean *::after { animation: none !important; transition: none !important; }
+.dark body.ui-clean {
+  background: #14171C !important;
+  color: #E2E6EC !important;
+}
+
+body.ui-clean #dynamic-background,
+body.ui-clean::before,
+body.ui-clean::after,
+body.ui-clean #jersey-banner {
+  display: none !important;
+}
+
+/* Surfaces aériennes, plates, hairline */
+body.ui-clean header,
+body.ui-clean .desktop-nav,
+body.ui-clean .mobile-nav {
+  background: rgba(250, 249, 246, 0.94) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  border-color: rgba(43, 48, 58, 0.08) !important;
+}
+.dark body.ui-clean header,
+.dark body.ui-clean .desktop-nav,
+.dark body.ui-clean .mobile-nav {
+  background: rgba(20, 23, 28, 0.94) !important;
+  border-color: rgba(226, 230, 236, 0.08) !important;
+}
+
+body.ui-clean [class*="bg-white/"],
+body.ui-clean [class*="dark:bg-dark-card/"],
+body.ui-clean .glossary-card,
+body.ui-clean .news-card-normal,
+body.ui-clean .series-card {
+  background-color: #FAF9F6 !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  border: 1px solid rgba(43, 48, 58, 0.08) !important;
+  border-radius: 18px !important;
+}
+.dark body.ui-clean [class*="bg-white/"],
+.dark body.ui-clean [class*="dark:bg-dark-card/"],
+.dark body.ui-clean .glossary-card,
+.dark body.ui-clean .news-card-normal,
+.dark body.ui-clean .series-card {
+  background-color: #1B2028 !important;
+  border-color: rgba(226, 230, 236, 0.08) !important;
+}
+
+/* Plus d'espace et de respiration */
+body.ui-clean main {
+  padding-top: 2rem !important;
+  padding-bottom: 3rem !important;
+}
+body.ui-clean section > div,
+body.ui-clean .p-6 {
+  padding: 1.5rem !important;
+}
+body.ui-clean h1,
+body.ui-clean h2,
+body.ui-clean h3 {
+  font-weight: 700 !important;
+  letter-spacing: -0.025em;
+}
+body.ui-clean .border-b-4 {
+  border-bottom-width: 1px !important;
+  border-color: rgba(43, 48, 58, 0.14) !important;
+}
+
+/* Navigation & tableaux soft */
+body.ui-clean .main-nav-tab {
+  font-weight: 500 !important;
+  color: #6B7280 !important;
+  border-bottom-width: 2px !important;
+}
+body.ui-clean .main-nav-tab.active,
+body.ui-clean .text-lynx-red {
+  color: #9E4747 !important;
+  border-bottom-color: #9E4747 !important;
+}
+.dark body.ui-clean .main-nav-tab.active,
+.dark body.ui-clean .text-lynx-red {
+  color: #D48A8A !important;
+  border-bottom-color: #D48A8A !important;
+}
+
+body.ui-clean .ranking-header th,
+body.ui-clean .article-body th {
+  background-color: #E8E5DF !important;
+  color: #374151 !important;
+  font-weight: 700 !important;
+  border-bottom: 1px solid rgba(43, 48, 58, 0.1) !important;
+}
+.dark body.ui-clean .ranking-header th,
+.dark body.ui-clean .article-body th {
+  background-color: #252B35 !important;
+  color: #CBD5E1 !important;
+}
+
+body.ui-clean .bg-lynx-red {
+  background-color: #3F4A59 !important;
+  color: #FAF9F6 !important;
+}
+body.ui-clean .news-card-featured {
+  background-image: none !important;
+  background-color: #EAE6DF !important;
+  color: #1F2937 !important;
+  border: 1px solid rgba(43, 48, 58, 0.08) !important;
+  box-shadow: none !important;
+}
+.dark body.ui-clean .news-card-featured {
+  background-color: #222832 !important;
+  color: #E5E7EB !important;
+  border-color: rgba(226, 230, 236, 0.08) !important;
+}
+
+/* Boutons & inputs discrets */
+body.ui-clean button,
+body.ui-clean select,
+body.ui-clean input {
+  box-shadow: none !important;
+}
+body.ui-clean .form-win,
+body.ui-clean .form-loss {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 9999px !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+body.ui-clean .form-win { background-color: #4D9A78 !important; }
+body.ui-clean .form-loss { background-color: #C97A7A !important; opacity: 0.85 !important; }
+
+/* Fluidité sans animations lourdes */
+body.ui-clean *,
+body.ui-clean *::before,
+body.ui-clean *::after {
+  animation: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
