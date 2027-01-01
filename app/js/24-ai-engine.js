@@ -6,11 +6,11 @@
         const resolveMistralKey = () => (typeof getLynxMistralKey === 'function' ? getLynxMistralKey() : (typeof mistralApiKey !== 'undefined' ? mistralApiKey : ''));
 
         // ===== APPEL GEMINI AVEC REPLI AUTOMATIQUE DE MODÈLE =====
-        const FORCED_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+        const FORCED_GEMINI_MODEL = 'gemini-3-flash';
         let aiWorkingModel = FORCED_GEMINI_MODEL;
         let aiModelCandidates = null;
         let aiNoSearchModel = null;
-        const AI_MODELS = [FORCED_GEMINI_MODEL, 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-2.5-flash'];
+        const AI_MODELS = [FORCED_GEMINI_MODEL, 'gemini-3-flash-lite', 'gemini-2.5-flash'];
         // ===== SECOURS MISTRAL (100% gratuit, sans carte bancaire) =====
         let mistralWorkingModel = null;
         let mistralCandidates = null;
@@ -71,7 +71,7 @@
             if (!activeKey && !activeMistralKey) return { ok: false, error: 'Aucune clé IA renseignée (session Admin ou Mistral).' };
             if (!activeKey) return callMistral(body);
 
-            // On garde gemini-3.5-flash-lite en tête sans laisser pickGeminiModels() imposer -latest
+            // On garde gemini-3-flash en tête sans laisser pickGeminiModels() imposer -latest
             if (!aiModelCandidates) {
                 aiModelCandidates = [...AI_MODELS];
             }
